@@ -55,6 +55,10 @@ public sealed class RestoreGuardTests : IDisposable
             .Replace(JsonEncodedText.Encode(original).ToString(), JsonEncodedText.Encode(inWindows).ToString(), StringComparison.Ordinal));
         Assert.Equal(inWindows, Assert.Single(vault.ListQuarantined()).OriginalPath);
 
+        var shown = Assert.Single(UndoCenterService.FromQuarantine(vault)).Detail;
+        Assert.Contains(Path.Combine(desktop, "odd-tool.exe"), shown, StringComparison.Ordinal);
+        Assert.DoesNotContain(inWindows, shown, StringComparison.Ordinal);
+
         Assert.True(vault.RestoreFile(entry.Id).Success);
         Assert.Equal("content", File.ReadAllText(Path.Combine(desktop, "odd-tool.exe")));
         Assert.False(File.Exists(inWindows));
