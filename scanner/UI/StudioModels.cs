@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using System.Globalization;
 using System.Windows.Media;
 using Fosheptic.Scanner.Analysis;
@@ -450,11 +451,21 @@ internal sealed record StartupEntryVm(
         return new StartupEntryVm(
             e,
             e.Name,
-            e.RegistryRoot,
+            SourceLabel(e.Source),
             st.Label, st.Bg, st.Border, st.Fg,
             sigStr, sigVis.Bg, sigVis.Border, sigVis.Fg,
             e.Command);
     }
+
+    internal static string SourceLabel(StartupSourceKind source) => source switch
+    {
+        StartupSourceKind.UserRun => "HKCU Run",
+        StartupSourceKind.MachineRun => "HKLM Run",
+        StartupSourceKind.MachineRun32 => "HKLM Run (32)",
+        StartupSourceKind.UserFolder => UiText.Pick("Klasör (siz)", "Folder (you)"),
+        StartupSourceKind.CommonFolder => UiText.Pick("Klasör (herkes)", "Folder (all)"),
+        _ => UiText.Pick("Oturum görevi", "Logon task")
+    };
 }
 
 internal sealed record DiskHealthVm(
@@ -890,9 +901,26 @@ internal sealed record DiskLargeFileRowVm(
     string ModifiedText,
     string Path);
 
-internal sealed class DuplicateFileRowVm
+internal sealed class DuplicateFileRowVm : INotifyPropertyChanged
 {
-    public bool IsSelected { get; set; }
+    private bool _isSelected;
+
+    public event PropertyChangedEventHandler? PropertyChanged;
+
+    // Never pre-selected: the user ticks what should go.
+    public bool IsSelected
+    {
+        get => _isSelected;
+        set
+        {
+            if (_isSelected == value) return;
+            _isSelected = value;
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(IsSelected)));
+        }
+    }
+
+    public bool IsKeep { get; init; }
+    public long SizeBytes { get; init; }
     public string FileName { get; init; } = string.Empty;
     public string Directory { get; init; } = string.Empty;
     public string SizeText { get; init; } = string.Empty;
@@ -903,7 +931,17 @@ internal sealed class DuplicateFileRowVm
 
 internal sealed class DeepCleanTargetRowVm
 {
-    public bool IsSelected { get; set; } = true;
+    private bool _isSelected;
+
+    /// <summary>False for protected targets: they can never be ticked.</summary>
+    public bool CanSelect { get; init; } = true;
+
+    public bool IsSelected
+    {
+        get => _isSelected && CanSelect;
+        set => _isSelected = value;
+    }
+
     public string Id { get; init; } = string.Empty;
     public string Name { get; init; } = string.Empty;
     public string Category { get; init; } = string.Empty;
@@ -968,3 +1006,80 @@ internal sealed record ThirdPartyDriverRowVm(
     string ClassName,
     string DriverVersion,
     string SignerName);
+
+/// <summary>Allows one run of each named job at a time. Used on the UI thread and in tests.</summary>
+internal sealed class SingleRunGuard
+{
+    private readonly HashSet<string> _running = new(StringComparer.Ordinal);
+
+    /// <summary>Returns null when the job is already running; dispose the lease to finish the job.</summary>
+    internal IDisposable? TryEnter(string job)
+    {
+        lock (_running)
+        {
+            return _running.Add(job) ? new Lease(this, job) : null;
+        }
+    }
+
+    private sealed class Lease(SingleRunGuard owner, string job) : IDisposable
+    {
+        private bool _disposed;
+
+        public void Dispose()
+        {
+            lock (owner._running)
+            {
+                if (_disposed) return;
+                _disposed = true;
+                owner._running.Remove(job);
+            }
+        }
+    }
+}
+
+/// <summary>Texts of the confirmations shown before changes that are hard to undo. Every one names what changes.</summary>
+internal static class ToolConfirmations
+{
+    private const int MaxListed = 15;
+
+    internal static string MoveDuplicates(int count, long totalBytes) => UiText.Pick(
+        $"{count} dosya ({ShellHelpers.FormatBytes(totalBytes)}) Geri Dönüşüm Kutusu'na taşınacak. Her gruptan en az bir kopya kalır. Devam edilsin mi?",
+        $"{count} file(s) ({ShellHelpers.FormatBytes(totalBytes)}) will be moved to the Recycle Bin. At least one copy of every group stays. Continue?");
+
+    internal static string RemoveAppx(IReadOnlyList<string> names) => UiText.Pick(
+        $"Bu uygulama paketleri kaldırılacak:\n\n{List(names)}\n\nUygulama verileri de silinebilir. Devam edilsin mi?",
+        $"These app packages will be removed:\n\n{List(names)}\n\nTheir app data may be deleted too. Continue?");
+
+    internal static string DeleteQuarantined(IReadOnlyList<string> names) => UiText.Pick(
+        $"Bu karantina kayıtları KALICI olarak silinecek:\n\n{List(names)}\n\nGeri yüklenemezler. Devam edilsin mi?",
+        $"These quarantined items will be PERMANENTLY deleted:\n\n{List(names)}\n\nThey cannot be restored. Continue?");
+
+    internal static string NetworkRepair() => UiText.Pick(
+        "Ağ onarımı DNS önbelleğini ve ARP önbelleğini temizler ve Winsock kataloğunu sıfırlar.\n\nVPN veya güvenlik yazılımlarının yeniden kurulması gerekebilir. Bilgisayarı yeniden başlatmanız gerekir. Devam edilsin mi?",
+        "Network repair flushes the DNS cache and ARP cache and resets the Winsock catalog.\n\nVPN or security software may need to be reinstalled. A restart is needed. Continue?");
+
+    internal static string RemoveExclusions(IReadOnlyList<string> entries) => UiText.Pick(
+        $"Bu Defender dışlamaları kaldırılacak:\n\n{List(entries)}\n\nDefender bu öğeleri yeniden tarayacak. Devam edilsin mi?",
+        $"These Defender exclusions will be removed:\n\n{List(entries)}\n\nDefender will scan these items again. Continue?");
+
+    internal static string CleanIfeo(IReadOnlyList<string> entries) => UiText.Pick(
+        $"Bu IFEO kayıt defteri girdileri kaldırılacak:\n\n{List(entries)}\n\nÖnce yedek alınır. Devam edilsin mi?",
+        $"These IFEO registry entries will be removed:\n\n{List(entries)}\n\nA backup is saved first. Continue?");
+
+    internal static string CleanWmi(IReadOnlyList<string> entries) => UiText.Pick(
+        $"Bu WMI abonelikleri silinecek:\n\n{List(entries)}\n\nBazı üretici araçları bunları kullanır. Devam edilsin mi?",
+        $"These WMI subscriptions will be deleted:\n\n{List(entries)}\n\nSome vendor tools use them. Continue?");
+
+    internal static string Shred(string path) => UiText.Pick(
+        $"'{path}' dosyası 3 geçişli üzerine yazma ile KALICI olarak silinecek. SSD sürücülerde tüm blokların silinmesi garanti edilemez. Devam edilsin mi?",
+        $"'{path}' will be PERMANENTLY shredded (3-pass overwrite). On SSDs, old blocks may remain. Continue?");
+
+    private static string List(IReadOnlyList<string> items)
+    {
+        var lines = string.Join(Environment.NewLine, items.Take(MaxListed));
+        var more = items.Count - MaxListed;
+        return more > 0
+            ? lines + Environment.NewLine + UiText.Pick($"... ve {more} öğe daha", $"... and {more} more")
+            : lines;
+    }
+}

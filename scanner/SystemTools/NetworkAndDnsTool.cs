@@ -382,10 +382,17 @@ public sealed class NetworkAndDnsTool
 
         if (!string.IsNullOrWhiteSpace(secondaryIpv4))
         {
-            _runTool(
+            var (ok2, out2, err2) = _runTool(
                 "netsh.exe",
                 $"interface ipv4 add dnsservers name=\"{safeName}\" address={secondaryIpv4.Trim()} index=2 validate=no",
                 4000);
+            if (!ok2)
+            {
+                var detail = (string.IsNullOrWhiteSpace(err2) ? out2 : err2).Trim();
+                return new NetworkOperationResult(false, UiText.Pick(
+                    $"\"{safeName}\": birincil DNS ayarlandı ({primaryIpv4.Trim()}), ikincil DNS ({secondaryIpv4.Trim()}) ayarlanamadı. {detail}",
+                    $"\"{safeName}\": the primary DNS was set ({primaryIpv4.Trim()}), but the secondary DNS ({secondaryIpv4.Trim()}) failed. {detail}").TrimEnd());
+            }
         }
 
         return new NetworkOperationResult(true, $"DNS updated on \"{safeName}\" ({primaryIpv4.Trim()}).");
