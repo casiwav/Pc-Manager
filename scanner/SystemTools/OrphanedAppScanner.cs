@@ -1,5 +1,5 @@
 using System.IO;
-using System.Runtime.InteropServices;
+using Fosheptic.Scanner.UI;
 using Microsoft.Win32;
 
 namespace Fosheptic.Scanner.SystemTools;
@@ -18,11 +18,6 @@ internal sealed record OrphanDeleteResult(bool Success, string Message);
 
 internal sealed class OrphanedAppScanner
 {
-    private const uint FoDelete = 0x0003;
-    private const ushort FofSilent = 0x0004;
-    private const ushort FofNoConfirmation = 0x0010;
-    private const ushort FofAllowUndo = 0x0040;
-    private const ushort FofNoErrorUi = 0x0400;
 
     internal static readonly HashSet<string> ProtectedFolderNames = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -234,10 +229,11 @@ internal sealed class OrphanedAppScanner
         if (!OperatingSystem.IsWindows())
             return new(false, "Recycle Bin deletion via SHFileOperationW is supported on Windows only.");
 
-        var resultCode = MoveDirectoryToRecycleBin(fullPath);
-        return resultCode == 0
-            ? new(true, $"Moved '{Path.GetFileName(fullPath)}' to Recycle Bin.")
-            : new(false, $"Recycle Bin move failed (SHFileOperation code 0x{resultCode:X}).");
+        var outcome = SafeRecycleBin.Move(fullPath);
+        var name = Path.GetFileName(fullPath);
+        return outcome.Success
+            ? new(true, UiText.Pick($"'{name}' Geri Dönüşüm Kutusu'na taşındı.", $"Moved '{name}' to Recycle Bin."))
+            : new(false, UiText.Pick($"Geri Dönüşüm Kutusu'na taşınamadı: {outcome.Error}", $"Recycle Bin move failed: {outcome.Error}"));
     }
 
     internal static bool IsProtectedFolderName(string? name)
@@ -492,46 +488,4 @@ internal sealed class OrphanedAppScanner
         }
         return (total, count, latest);
     }
-
-    private static int MoveDirectoryToRecycleBin(string fullPath)
-    {
-        var fromPtr = Marshal.StringToHGlobalUni(fullPath + "\0");
-        try
-        {
-            var op = new ShFileOpStructW
-            {
-                hwnd = IntPtr.Zero,
-                wFunc = FoDelete,
-                pFrom = fromPtr,
-                pTo = IntPtr.Zero,
-                fFlags = FofAllowUndo | FofNoConfirmation | FofSilent | FofNoErrorUi,
-                fAnyOperationsAborted = false,
-                hNameMappings = IntPtr.Zero,
-                lpszProgressTitle = IntPtr.Zero
-            };
-            return SHFileOperationW(ref op);
-        }
-        finally
-        {
-            Marshal.FreeHGlobal(fromPtr);
-        }
-    }
-
-    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
-    private struct ShFileOpStructW
-    {
-        internal IntPtr hwnd;
-        internal uint wFunc;
-        internal IntPtr pFrom;
-        internal IntPtr pTo;
-        internal ushort fFlags;
-        [MarshalAs(UnmanagedType.Bool)]
-        internal bool fAnyOperationsAborted;
-        internal IntPtr hNameMappings;
-        internal IntPtr lpszProgressTitle;
-    }
-
-    [DllImport("shell32.dll", CharSet = CharSet.Unicode)]
-    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
-    private static extern int SHFileOperationW(ref ShFileOpStructW lpFileOp);
 }
