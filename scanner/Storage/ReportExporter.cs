@@ -142,7 +142,7 @@ internal static class ReportExporter
             foreach (var f in triage.SuspiciousFindings)
             {
                 var sevCss = f.Severity is "critical" ? "sev-critical" : f.Severity == "high" ? "sev-high" : "sev-medium";
-                sb.AppendLine($"<tr><td><span class=\"pill {sevCss}\">{E(f.Severity.ToUpperInvariant())}</span></td><td><strong>{E(f.Title)}</strong><div class=\"muted\">{E(f.ClassificationReason)}</div></td><td>{E(f.Publisher)}</td><td>{E(f.SourceLabel)}</td><td class=\"mono\">{E(f.Path)}</td></tr>");
+                sb.AppendLine($"<tr><td><span class=\"pill {sevCss}\">{E(f.Severity.ToUpperInvariant())}</span></td><td><strong>{E(FindingText.Localize(f.Title, tr))}</strong><div class=\"muted\">{E(FindingText.Localize(f.ClassificationReason, tr))}</div></td><td>{E(f.Publisher)}</td><td>{E(ShellHelpers.LocalizeSource(f.SourceLabel, tr))}</td><td class=\"mono\">{E(f.Path)}</td></tr>");
             }
             sb.AppendLine("</tbody></table>");
         }
@@ -159,7 +159,7 @@ internal static class ReportExporter
             foreach (var t in triage.DualUseTools)
             {
                 var sevCss = t.Severity == "high" ? "sev-high" : "sev-medium";
-                sb.AppendLine($"<tr><td><span class=\"pill {sevCss}\">{E(t.Severity.ToUpperInvariant())}</span></td><td><strong>{E(t.Title)}</strong><div class=\"muted\">{E(t.ActionHint)}</div></td><td>{E(t.Subcategory)}</td><td class=\"mono\">{E(t.Path)}</td></tr>");
+                sb.AppendLine($"<tr><td><span class=\"pill {sevCss}\">{E(t.Severity.ToUpperInvariant())}</span></td><td><strong>{E(FindingText.Localize(t.Title, tr))}</strong><div class=\"muted\">{E(FindingText.Localize(t.ActionHint, tr))}</div></td><td>{E(FindingText.Localize(t.Subcategory, tr))}</td><td class=\"mono\">{E(t.Path)}</td></tr>");
             }
             sb.AppendLine("</tbody></table>");
         }
@@ -169,7 +169,7 @@ internal static class ReportExporter
         sb.AppendLine($"<table><thead><tr><th>{(tr ? "Toplayıcı" : "Collector")}</th><th>{(tr ? "Durum" : "Status")}</th><th>{(tr ? "Kayıt" : "Items")}</th><th>{(tr ? "Açıklama" : "Notes")}</th></tr></thead><tbody>");
         foreach (var c in record.Analysis.Coverage)
         {
-            sb.AppendLine($"<tr><td><strong>{E(c.Title)}</strong> <span class=\"mono muted\">({E(c.Id)})</span></td><td><span class=\"pill\">{E(EvidenceAnalysis.StatusLabel(c.Status))}</span></td><td>{c.Count}</td><td class=\"muted\">{E(c.Explanation)}</td></tr>");
+            sb.AppendLine($"<tr><td><strong>{E(ShellHelpers.LocalizeSource(c.Title, tr))}</strong> <span class=\"mono muted\">({E(c.Id)})</span></td><td><span class=\"pill\">{E(tr ? ShellHelpers.GetCollectorStatusVisual(c.Status).Label : EvidenceAnalysis.StatusLabel(c.Status))}</span></td><td>{c.Count}</td><td class=\"muted\">{E(FindingText.Localize(c.Explanation, tr))}</td></tr>");
         }
         sb.AppendLine("</tbody></table></div>");
 

@@ -1059,7 +1059,7 @@
                                 <Button Content="Select All" Style="{StaticResource GhostButton}"
                                         Click="OnSelectAllEvidenceClick" Margin="0,0,6,6" />
                                 <Button Content="Inspect File" Style="{StaticResource PrimaryButton}" Height="32"
-                                        Click="OnInspectSelectedEvidenceClick" />
+                                        Click="OnInspectSelectedEvidenceClick" Margin="0,0,6,6" />
                             </WrapPanel>
                         </Grid>
 

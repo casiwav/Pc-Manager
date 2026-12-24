@@ -370,7 +370,7 @@ public partial class ScanWindow
         DiffEvidenceGrid.ItemsSource = rows;
         DiffCollectorsGrid.ItemsSource = diff.CollectorChanges.Select(CollectorDeltaVm.From).ToList();
 
-        var topNew = diff.NewIndicators.Take(3).Select(i => i.Title).ToList();
+        var topNew = diff.NewIndicators.Take(3).Select(i => FindingText.Localize(i.Title)).ToList();
         var topHint = topNew.Count > 0 ? $" ({string.Join(", ", topNew)})" : string.Empty;
         DiffExplanationText.Text = UiText.Pick(
             $"Risk farkı: {sign}{diff.RiskScoreDelta} ({diff.BaselineRiskScore} → {diff.TargetRiskScore}). {diff.NewIndicators.Count} yeni gösterge{topHint}, {diff.ResolvedIndicators.Count} çözülen gösterge; +{diff.AddedEvidence.Count} eklenen / -{diff.RemovedEvidence.Count} kaldırılan kanıt. Aşağıdan öğe seçip izin listesine ekleyebilir, geri dönüşüme taşıyabilir veya izleri temizleyebilirsiniz.",
@@ -498,13 +498,13 @@ public partial class ScanWindow
             InspClassPill.BorderBrush = cls.Border;
             InspClassText.Text = guidance.SafetyBadge;
             InspClassText.Foreground = cls.Fg;
-            InspClassReason.Text = $"{guidance.PlainExplanation}  ·  {result.ClassificationReason}";
+            InspClassReason.Text = $"{guidance.PlainExplanation}  ·  {FindingText.Localize(result.ClassificationReason)}";
             InspFullPath.Text = result.FullPath;
 
             InspSizeText.Text = ShellHelpers.FormatBytes(result.SizeBytes);
             InspDatesText.Text = $"{UiText.Pick("Oluşturma", "Created")}: {ShellHelpers.FormatTimestamp(result.CreatedUtc)}\n{UiText.Pick("Değiştirme", "Modified")}: {ShellHelpers.FormatTimestamp(result.ModifiedUtc)}";
 
-            InspTrustText.Text = SmartTriage.SignatureLabel(result.TrustStatus);
+            InspTrustText.Text = ShellHelpers.LocalizeSignature(SmartTriage.SignatureLabel(result.TrustStatus));
             InspSignerText.Text = string.IsNullOrWhiteSpace(result.Signer)
                 ? UiText.Pick("Yayıncı imzası yok", "No publisher signature")
                 : result.Signer;
@@ -530,7 +530,7 @@ public partial class ScanWindow
 
             if (result.IntelMatches.Count > 0)
             {
-                InspIntelMatchesText.Text = string.Join(" · ", result.IntelMatches.Select(m => $"{m.Name} [{m.CategoryLabel}]"));
+                InspIntelMatchesText.Text = string.Join(" · ", result.IntelMatches.Select(m => $"{m.Name} [{FindingText.Localize(m.CategoryLabel)}]"));
                 InspIntelMatchesText.Foreground = (Brush)FindResource("StatusDangerFg");
             }
             else

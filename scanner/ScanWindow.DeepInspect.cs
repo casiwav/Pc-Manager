@@ -197,7 +197,7 @@ public partial class ScanWindow
             ShowToast(UiText.Pick("Önce bir bulgu seçin.", "Select a finding first."));
             return;
         }
-        AddToAllowlist(_selectedFinding.Sha256, _selectedFinding.Path, _selectedFinding.Title);
+        AddToAllowlist(_selectedFinding.Sha256, _selectedFinding.Path, _selectedFinding.RawTitle);
     }
 
     private void OnAllowlistSelectedEvidenceClick(object sender, RoutedEventArgs args)

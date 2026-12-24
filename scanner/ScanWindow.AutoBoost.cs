@@ -557,7 +557,7 @@ public partial class ScanWindow
         if (confirm != MessageBoxResult.Yes) return;
 
         var resetUsn = AskResetUsnJournalIfNeeded(selected.Select(f => ((string?)f.SourceId, (string?)f.SourceLabel)));
-        var targets = selected.Select(f => new FindingTraceTarget(f.Path, f.Title, f.SourceId)).ToList();
+        var targets = selected.Select(f => new FindingTraceTarget(f.Path, f.RawTitle, f.SourceId)).ToList();
         var batchRes = FindingCleaner.CleanFindingTracesBatch(targets, resetUsn);
         ApplyBatchTraceCleanResult(batchRes);
     }
