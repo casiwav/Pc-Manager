@@ -363,6 +363,7 @@ public partial class ScanWindow
             : $"{diff.TargetVerdict} ({UiText.Pick("Değişmedi", "Unchanged")})";
         DiffEvidenceDeltaText.Text = $"+{diff.AddedEvidence.Count} / -{diff.RemovedEvidence.Count}";
         DiffIndicatorDeltaText.Text = $"+{diff.NewIndicators.Count} / -{diff.ResolvedIndicators.Count}";
+        DiffIndicatorDeltaText.Foreground = (Brush)FindResource(diff.NewIndicators.Count > 0 ? "StatusWarnFg" : "StatusCleanFg");
 
         var rows = new List<DiffEvidenceVm>();
         foreach (var e in diff.AddedEvidence) rows.Add(DiffEvidenceVm.From(e, added: true));
@@ -1225,6 +1226,12 @@ public partial class ScanWindow
     private void UpdateFanTelemetryReadouts(GpuFanTelemetry tel)
     {
         FanTempReadout.Text = tel.GpuTempC.HasValue ? $"{tel.GpuTempC.Value} °C" : "—";
+        FanTempReadout.Foreground = (Brush)FindResource(tel.GpuTempC switch
+        {
+            >= 85 => "StatusDangerFg",
+            >= 75 => "StatusWarnFg",
+            _ => "StatusCleanFg"
+        });
         var pctPart = tel.CurrentSpeedPercent.HasValue ? $"{tel.CurrentSpeedPercent.Value}%" : "—";
         var rpmPart = tel.CurrentRpm.HasValue ? $" · {tel.CurrentRpm.Value} RPM" : string.Empty;
         FanSpeedReadout.Text = $"{pctPart}{rpmPart}";

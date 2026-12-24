@@ -675,7 +675,7 @@
                                                 <Border Background="#0E0E12" BorderBrush="#26262C" BorderThickness="1" CornerRadius="8" Padding="10,8" Margin="0,0,6,0">
                                                     <StackPanel>
                                                         <TextBlock x:Name="LblKpiIndicators" Text="ANOMALIES" FontSize="9.5" FontWeight="SemiBold" Foreground="#A3A3A3" TextWrapping="Wrap" />
-                                                        <TextBlock x:Name="KpiIndicators" Text="0" FontSize="19" FontWeight="Bold" FontFamily="Consolas" Foreground="#FCD34D" Margin="0,3,0,1" />
+                                                        <TextBlock x:Name="KpiIndicators" Text="0" FontSize="19" FontWeight="Bold" FontFamily="Consolas" Foreground="#F4F4F5" Margin="0,3,0,1" />
                                                         <TextBlock x:Name="KpiDirectMatchesNote" Text="Suspicious: 0" FontSize="10" Foreground="#737373" TextWrapping="Wrap" />
                                                     </StackPanel>
                                                 </Border>
@@ -1556,7 +1556,7 @@
                             <Border Style="{StaticResource GlassCard}" Padding="12,10">
                                 <StackPanel>
                                     <TextBlock x:Name="LblDiffIndDelta" Text="NEW / RESOLVED INDICATORS" FontSize="10" FontWeight="SemiBold" Foreground="#A3A3A3" />
-                                    <TextBlock x:Name="DiffIndicatorDeltaText" Text="—" FontSize="22" FontWeight="Bold" FontFamily="Consolas" Foreground="#FCD34D" Margin="0,4,0,0" />
+                                    <TextBlock x:Name="DiffIndicatorDeltaText" Text="—" FontSize="22" FontWeight="Bold" FontFamily="Consolas" Foreground="#F4F4F5" Margin="0,4,0,0" />
                                 </StackPanel>
                             </Border>
                         </UniformGrid>
@@ -1827,7 +1827,7 @@
                                             <DataGridCheckBoxColumn Header="SEL" Binding="{Binding IsSelected}" Width="44" />
                                             <DataGridTextColumn Header="CATEGORY" Binding="{Binding Label}" IsReadOnly="True" Width="175" FontWeight="SemiBold" />
                                             <DataGridTextColumn Header="STATUS" Binding="{Binding ExistsText}" IsReadOnly="True" Width="85" FontFamily="Consolas" />
-                                            <DataGridTextColumn Header="SIZE" Binding="{Binding SizeText}" IsReadOnly="True" Width="80" FontFamily="Consolas" Foreground="#FCD34D" />
+                                            <DataGridTextColumn Header="SIZE" Binding="{Binding SizeText}" IsReadOnly="True" Width="80" FontFamily="Consolas" />
                                             <DataGridTextColumn Header="FILES" Binding="{Binding FileCount}" IsReadOnly="True" Width="60" FontFamily="Consolas" />
                                             <DataGridTextColumn Header="WHAT IT CLEANS" Binding="{Binding Description}" IsReadOnly="True" Width="*" Foreground="#A3A3A3" />
                                             <DataGridTextColumn Header="PATH" Binding="{Binding Path}" IsReadOnly="True" Width="210" FontFamily="Consolas" Foreground="#737373" />
@@ -1915,7 +1915,7 @@
                                             <DataGridCheckBoxColumn Header="SEL" Binding="{Binding IsSelected, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" Width="48" />
                                             <DataGridTextColumn Header="APP" Binding="{Binding AppName}" Width="170" IsReadOnly="True" FontWeight="SemiBold" />
                                             <DataGridTextColumn Header="CATEGORY" Binding="{Binding Category}" Width="140" IsReadOnly="True" Foreground="#A3A3A3" />
-                                            <DataGridTextColumn Header="SIZE" Binding="{Binding SizeText}" Width="90" IsReadOnly="True" FontFamily="Consolas" Foreground="#FCD34D" />
+                                            <DataGridTextColumn Header="SIZE" Binding="{Binding SizeText}" Width="90" IsReadOnly="True" FontFamily="Consolas" />
                                             <DataGridTextColumn Header="FILES" Binding="{Binding FileCount}" Width="65" IsReadOnly="True" FontFamily="Consolas" />
                                             <DataGridTextColumn Header="PATH" Binding="{Binding Path}" Width="*" IsReadOnly="True" FontFamily="Consolas" Foreground="#737373" />
                                         </DataGrid.Columns>
@@ -1946,7 +1946,7 @@
                                             <DataGridCheckBoxColumn Header="SEL" Binding="{Binding IsSelected, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" Width="48" />
                                             <DataGridTextColumn Header="FOLDER" Binding="{Binding FolderName}" Width="165" IsReadOnly="True" FontWeight="SemiBold" />
                                             <DataGridTextColumn Header="ROOT" Binding="{Binding RootCategory}" Width="110" IsReadOnly="True" Foreground="#A3A3A3" />
-                                            <DataGridTextColumn Header="SIZE" Binding="{Binding SizeText}" Width="85" IsReadOnly="True" FontFamily="Consolas" Foreground="#FCD34D" />
+                                            <DataGridTextColumn Header="SIZE" Binding="{Binding SizeText}" Width="85" IsReadOnly="True" FontFamily="Consolas" />
                                             <DataGridTextColumn Header="LAST MODIFIED" Binding="{Binding LastModifiedText}" Width="130" IsReadOnly="True" FontFamily="Consolas" Foreground="#A3A3A3" />
                                             <DataGridTextColumn Header="REASON" Binding="{Binding Reason}" Width="200" IsReadOnly="True" Foreground="#A3A3A3" />
                                             <DataGridTextColumn Header="PATH" Binding="{Binding Path}" Width="*" IsReadOnly="True" FontFamily="Consolas" Foreground="#737373" />
@@ -2188,20 +2188,20 @@
                                                 <ColumnDefinition Width="Auto" />
                                             </Grid.ColumnDefinitions>
                                             <TextBlock x:Name="LblHealthCpuTemp" Grid.Column="0" Text="DISK &amp; THERMAL" FontSize="10" FontWeight="SemiBold" Foreground="#A3A3A3" TextTrimming="CharacterEllipsis" />
-                                            <TextBlock x:Name="HealthDiskTempBadge" Grid.Column="1" Text="" FontSize="10.5" FontFamily="Consolas" Foreground="#FCD34D" Margin="8,0,0,0" />
+                                            <TextBlock x:Name="HealthDiskTempBadge" Grid.Column="1" Text="" FontSize="10.5" FontFamily="Consolas" Foreground="#F4F4F5" Margin="8,0,0,0" />
                                         </Grid>
-                                        <TextBlock x:Name="HealthCpuTemp" Text="—" FontSize="26" FontWeight="Bold" FontFamily="Consolas" Foreground="#FCD34D" Margin="0,4,0,4" />
+                                        <TextBlock x:Name="HealthCpuTemp" Text="—" FontSize="26" FontWeight="Bold" FontFamily="Consolas" Foreground="#F4F4F5" Margin="0,4,0,4" />
                                         <Border Background="#050505" BorderBrush="#1F1F1F" BorderThickness="1" CornerRadius="6" Height="42" Padding="4" Margin="0,0,0,6" ClipToBounds="True">
                                             <Grid>
                                                 <Polygon x:Name="AreaDisk" Stretch="None">
                                                     <Polygon.Fill>
                                                         <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
-                                                            <GradientStop Color="#44FCD34D" Offset="0" />
-                                                            <GradientStop Color="#05FCD34D" Offset="1" />
+                                                            <GradientStop Color="#44FFFFFF" Offset="0" />
+                                                            <GradientStop Color="#05FFFFFF" Offset="1" />
                                                         </LinearGradientBrush>
                                                     </Polygon.Fill>
                                                 </Polygon>
-                                                <Polyline x:Name="SparkDisk" Stroke="#FCD34D" StrokeThickness="1.8" Stretch="None" />
+                                                <Polyline x:Name="SparkDisk" Stroke="#F4F4F5" StrokeThickness="1.8" Stretch="None" />
                                             </Grid>
                                         </Border>
                                         <TextBlock x:Name="HealthCpuTempNote" Text="—" FontSize="10.5" Foreground="#A3A3A3" TextWrapping="Wrap" />
@@ -2263,7 +2263,7 @@
                                                                          Value="{Binding UsedPercentText, Converter={StaticResource PctStrConv}}"
                                                                          Foreground="#FFFFFF" Background="#141414" BorderThickness="0" VerticalAlignment="Center" />
                                                             <TextBlock Grid.Column="1" Text="{Binding UsedPercentText}" FontFamily="Consolas" FontSize="11"
-                                                                       Foreground="#FCD34D" HorizontalAlignment="Right" VerticalAlignment="Center" />
+                                                                       Foreground="{Binding UsedFg}" HorizontalAlignment="Right" VerticalAlignment="Center" />
                                                         </Grid>
                                                     </DataTemplate>
                                                 </DataGridTemplateColumn.CellTemplate>
@@ -2291,7 +2291,7 @@
                                                     </DataTemplate>
                                                 </DataGridTemplateColumn.CellTemplate>
                                             </DataGridTemplateColumn>
-                                            <DataGridTextColumn Header="TEMP" Binding="{Binding TempText}" Width="75" FontFamily="Consolas" Foreground="#FCD34D" />
+                                            <DataGridTextColumn Header="TEMP" Binding="{Binding TempText}" Width="75" FontFamily="Consolas" />
                                             <DataGridTextColumn Header="WEAR" Binding="{Binding WearText}" Width="70" FontFamily="Consolas" />
                                             <DataGridTextColumn Header="HOURS" Binding="{Binding PowerOnText}" Width="80" FontFamily="Consolas" Foreground="#A3A3A3" />
                                             <DataGridTextColumn Header="ERRORS" Binding="{Binding ErrorsText}" Width="95" FontFamily="Consolas" />
@@ -3477,7 +3477,7 @@
                                             <Border Background="#0D0D0F" BorderBrush="#242426" BorderThickness="1" CornerRadius="8" Padding="12,8" Margin="0,0,8,0">
                                                 <StackPanel>
                                                     <TextBlock Text="GPU TEMP" FontSize="9.5" FontWeight="SemiBold" Foreground="#737373" />
-                                                    <TextBlock x:Name="FanTempReadout" Text="—" FontSize="18" FontWeight="Bold" FontFamily="Consolas" Foreground="#FCD34D" />
+                                                    <TextBlock x:Name="FanTempReadout" Text="—" FontSize="18" FontWeight="Bold" FontFamily="Consolas" Foreground="#F4F4F5" />
                                                 </StackPanel>
                                             </Border>
                                             <Border Background="#0D0D0F" BorderBrush="#242426" BorderThickness="1" CornerRadius="8" Padding="12,8" Margin="0,0,8,0">

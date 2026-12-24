@@ -127,6 +127,7 @@ public partial class ScanWindow
         DiffVerdictChangeText.Text = "—";
         DiffEvidenceDeltaText.Text = $"+{diff.AddedItems.Count} / -{diff.RemovedItems.Count}";
         DiffIndicatorDeltaText.Text = $"+{diff.NewSuspiciousCount}";
+        DiffIndicatorDeltaText.Foreground = (Brush)FindResource(diff.NewSuspiciousCount > 0 ? "StatusWarnFg" : "StatusCleanFg");
         DiffEvidenceGrid.ItemsSource = diff.Rows.Select(DiffEvidenceVm.From).ToList();
         DiffCollectorsGrid.ItemsSource = null;
         var text = diff.Rows.Count == 0
