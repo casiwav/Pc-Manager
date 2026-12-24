@@ -3,6 +3,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:shell="clr-namespace:System.Windows.Shell;assembly=PresentationFramework"
         xmlns:local="clr-namespace:Fosheptic.Scanner"
+        xmlns:ui="clr-namespace:Fosheptic.Scanner.UI"
         Title="Fosheptic PC Manager" Icon="assets/brand-f.ico"
         Width="1280" Height="820" MinWidth="960" MinHeight="620"
         WindowStyle="None" ResizeMode="CanResize" ShowInTaskbar="True" WindowStartupLocation="CenterScreen"
@@ -242,7 +243,7 @@
                             <Border Background="#0C0C0E" BorderBrush="#222226" BorderThickness="1" CornerRadius="8" Padding="10,8">
                                 <StackPanel>
                                     <TextBlock x:Name="SidebarFooterTitle" Text="FOSHEPTIC PC MANAGER" FontSize="10" FontWeight="SemiBold" Foreground="#737373" />
-                                    <TextBlock x:Name="SidebarFooterInfo" Text="18 Collectors · 5-Tier Classifier · Local"
+                                    <TextBlock x:Name="SidebarFooterInfo" Text="20 Collectors · 5-Tier Classifier · Local"
                                                FontSize="10.5" Foreground="#A3A3A3" Margin="0,3,0,0" />
                                 </StackPanel>
                             </Border>
@@ -400,13 +401,15 @@
 
                         <!-- 2. Clean & Repair Sub-Tabs -->
                         <WrapPanel x:Name="SubNavClean" Visibility="Collapsed">
-                            <RadioButton x:Name="SubCleanRepair" Content="Windows Repair" Style="{StaticResource NavTabButton}" GroupName="CleanSub" IsChecked="True" Padding="12,6" Margin="0,0,6,4" Checked="OnSubNavChecked" Tag="clean-repair" />
+                            <RadioButton x:Name="SubCleanGuided" Content="Clean My PC" Style="{StaticResource NavTabButton}" GroupName="CleanSub" IsChecked="True" Padding="12,6" Margin="0,0,6,4" Checked="OnSubNavChecked" Tag="clean-guided" />
+                            <RadioButton x:Name="SubCleanRepair" Content="Windows Repair" Style="{StaticResource NavTabButton}" GroupName="CleanSub" Padding="12,6" Margin="0,0,6,4" Checked="OnSubNavChecked" Tag="clean-repair" />
                             <RadioButton x:Name="SubCleanDisk" Content="Disk &amp; Duplicates" Style="{StaticResource NavTabButton}" GroupName="CleanSub" Padding="12,6" Margin="0,0,6,4" Checked="OnSubNavChecked" Tag="clean-disk" />
                             <RadioButton x:Name="SubCleanApps" Content="App &amp; Appx Uninstaller" Style="{StaticResource NavTabButton}" GroupName="CleanSub" Padding="12,6" Margin="0,0,6,4" Checked="OnSubNavChecked" Tag="clean-apps" />
                             <RadioButton x:Name="SubCleanUnlock" Content="File Unlocker" Style="{StaticResource NavTabButton}" GroupName="CleanSub" Padding="12,6" Margin="0,0,6,4" Checked="OnSubNavChecked" Tag="clean-unlock" />
                             <RadioButton x:Name="SubCleanPerf" Content="Performance" Style="{StaticResource NavTabButton}" GroupName="CleanSub" Padding="12,6" Margin="0,0,6,4" Checked="OnSubNavChecked" Tag="performance" />
                             <RadioButton x:Name="SubCleanStartup" Content="Startup Manager" Style="{StaticResource NavTabButton}" GroupName="CleanSub" Padding="12,6" Margin="0,0,6,4" Checked="OnSubNavChecked" Tag="startup" />
                             <RadioButton x:Name="SubCleanTweaks" Content="Deep PC Tweaks" Style="{StaticResource NavTabButton}" GroupName="CleanSub" Padding="12,6" Margin="0,0,6,4" Checked="OnSubNavChecked" Tag="deeptweaks" />
+                            <RadioButton x:Name="SubCleanUndo" Content="Undo Center" Style="{StaticResource NavTabButton}" GroupName="CleanSub" Padding="12,6" Margin="0,0,6,4" Checked="OnSubNavChecked" Tag="undo" />
                         </WrapPanel>
 
                         <!-- 3. Updates Sub-Tabs -->
@@ -431,6 +434,14 @@
 
                     <Grid Grid.Row="1">
 
+                    <!-- GUIDED CLEAN AND UNDO CENTER -->
+                    <ScrollViewer x:Name="PanelGuidedClean" VerticalScrollBarVisibility="Auto" Visibility="Collapsed">
+                        <ui:GuidedCleanPanel x:Name="GuidedClean" />
+                    </ScrollViewer>
+                    <ScrollViewer x:Name="PanelUndoCenter" VerticalScrollBarVisibility="Auto" Visibility="Collapsed">
+                        <ui:UndoCenterPanel x:Name="UndoCenter" />
+                    </ScrollViewer>
+
                     <!-- TAB 1: OVERVIEW -->
                     <ScrollViewer x:Name="PanelOverview" VerticalScrollBarVisibility="Auto" Visibility="Visible">
                         <StackPanel Margin="0,0,6,0">
@@ -449,7 +460,7 @@
                                                FontSize="20" FontWeight="Bold" Foreground="#EDEDED"
                                                HorizontalAlignment="Center" TextAlignment="Center" />
                                     <TextBlock x:Name="EmptyStateDesc"
-                                               Text="Click Run Scan below to execute all 18 local Windows diagnostic collectors and 5-tier file classification, or use Performance Center, System Health, Startup Manager, and File Inspector right away."
+                                               Text="Click Run Scan below to execute all 20 local Windows diagnostic collectors and 5-tier file classification, or use Performance Center, System Health, Startup Manager, and File Inspector right away."
                                                FontSize="12.5" Foreground="#A3A3A3" TextWrapping="Wrap"
                                                TextAlignment="Center" LineHeight="20" Margin="0,10,0,22" />
                                     <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
@@ -492,11 +503,14 @@
                                                 </StackPanel>
                                             </Grid>
                                             <TextBlock x:Name="TxtPcMgrBoostSubtitle"
-                                                       Text="Free up memory and safely clean temporary system files (game caches are protected)."
+                                                       Text=""
                                                        FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" LineHeight="17" Margin="0,0,0,14" />
-                                            <Button x:Name="BtnPcMgrBoost" Content="⚡ Quick Boost (RAM &amp; Cache)"
-                                                    Style="{StaticResource PrimaryButton}" Height="38" Padding="18,6" FontSize="13"
-                                                    HorizontalAlignment="Left" Click="OnPcManagerBoostClick" />
+                                            <WrapPanel>
+                                                <Button x:Name="BtnHomeClean" Content="Clean My PC" Style="{StaticResource PrimaryButton}"
+                                                        Height="38" Padding="18,6" Margin="0,0,8,6" FontSize="13" Click="OnHomeCleanClick" />
+                                                <Button x:Name="BtnPcMgrBoost" Content="Free Up RAM" Style="{StaticResource GhostButton}"
+                                                        Height="38" Padding="14,6" Margin="0,0,0,6" FontSize="13" Click="OnPcManagerBoostClick" />
+                                            </WrapPanel>
                                         </StackPanel>
                                     </Border>
 
@@ -668,7 +682,7 @@
                                                 <Border Background="#0E0E12" BorderBrush="#26262C" BorderThickness="1" CornerRadius="8" Padding="10,8" Margin="0,0,6,0">
                                                     <StackPanel>
                                                         <TextBlock x:Name="LblKpiCollectors" Text="COLLECTORS" FontSize="9.5" FontWeight="SemiBold" Foreground="#A3A3A3" TextWrapping="Wrap" />
-                                                        <TextBlock x:Name="KpiCollectors" Text="0/18" FontSize="19" FontWeight="Bold" FontFamily="Consolas" Foreground="#F4F4F5" Margin="0,3,0,1" />
+                                                        <TextBlock x:Name="KpiCollectors" Text="0/20" FontSize="19" FontWeight="Bold" FontFamily="Consolas" Foreground="#F4F4F5" Margin="0,3,0,1" />
                                                         <TextBlock x:Name="LblKpiCollectorsSub" Text="Local sources" FontSize="10" Foreground="#737373" TextWrapping="Wrap" />
                                                     </StackPanel>
                                                 </Border>
@@ -692,7 +706,9 @@
                                                 <Button x:Name="BtnQuickOverviewBootTray" Content="Boot Tray: Off" Style="{StaticResource GhostButton}"
                                                         Height="28" Padding="11,3" Margin="0,0,6,6" FontSize="11" Click="OnToggleQuickBootTrayClick" />
                                                 <Button x:Name="BtnOverviewOpenTheme" Content="Theme Studio" Style="{StaticResource GhostButton}"
-                                                        Height="28" Padding="11,3" Margin="0,0,0,6" FontSize="11" Tag="themestudio" Click="OnOverviewJumpCardClick" />
+                                                        Height="28" Padding="11,3" Margin="0,0,6,6" FontSize="11" Tag="themestudio" Click="OnOverviewJumpCardClick" />
+                                                <Button x:Name="BtnOverviewUndo" Content="Undo Center" Style="{StaticResource GhostButton}"
+                                                        Height="28" Padding="11,3" Margin="0,0,6,6" FontSize="11" Click="OnHomeUndoClick" />
                                             </WrapPanel>
 
                                             <TextBlock x:Name="OverviewHealthQuickText" Text="CPU — · RAM —" Visibility="Collapsed" />
@@ -707,7 +723,7 @@
 
                                 <!-- 4. Collapsible Advanced Forensic & Collector Details -->
                                 <Expander x:Name="ExpOverviewAdvanced" IsExpanded="False"
-                                          Header="Advanced Scan Details, 18 Collectors &amp; Report Export"
+                                          Header="Advanced Scan Details, 20 Collectors &amp; Report Export"
                                           Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" FontWeight="SemiBold"
                                           Margin="0,0,0,10">
                                     <StackPanel Margin="0,10,0,0">
@@ -729,6 +745,7 @@
                                                     <Button.ContextMenu>
                                                         <ContextMenu x:Name="ExportContextMenu" Style="{StaticResource DarkContextMenu}">
                                                             <MenuItem x:Name="BtnExportHtml" Header="Export HTML Report" Style="{StaticResource DarkMenuItem}" Click="OnExportHtmlClick" />
+                                                            <MenuItem x:Name="BtnExportRedactedHtml" Header="HTML to Share (masked)" Style="{StaticResource DarkMenuItem}" Click="OnExportRedactedHtmlClick" />
                                                             <MenuItem x:Name="BtnExportMd" Header="Export Markdown" Style="{StaticResource DarkMenuItem}" Click="OnExportMdClick" />
                                                             <MenuItem x:Name="BtnExportJson" Header="Export JSON" Style="{StaticResource DarkMenuItem}" Click="OnExportJsonClick" />
                                                             <MenuItem x:Name="BtnExportRedacted" Header="Export Redacted JSON" Style="{StaticResource DarkMenuItem}" Click="OnExportRedactedJsonClick" />
@@ -831,7 +848,7 @@
 
                                         <Border Style="{StaticResource GlassCard}">
                                             <StackPanel>
-                                                <TextBlock x:Name="LblCollectorMatrix" Text="COLLECTOR HEALTH MATRIX (18 SOURCES)" FontSize="11.5" FontWeight="SemiBold"
+                                                <TextBlock x:Name="LblCollectorMatrix" Text="COLLECTOR HEALTH MATRIX (20 SOURCES)" FontSize="11.5" FontWeight="SemiBold"
                                                            Foreground="#A3A3A3" Margin="0,0,0,10" />
                                                 <ItemsControl x:Name="CollectorMatrixList">
                                                     <ItemsControl.ItemsPanel>
@@ -1042,7 +1059,7 @@
                                 <Button Content="Select All" Style="{StaticResource GhostButton}"
                                         Click="OnSelectAllEvidenceClick" Margin="0,0,6,6" />
                                 <Button Content="Inspect File" Style="{StaticResource PrimaryButton}" Height="32"
-                                        Click="OnInspectSelectedEvidenceClick" />
+                                        Click="OnInspectSelectedEvidenceClick" Margin="0,0,6,6" />
                             </WrapPanel>
                         </Grid>
 
@@ -1893,7 +1910,7 @@
                                             <Button x:Name="BtnCleanAppCaches" Content="Clean Selected" Style="{StaticResource PrimaryButton}" Height="30" Click="OnCleanSelectedAppCachesClick" />
                                         </StackPanel>
                                     </Grid>
-                                    <DataGrid x:Name="AppCacheGrid" Style="{StaticResource DarkDataGrid}" IsReadOnly="False" MaxHeight="200">
+                                    <DataGrid x:Name="AppCacheGrid" Style="{StaticResource DarkDataGrid}" IsReadOnly="False" MaxHeight="320">
                                         <DataGrid.Columns>
                                             <DataGridCheckBoxColumn Header="SEL" Binding="{Binding IsSelected, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" Width="48" />
                                             <DataGridTextColumn Header="APP" Binding="{Binding AppName}" Width="170" IsReadOnly="True" FontWeight="SemiBold" />
@@ -1924,7 +1941,7 @@
                                             <Button Content="Move to Recycle Bin" Style="{StaticResource DangerButton}" Height="30" Click="OnDeleteSelectedOrphanClick" />
                                         </StackPanel>
                                     </Grid>
-                                    <DataGrid x:Name="OrphanGrid" Style="{StaticResource DarkDataGrid}" IsReadOnly="False" MaxHeight="195">
+                                    <DataGrid x:Name="OrphanGrid" Style="{StaticResource DarkDataGrid}" IsReadOnly="False" MaxHeight="320">
                                         <DataGrid.Columns>
                                             <DataGridCheckBoxColumn Header="SEL" Binding="{Binding IsSelected, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" Width="48" />
                                             <DataGridTextColumn Header="FOLDER" Binding="{Binding FolderName}" Width="165" IsReadOnly="True" FontWeight="SemiBold" />
@@ -1997,7 +2014,7 @@
                                             </Grid>
                                         </Border>
                                     </UniformGrid>
-                                    <DataGrid x:Name="HostsGrid" Style="{StaticResource DarkDataGrid}" IsReadOnly="False" MaxHeight="180">
+                                    <DataGrid x:Name="HostsGrid" Style="{StaticResource DarkDataGrid}" IsReadOnly="False" MaxHeight="320">
                                         <DataGrid.Columns>
                                             <DataGridCheckBoxColumn Header="ON" Binding="{Binding IsEnabled, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" Width="48" />
                                             <DataGridTextColumn Header="IP ADDRESS" Binding="{Binding IpAddress, Mode=TwoWay}" Width="150" FontFamily="Consolas" />
@@ -2047,7 +2064,7 @@
                                     </DataGridTemplateColumn.CellTemplate>
                                 </DataGridTemplateColumn>
                                 <DataGridTextColumn Header="APPLICATION" Binding="{Binding Name}" Width="200" FontWeight="SemiBold" />
-                                <DataGridTextColumn Header="SCOPE" Binding="{Binding Scope}" Width="75" FontFamily="Consolas" Foreground="#A3A3A3" />
+                                <DataGridTextColumn Header="SCOPE" Binding="{Binding Scope}" Width="120" FontFamily="Consolas" Foreground="#A3A3A3" />
                                 <DataGridTemplateColumn Header="SIGNATURE" Width="130">
                                     <DataGridTemplateColumn.CellTemplate>
                                         <DataTemplate>
@@ -2260,7 +2277,7 @@
                             <Border Style="{StaticResource GlassCard}" Margin="0,12,0,0">
                                 <StackPanel>
                                     <TextBlock x:Name="LblHealthSmart" Text="NVME / SATA S.M.A.R.T. PHYSICAL DISK HEALTH" FontSize="11" FontWeight="SemiBold" Foreground="#A3A3A3" Margin="0,0,0,8" />
-                                    <DataGrid x:Name="HealthSmartGrid" Style="{StaticResource DarkDataGrid}" MaxHeight="200">
+                                    <DataGrid x:Name="HealthSmartGrid" Style="{StaticResource DarkDataGrid}" MaxHeight="320">
                                         <DataGrid.Columns>
                                             <DataGridTextColumn Header="MODEL" Binding="{Binding Model}" Width="210" FontWeight="SemiBold" />
                                             <DataGridTextColumn Header="TYPE / BUS" Binding="{Binding MediaBusText}" Width="120" FontFamily="Consolas" Foreground="#A3A3A3" />
@@ -2635,7 +2652,7 @@
                                         <Button x:Name="BtnDefenderExclRemove" Content="Remove Selected Exclusion" Style="{StaticResource DangerButton}" Height="30" Margin="0,0,0,6" Click="OnDefenderRemoveExclusionClick" />
                                     </WrapPanel>
                                     <TextBlock x:Name="DefenderStatusText" Text="Ready." FontSize="11.5" Foreground="#D4D4D4" TextWrapping="Wrap" Margin="0,0,0,8" />
-                                    <DataGrid x:Name="DefenderExclusionsGrid" Style="{StaticResource DarkDataGrid}" AutoGenerateColumns="False" IsReadOnly="True" MaxHeight="180" SelectionMode="Extended">
+                                    <DataGrid x:Name="DefenderExclusionsGrid" Style="{StaticResource DarkDataGrid}" AutoGenerateColumns="False" IsReadOnly="True" MaxHeight="320" SelectionMode="Extended">
                                         <DataGrid.Columns>
                                             <DataGridTextColumn Header="CATEGORY" Binding="{Binding Category}" Width="120" />
                                             <DataGridTextColumn Header="VALUE" Binding="{Binding Value}" Width="*" />
@@ -2682,7 +2699,7 @@
                                         <Button x:Name="BtnVaultDelete" Content="Delete Permanently" Style="{StaticResource DangerButton}" Height="30" Margin="0,0,0,6" Click="OnVaultDeleteClick" />
                                     </WrapPanel>
                                     <TextBlock x:Name="IocStatusText" Text="Ready." FontSize="11.5" Foreground="#D4D4D4" TextWrapping="Wrap" Margin="0,0,0,8" />
-                                    <DataGrid x:Name="IocResultsGrid" Style="{StaticResource DarkDataGrid}" AutoGenerateColumns="False" IsReadOnly="True" MaxHeight="170" Margin="0,0,0,10" SelectionMode="Extended">
+                                    <DataGrid x:Name="IocResultsGrid" Style="{StaticResource DarkDataGrid}" AutoGenerateColumns="False" IsReadOnly="True" MaxHeight="320" Margin="0,0,0,10" SelectionMode="Extended">
                                         <DataGrid.Columns>
                                             <DataGridTextColumn Header="FILE" Binding="{Binding FileName}" Width="160" />
                                             <DataGridTextColumn Header="RULE" Binding="{Binding RuleName}" Width="170" />
@@ -2691,7 +2708,7 @@
                                             <DataGridTextColumn Header="INDICATORS" Binding="{Binding MatchedIndicators}" Width="*" />
                                         </DataGrid.Columns>
                                     </DataGrid>
-                                    <DataGrid x:Name="QuarantineVaultGrid" Style="{StaticResource DarkDataGrid}" AutoGenerateColumns="False" IsReadOnly="True" MaxHeight="170" SelectionMode="Extended">
+                                    <DataGrid x:Name="QuarantineVaultGrid" Style="{StaticResource DarkDataGrid}" AutoGenerateColumns="False" IsReadOnly="True" MaxHeight="320" SelectionMode="Extended">
                                         <DataGrid.Columns>
                                             <DataGridTextColumn Header="FILE" Binding="{Binding FileName}" Width="150" />
                                             <DataGridTextColumn Header="ORIGINAL PATH" Binding="{Binding OriginalPath}" Width="*" />
@@ -2719,7 +2736,7 @@
                                         <Button x:Name="BtnAcRestoreBcdBackup" Content="Restore BCD Backup" Style="{StaticResource GhostButton}" Height="30" Margin="0,0,0,6" Click="OnAcRestoreBcdBackupClick" />
                                     </WrapPanel>
                                     <TextBlock x:Name="AcPostureSummaryText" Text="Click Run Readiness Audit to inspect Secure Boot, TPM 2.0, HVCI, VBS, DMA, bcdedit, and Root Certificates." FontSize="11.5" Foreground="#D4D4D4" TextWrapping="Wrap" Margin="0,0,0,8" />
-                                    <DataGrid x:Name="AcChecklistsGrid" Style="{StaticResource DarkDataGrid}" AutoGenerateColumns="False" IsReadOnly="True" MaxHeight="200">
+                                    <DataGrid x:Name="AcChecklistsGrid" Style="{StaticResource DarkDataGrid}" AutoGenerateColumns="False" IsReadOnly="True" MaxHeight="320">
                                         <DataGrid.Columns>
                                             <DataGridTextColumn Header="GAME / AC" Binding="{Binding TargetName}" Width="140" />
                                             <DataGridTextColumn Header="STATE" Binding="{Binding ReadyLabel}" Width="100" />
@@ -2740,7 +2757,7 @@
                                         <Button x:Name="BtnAcRemoveService" Content="Remove Selected Safe Service" Style="{StaticResource DangerButton}" Height="30" Margin="0,0,0,6" Click="OnAcRemoveServiceClick" />
                                     </WrapPanel>
                                     <TextBlock x:Name="AcServicesStatusText" Text="Ready." FontSize="11.5" Foreground="#D4D4D4" TextWrapping="Wrap" Margin="0,0,0,8" />
-                                    <DataGrid x:Name="AcServicesGrid" Style="{StaticResource DarkDataGrid}" AutoGenerateColumns="False" IsReadOnly="True" MaxHeight="200" SelectionMode="Extended">
+                                    <DataGrid x:Name="AcServicesGrid" Style="{StaticResource DarkDataGrid}" AutoGenerateColumns="False" IsReadOnly="True" MaxHeight="320" SelectionMode="Extended">
                                         <DataGrid.Columns>
                                             <DataGridTextColumn Header="SERVICE" Binding="{Binding ServiceName}" Width="140" />
                                             <DataGridTextColumn Header="FLAGS" Binding="{Binding FlagsText}" Width="150" />
@@ -2765,7 +2782,7 @@
                                         <Button x:Name="BtnAcRestoreRollback" Content="Restore Rollback Entry" Style="{StaticResource GhostButton}" Height="30" Margin="0,0,0,6" Click="OnAcRestoreRollbackClick" />
                                     </WrapPanel>
                                     <TextBlock x:Name="AcRemnantsStatusText" Text="Ready." FontSize="11.5" Foreground="#D4D4D4" TextWrapping="Wrap" Margin="0,0,0,8" />
-                                    <DataGrid x:Name="AcRemnantsGrid" Style="{StaticResource DarkDataGrid}" AutoGenerateColumns="False" IsReadOnly="True" MaxHeight="170" Margin="0,0,0,10" SelectionMode="Extended">
+                                    <DataGrid x:Name="AcRemnantsGrid" Style="{StaticResource DarkDataGrid}" AutoGenerateColumns="False" IsReadOnly="True" MaxHeight="320" Margin="0,0,0,10" SelectionMode="Extended">
                                         <DataGrid.Columns>
                                             <DataGridTextColumn Header="FILE" Binding="{Binding FileName}" Width="140" />
                                             <DataGridTextColumn Header="PLATFORM" Binding="{Binding Platform}" Width="100" />
@@ -2775,7 +2792,7 @@
                                             <DataGridTextColumn Header="REASON" Binding="{Binding Reason}" Width="180" />
                                         </DataGrid.Columns>
                                     </DataGrid>
-                                    <DataGrid x:Name="AcRollbackGrid" Style="{StaticResource DarkDataGrid}" AutoGenerateColumns="False" IsReadOnly="True" MaxHeight="150">
+                                    <DataGrid x:Name="AcRollbackGrid" Style="{StaticResource DarkDataGrid}" AutoGenerateColumns="False" IsReadOnly="True" MaxHeight="320">
                                         <DataGrid.Columns>
                                             <DataGridTextColumn Header="ROLLBACK ID" Binding="{Binding RollbackId}" Width="130" />
                                             <DataGridTextColumn Header="MODE" Binding="{Binding ModeText}" Width="95" />
@@ -2805,7 +2822,7 @@
                                         <Button Content="Select All" Style="{StaticResource GhostButton}" Margin="0,0,14,6" Click="OnSelectAllUpdateRemnantsClick" />
                                         <Button x:Name="BtnRunFullHealthRepair" Content="Run Full System Health Repair" Style="{StaticResource GhostButton}" Height="30" Margin="0,0,0,6" Click="OnRunFullHealthRepairClick" />
                                     </WrapPanel>
-                                    <DataGrid x:Name="UpdateRemnantsGrid" Style="{StaticResource DarkDataGrid}" AutoGenerateColumns="False" IsReadOnly="True" MaxHeight="155" Margin="0,0,0,8" SelectionMode="Extended">
+                                    <DataGrid x:Name="UpdateRemnantsGrid" Style="{StaticResource DarkDataGrid}" AutoGenerateColumns="False" IsReadOnly="True" MaxHeight="320" Margin="0,0,0,8" SelectionMode="Extended">
                                         <DataGrid.Columns>
                                             <DataGridTextColumn Header="TARGET" Binding="{Binding Name}" Width="210" />
                                             <DataGridTextColumn Header="SIZE" Binding="{Binding SizeText}" Width="95" />
@@ -2838,6 +2855,8 @@
                                         <Button x:Name="BtnStorageAnalyze" Content="Analyze Disk" Style="{StaticResource PrimaryButton}" Height="30" Margin="0,0,8,6" Click="OnStorageAnalyzeClick" />
                                         <Button x:Name="BtnStorageFindDupes" Content="Find Duplicates" Style="{StaticResource GhostButton}" Height="30" Margin="0,0,8,6" Click="OnStorageFindDuplicatesClick" />
                                         <Button x:Name="BtnStorageCancel" Content="Cancel" Style="{StaticResource GhostButton}" Height="30" Margin="0,0,8,6" Click="OnStorageCancelClick" />
+                                        <Button x:Name="BtnStorageSelectExtras" Content="Select extra copies" Style="{StaticResource GhostButton}" Height="30" Margin="0,0,8,6" Click="OnStorageSelectExtrasClick" />
+                                        <Button x:Name="BtnStorageClearSelection" Content="Clear selection" Style="{StaticResource GhostButton}" Height="30" Margin="0,0,8,6" Click="OnStorageClearSelectionClick" />
                                         <Button x:Name="BtnStorageTrashDupes" Content="Move Selected Duplicates to Recycle Bin" Style="{StaticResource DangerButton}" Height="30" Margin="0,0,0,6" Click="OnStorageTrashDuplicatesClick" />
                                     </WrapPanel>
                                     <TextBlock x:Name="StorageAnalysisStatusText" Text="Ready." FontSize="11.5" Foreground="#D4D4D4" TextWrapping="Wrap" Margin="0,0,0,8" />
@@ -2847,14 +2866,14 @@
                                             <ColumnDefinition Width="10" />
                                             <ColumnDefinition Width="*" />
                                         </Grid.ColumnDefinitions>
-                                        <DataGrid x:Name="StorageFoldersGrid" Grid.Column="0" Style="{StaticResource DarkDataGrid}" AutoGenerateColumns="False" IsReadOnly="True" MaxHeight="170">
+                                        <DataGrid x:Name="StorageFoldersGrid" Grid.Column="0" Style="{StaticResource DarkDataGrid}" AutoGenerateColumns="False" IsReadOnly="True" MaxHeight="320">
                                             <DataGrid.Columns>
                                                 <DataGridTextColumn Header="FOLDER" Binding="{Binding Name}" Width="*" />
                                                 <DataGridTextColumn Header="SIZE" Binding="{Binding SizeText}" Width="90" />
                                                 <DataGridTextColumn Header="FILES" Binding="{Binding FileCount}" Width="70" />
                                             </DataGrid.Columns>
                                         </DataGrid>
-                                        <DataGrid x:Name="StorageLargeFilesGrid" Grid.Column="2" Style="{StaticResource DarkDataGrid}" AutoGenerateColumns="False" IsReadOnly="True" MaxHeight="170">
+                                        <DataGrid x:Name="StorageLargeFilesGrid" Grid.Column="2" Style="{StaticResource DarkDataGrid}" AutoGenerateColumns="False" IsReadOnly="True" MaxHeight="320">
                                             <DataGrid.Columns>
                                                 <DataGridTextColumn Header="FILE" Binding="{Binding Name}" Width="*" />
                                                 <DataGridTextColumn Header="CATEGORY" Binding="{Binding CategoryText}" Width="90" />
@@ -2862,9 +2881,15 @@
                                             </DataGrid.Columns>
                                         </DataGrid>
                                     </Grid>
-                                    <DataGrid x:Name="StorageDuplicatesGrid" Style="{StaticResource DarkDataGrid}" AutoGenerateColumns="False" MaxHeight="170">
+                                    <DataGrid x:Name="StorageDuplicatesGrid" Style="{StaticResource DarkDataGrid}" AutoGenerateColumns="False" IsReadOnly="False" MaxHeight="320">
                                         <DataGrid.Columns>
-                                            <DataGridCheckBoxColumn Header="SEL" Binding="{Binding IsSelected}" Width="48" />
+                                            <DataGridTemplateColumn Header="SEL" Width="48">
+                                                <DataGridTemplateColumn.CellTemplate>
+                                                    <DataTemplate>
+                                                        <CheckBox IsChecked="{Binding IsSelected, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                                    </DataTemplate>
+                                                </DataGridTemplateColumn.CellTemplate>
+                                            </DataGridTemplateColumn>
                                             <DataGridTextColumn Header="FILE" Binding="{Binding FileName}" IsReadOnly="True" Width="160" />
                                             <DataGridTextColumn Header="KEEP" Binding="{Binding KeepBadge}" IsReadOnly="True" Width="80" />
                                             <DataGridTextColumn Header="SIZE" Binding="{Binding SizeText}" IsReadOnly="True" Width="90" />
@@ -2886,15 +2911,22 @@
                                         <Button x:Name="BtnRepairDism" Content="DISM /RestoreHealth" Style="{StaticResource GhostButton}" Height="30" Margin="0,0,8,6" Click="OnRepairDismRestoreClick" />
                                         <Button x:Name="BtnRepairDismAnalyze" Content="DISM /AnalyzeComponentStore" Style="{StaticResource GhostButton}" Height="30" Margin="0,0,8,6" Click="OnRepairDismAnalyzeClick"
                                                 ToolTip="Analyzes Windows WinSxS component store only (read-only; does not touch game caches)." />
-                                        <Button x:Name="BtnRepairIconCache" Content="Rebuild Icon &amp; Font Cache" Style="{StaticResource GhostButton}" Height="30" Margin="0,0,0,6" Click="OnRepairIconCacheClick" />
+                                        <Button x:Name="BtnRepairIconCache" Content="Rebuild Icon &amp; Font Cache" Style="{StaticResource GhostButton}" Height="30" Margin="0,0,8,6" Click="OnRepairIconCacheClick" />
+                                        <Button x:Name="BtnRepairCancel" Content="Cancel" Style="{StaticResource GhostButton}" Height="30" Margin="0,0,0,6" IsEnabled="False" Click="OnRepairCancelClick" />
                                     </WrapPanel>
                                     <CheckBox x:Name="ChkDeepProtectGameCaches" IsChecked="True"
                                               Content="Protect Game &amp; GPU Shader Caches (auto-uncheck protected &amp; excluded apps)"
                                               Foreground="#D4D4D4" FontSize="11.5" Margin="0,0,0,8"
                                               Checked="OnCacheProtectionChanged" Unchecked="OnCacheProtectionChanged" />
-                                    <DataGrid x:Name="DeepCleanTargetsGrid" Style="{StaticResource DarkDataGrid}" AutoGenerateColumns="False" MaxHeight="160" Margin="0,0,0,8">
+                                    <DataGrid x:Name="DeepCleanTargetsGrid" Style="{StaticResource DarkDataGrid}" AutoGenerateColumns="False" IsReadOnly="False" MaxHeight="320" Margin="0,0,0,8">
                                         <DataGrid.Columns>
-                                            <DataGridCheckBoxColumn Header="SEL" Binding="{Binding IsSelected}" Width="48" />
+                                            <DataGridTemplateColumn Header="SEL" Width="48">
+                                                <DataGridTemplateColumn.CellTemplate>
+                                                    <DataTemplate>
+                                                        <CheckBox IsChecked="{Binding IsSelected, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding CanSelect}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                                    </DataTemplate>
+                                                </DataGridTemplateColumn.CellTemplate>
+                                            </DataGridTemplateColumn>
                                             <DataGridTextColumn Header="TARGET" Binding="{Binding Name}" IsReadOnly="True" Width="210" />
                                             <DataGridTextColumn Header="CATEGORY" Binding="{Binding Category}" IsReadOnly="True" Width="130" />
                                             <DataGridTextColumn Header="SIZE" Binding="{Binding SizeText}" IsReadOnly="True" Width="90" />
@@ -2914,7 +2946,7 @@
                                         <Button x:Name="BtnCreateRestorePoint" Grid.Column="1" Content="Create Restore Point" Style="{StaticResource PrimaryButton}" Height="30" Margin="0,0,8,0" Click="OnCreateRestorePointClick" />
                                         <Button x:Name="BtnRefreshRestorePoints" Grid.Column="2" Content="Refresh Restore Points" Style="{StaticResource GhostButton}" Height="30" Click="OnRefreshRestorePointsClick" />
                                     </Grid>
-                                    <DataGrid x:Name="RestorePointsGrid" Style="{StaticResource DarkDataGrid}" AutoGenerateColumns="False" IsReadOnly="True" MaxHeight="130">
+                                    <DataGrid x:Name="RestorePointsGrid" Style="{StaticResource DarkDataGrid}" AutoGenerateColumns="False" IsReadOnly="True" MaxHeight="320">
                                         <DataGrid.Columns>
                                             <DataGridTextColumn Header="SEQ" Binding="{Binding SequenceNumber}" Width="70" />
                                             <DataGridTextColumn Header="DETAIL" Binding="{Binding Description}" Width="*" />
@@ -2965,7 +2997,7 @@
                                         <Button x:Name="BtnRunNetRepair" Content="1-Click Network Repair" Style="{StaticResource DangerButton}" Height="30" Margin="0,0,0,6" Click="OnRunNetworkRepairClick" />
                                     </WrapPanel>
                                     <TextBlock x:Name="NetDnsStatusText" Text="Ready." FontSize="11.5" Foreground="#D4D4D4" TextWrapping="Wrap" Margin="0,0,0,8" />
-                                    <DataGrid x:Name="DnsBenchmarkGrid" Style="{StaticResource DarkDataGrid}" AutoGenerateColumns="False" IsReadOnly="True" MaxHeight="180">
+                                    <DataGrid x:Name="DnsBenchmarkGrid" Style="{StaticResource DarkDataGrid}" AutoGenerateColumns="False" IsReadOnly="True" MaxHeight="320">
                                         <DataGrid.Columns>
                                             <DataGridTextColumn Header="PROVIDER" Binding="{Binding ProviderName}" Width="140" />
                                             <DataGridTextColumn Header="PRIMARY IP" Binding="{Binding PrimaryIpv4}" Width="115" />
@@ -2989,7 +3021,7 @@
                                         <Button x:Name="BtnExportDrivers" Content="Export 3rd-Party Drivers..." Style="{StaticResource GhostButton}" Height="30" Margin="0,0,0,6" Click="OnExportDriversClick" />
                                     </WrapPanel>
                                     <TextBlock x:Name="BsodHwStatusText" Text="Ready." FontSize="11.5" Foreground="#D4D4D4" TextWrapping="Wrap" Margin="0,0,0,8" />
-                                    <DataGrid x:Name="MinidumpsGrid" Style="{StaticResource DarkDataGrid}" AutoGenerateColumns="False" IsReadOnly="True" MaxHeight="140" Margin="0,0,0,8">
+                                    <DataGrid x:Name="MinidumpsGrid" Style="{StaticResource DarkDataGrid}" AutoGenerateColumns="False" IsReadOnly="True" MaxHeight="320" Margin="0,0,0,8">
                                         <DataGrid.Columns>
                                             <DataGridTextColumn Header="DUMP FILE" Binding="{Binding FileName}" Width="170" />
                                             <DataGridTextColumn Header="TIMESTAMP" Binding="{Binding TimestampText}" Width="140" />
@@ -2998,7 +3030,7 @@
                                             <DataGridTextColumn Header="SUMMARY" Binding="{Binding Summary}" Width="*" />
                                         </DataGrid.Columns>
                                     </DataGrid>
-                                    <DataGrid x:Name="CrashEventsGrid" Style="{StaticResource DarkDataGrid}" AutoGenerateColumns="False" IsReadOnly="True" MaxHeight="140" Margin="0,0,0,8">
+                                    <DataGrid x:Name="CrashEventsGrid" Style="{StaticResource DarkDataGrid}" AutoGenerateColumns="False" IsReadOnly="True" MaxHeight="320" Margin="0,0,0,8">
                                         <DataGrid.Columns>
                                             <DataGridTextColumn Header="SOURCE" Binding="{Binding Source}" Width="130" />
                                             <DataGridTextColumn Header="EVENT ID" Binding="{Binding EventId}" Width="80" />
@@ -3007,7 +3039,7 @@
                                             <DataGridTextColumn Header="SUMMARY" Binding="{Binding Summary}" Width="*" />
                                         </DataGrid.Columns>
                                     </DataGrid>
-                                    <DataGrid x:Name="ThirdPartyDriversGrid" Style="{StaticResource DarkDataGrid}" AutoGenerateColumns="False" IsReadOnly="True" MaxHeight="150">
+                                    <DataGrid x:Name="ThirdPartyDriversGrid" Style="{StaticResource DarkDataGrid}" AutoGenerateColumns="False" IsReadOnly="True" MaxHeight="320">
                                         <DataGrid.Columns>
                                             <DataGridTextColumn Header="PUBLISHED NAME" Binding="{Binding PublishedName}" Width="110" />
                                             <DataGridTextColumn Header="ORIGINAL NAME" Binding="{Binding OriginalName}" Width="160" />
@@ -3060,7 +3092,7 @@
                                         <Button x:Name="BtnGuardRestoreHosts" Content="Restore HOSTS Backup" Style="{StaticResource GhostButton}" Height="30" Margin="0,0,0,6" Click="OnGuardRestoreHostsClick" />
                                     </WrapPanel>
                                     <TextBlock x:Name="GuardStatusText" Text="Ready." FontSize="11.5" Foreground="#D4D4D4" TextWrapping="Wrap" Margin="0,0,0,8" />
-                                    <DataGrid x:Name="GuardResultsGrid" Style="{StaticResource DarkDataGrid}" AutoGenerateColumns="False" IsReadOnly="True" MaxHeight="160" SelectionMode="Extended">
+                                    <DataGrid x:Name="GuardResultsGrid" Style="{StaticResource DarkDataGrid}" AutoGenerateColumns="False" IsReadOnly="True" MaxHeight="320" SelectionMode="Extended">
                                         <DataGrid.Columns>
                                             <DataGridTextColumn Header="TYPE" Binding="{Binding Kind}" Width="110" />
                                             <DataGridTextColumn Header="TARGET" Binding="{Binding Target}" Width="200" />
@@ -3089,7 +3121,7 @@
                                         <Button x:Name="BtnFirewallUnblock" Grid.Column="3" Content="Unblock Selected" Style="{StaticResource GhostButton}" Height="30" Margin="0,0,8,0" Click="OnFirewallUnblockClick" />
                                         <Button x:Name="BtnFirewallRefresh" Grid.Column="4" Content="Refresh" Style="{StaticResource GhostButton}" Height="30" Click="OnFirewallRefreshClick" />
                                     </Grid>
-                                    <DataGrid x:Name="FirewallRulesGrid" Style="{StaticResource DarkDataGrid}" AutoGenerateColumns="False" IsReadOnly="True" MaxHeight="150">
+                                    <DataGrid x:Name="FirewallRulesGrid" Style="{StaticResource DarkDataGrid}" AutoGenerateColumns="False" IsReadOnly="True" MaxHeight="320">
                                         <DataGrid.Columns>
                                             <DataGridTextColumn Header="RULE" Binding="{Binding RuleName}" Width="220" />
                                             <DataGridTextColumn Header="DIRECTION" Binding="{Binding Direction}" Width="90" />
@@ -3110,7 +3142,8 @@
                                         <Button x:Name="BtnRemoveExtension" Content="Remove Selected Extension" Style="{StaticResource DangerButton}" Margin="0,0,8,6" Click="OnRemoveExtensionClick" />
                                         <Button Content="Select All" Style="{StaticResource GhostButton}" Margin="0,0,0,6" Click="OnSelectAllExtensionsClick" />
                                     </WrapPanel>
-                                    <DataGrid x:Name="CamMicGrid" Style="{StaticResource DarkDataGrid}" AutoGenerateColumns="False" IsReadOnly="True" MaxHeight="140" Margin="0,0,0,8">
+                                    <TextBlock x:Name="ExtensionsStatusText" FontSize="11.5" Foreground="#D4D4D4" TextWrapping="Wrap" Margin="0,0,0,6" />
+                                    <DataGrid x:Name="CamMicGrid" Style="{StaticResource DarkDataGrid}" AutoGenerateColumns="False" IsReadOnly="True" MaxHeight="320" Margin="0,0,0,8">
                                         <DataGrid.RowStyle>
                                             <Style TargetType="DataGridRow">
                                                 <Setter Property="Background" Value="Transparent" />
@@ -3138,7 +3171,7 @@
                                             <DataGridTextColumn Header="LAST USED" Binding="{Binding LastUsedText}" Width="150" />
                                         </DataGrid.Columns>
                                     </DataGrid>
-                                    <DataGrid x:Name="ExtensionsGrid" Style="{StaticResource DarkDataGrid}" AutoGenerateColumns="False" IsReadOnly="True" MaxHeight="160" SelectionMode="Extended">
+                                    <DataGrid x:Name="ExtensionsGrid" Style="{StaticResource DarkDataGrid}" AutoGenerateColumns="False" IsReadOnly="True" MaxHeight="320" SelectionMode="Extended">
                                         <DataGrid.Columns>
                                             <DataGridTextColumn Header="BROWSER" Binding="{Binding Browser}" Width="95" />
                                             <DataGridTextColumn Header="EXTENSION" Binding="{Binding Name}" Width="190" />
@@ -3169,7 +3202,7 @@
                                         <TextBox x:Name="TxtUsbDrive" Style="{StaticResource DarkTextBox}" Width="120" Height="30" Margin="0,0,8,6" Text="E:\" Tag="Drive (e.g. E:\)" />
                                         <Button x:Name="BtnScanUsb" Content="Scan USB Drive" Style="{StaticResource GhostButton}" Height="30" Margin="0,0,0,6" Click="OnScanUsbShieldClick" />
                                     </WrapPanel>
-                                    <DataGrid x:Name="UsbFindingsGrid" Style="{StaticResource DarkDataGrid}" AutoGenerateColumns="False" IsReadOnly="True" MaxHeight="130">
+                                    <DataGrid x:Name="UsbFindingsGrid" Style="{StaticResource DarkDataGrid}" AutoGenerateColumns="False" IsReadOnly="True" MaxHeight="320">
                                         <DataGrid.Columns>
                                             <DataGridTextColumn Header="FILE" Binding="{Binding FileName}" Width="180" />
                                             <DataGridTextColumn Header="CATEGORY" Binding="{Binding Category}" Width="130" />
@@ -3191,7 +3224,8 @@
                                         <Button x:Name="BtnCleanLeftovers" Content="Clean Selected Leftovers" Style="{StaticResource DangerButton}" Margin="0,0,8,6" Click="OnCleanAppLeftoversClick" />
                                         <Button Content="Select All" Style="{StaticResource GhostButton}" Margin="0,0,0,6" Click="OnSelectAllLeftoversClick" />
                                     </WrapPanel>
-                                    <DataGrid x:Name="InstalledAppsGrid" Style="{StaticResource DarkDataGrid}" AutoGenerateColumns="False" IsReadOnly="True" MaxHeight="150" Margin="0,0,0,8">
+                                    <TextBlock x:Name="UninstallerStatusText" FontSize="11.5" Foreground="#D4D4D4" TextWrapping="Wrap" Margin="0,0,0,6" />
+                                    <DataGrid x:Name="InstalledAppsGrid" Style="{StaticResource DarkDataGrid}" AutoGenerateColumns="False" IsReadOnly="True" MaxHeight="320" Margin="0,0,0,8">
                                         <DataGrid.Columns>
                                             <DataGridTextColumn Header="NAME" Binding="{Binding DisplayName}" Width="220" />
                                             <DataGridTextColumn Header="PUBLISHER" Binding="{Binding Publisher}" Width="180" />
@@ -3199,7 +3233,7 @@
                                             <DataGridTextColumn Header="INSTALL PATH" Binding="{Binding InstallLocation}" Width="*" />
                                         </DataGrid.Columns>
                                     </DataGrid>
-                                    <DataGrid x:Name="LeftoversGrid" Style="{StaticResource DarkDataGrid}" AutoGenerateColumns="False" IsReadOnly="True" MaxHeight="140" SelectionMode="Extended">
+                                    <DataGrid x:Name="LeftoversGrid" Style="{StaticResource DarkDataGrid}" AutoGenerateColumns="False" IsReadOnly="True" MaxHeight="320" SelectionMode="Extended">
                                         <DataGrid.Columns>
                                             <DataGridTextColumn Header="NAME" Binding="{Binding Name}" Width="180" />
                                             <DataGridTextColumn Header="SCOPE" Binding="{Binding Scope}" Width="125" />
@@ -3225,7 +3259,7 @@
                                         <Button x:Name="BtnToggleContextMenu" Content="Toggle Selected Extension" Style="{StaticResource GhostButton}" Height="30" Margin="0,0,0,6" Click="OnToggleContextMenuClick" />
                                     </WrapPanel>
                                     <TextBlock x:Name="BloatwareStatusText" Text="Ready." FontSize="11.5" Foreground="#D4D4D4" TextWrapping="Wrap" Margin="0,0,0,8" />
-                                    <DataGrid x:Name="AppxGrid" Style="{StaticResource DarkDataGrid}" AutoGenerateColumns="False" IsReadOnly="True" MaxHeight="150" Margin="0,0,0,8" SelectionMode="Extended" SelectionChanged="OnAppxSelectionChanged">
+                                    <DataGrid x:Name="AppxGrid" Style="{StaticResource DarkDataGrid}" AutoGenerateColumns="False" IsReadOnly="True" MaxHeight="320" Margin="0,0,0,8" SelectionMode="Extended" SelectionChanged="OnAppxSelectionChanged">
                                         <DataGrid.Columns>
                                             <DataGridTextColumn Header="PACKAGE" Binding="{Binding Name}" Width="200" />
                                             <DataGridTextColumn Header="PUBLISHER" Binding="{Binding Publisher}" Width="*" />
@@ -3233,7 +3267,7 @@
                                             <DataGridTextColumn Header="PROTECTED" Binding="{Binding ProtectionText}" Width="140" />
                                         </DataGrid.Columns>
                                     </DataGrid>
-                                    <DataGrid x:Name="ScheduledTasksGrid" Style="{StaticResource DarkDataGrid}" AutoGenerateColumns="False" IsReadOnly="True" MaxHeight="150" Margin="0,0,0,8" SelectionMode="Extended">
+                                    <DataGrid x:Name="ScheduledTasksGrid" Style="{StaticResource DarkDataGrid}" AutoGenerateColumns="False" IsReadOnly="True" MaxHeight="320" Margin="0,0,0,8" SelectionMode="Extended">
                                         <DataGrid.Columns>
                                             <DataGridTextColumn Header="TASK" Binding="{Binding TaskName}" Width="200" />
                                             <DataGridTextColumn Header="STATE" Binding="{Binding StateText}" Width="95" />
@@ -3241,7 +3275,7 @@
                                             <DataGridTextColumn Header="COMMAND" Binding="{Binding ActionCommand}" Width="*" />
                                         </DataGrid.Columns>
                                     </DataGrid>
-                                    <DataGrid x:Name="ContextMenuGrid" Style="{StaticResource DarkDataGrid}" AutoGenerateColumns="False" IsReadOnly="True" MaxHeight="150" SelectionMode="Extended" SelectionChanged="OnContextMenuSelectionChanged">
+                                    <DataGrid x:Name="ContextMenuGrid" Style="{StaticResource DarkDataGrid}" AutoGenerateColumns="False" IsReadOnly="True" MaxHeight="320" SelectionMode="Extended" SelectionChanged="OnContextMenuSelectionChanged">
                                         <DataGrid.Columns>
                                             <DataGridTextColumn Header="EXTENSION" Binding="{Binding Name}" Width="180" />
                                             <DataGridTextColumn Header="ROOT" Binding="{Binding RegistryRoot}" Width="90" />
@@ -3269,7 +3303,7 @@
                                         <Button x:Name="BtnFindLocks" Grid.Column="2" Content="Find Locks" Style="{StaticResource PrimaryButton}" Height="30" Margin="0,0,8,0" Click="OnFindLocksClick" />
                                         <Button x:Name="BtnTerminateLock" Grid.Column="3" Content="Terminate Process" Style="{StaticResource DangerButton}" Height="30" Click="OnTerminateLockClick" />
                                     </Grid>
-                                    <DataGrid x:Name="LockingProcessesGrid" Style="{StaticResource DarkDataGrid}" AutoGenerateColumns="False" IsReadOnly="True" MaxHeight="125" Margin="0,0,0,10">
+                                    <DataGrid x:Name="LockingProcessesGrid" Style="{StaticResource DarkDataGrid}" AutoGenerateColumns="False" IsReadOnly="True" MaxHeight="320" Margin="0,0,0,10">
                                         <DataGrid.Columns>
                                             <DataGridTextColumn Header="PID" Binding="{Binding Pid}" Width="80" />
                                             <DataGridTextColumn Header="PROCESS" Binding="{Binding ProcessName}" Width="200" />
@@ -3283,7 +3317,7 @@
                                             <Button Content="Select All" Style="{StaticResource GhostButton}" Margin="0,0,8,6" Click="OnSelectAllWingetClick" />
                                             <Button x:Name="BtnUpgradeWinget" Content="Upgrade Selected App" Style="{StaticResource GhostButton}" Margin="0,0,0,6" Click="OnUpgradeWingetClick" />
                                         </WrapPanel>
-                                        <DataGrid x:Name="WingetUpgradesGrid" Style="{StaticResource DarkDataGrid}" AutoGenerateColumns="False" IsReadOnly="True" MaxHeight="150" SelectionMode="Extended">
+                                        <DataGrid x:Name="WingetUpgradesGrid" Style="{StaticResource DarkDataGrid}" AutoGenerateColumns="False" IsReadOnly="True" MaxHeight="320" SelectionMode="Extended">
                                             <DataGrid.Columns>
                                                 <DataGridTextColumn Header="NAME" Binding="{Binding Name}" Width="200" />
                                                 <DataGridTextColumn Header="ID" Binding="{Binding Id}" Width="*" />
@@ -3304,7 +3338,7 @@
                                         <Button x:Name="BtnRunGamePing" Content="Run Game Ping" Style="{StaticResource PrimaryButton}" Margin="0,0,8,6" Click="OnRunGamePingClick" />
                                         <Button x:Name="BtnScanLan" Content="Scan LAN Devices" Style="{StaticResource GhostButton}" Margin="0,0,0,6" Click="OnScanLanClick" />
                                     </WrapPanel>
-                                    <DataGrid x:Name="GamePingGrid" Style="{StaticResource DarkDataGrid}" AutoGenerateColumns="False" IsReadOnly="True" MaxHeight="170" Margin="0,0,0,8">
+                                    <DataGrid x:Name="GamePingGrid" Style="{StaticResource DarkDataGrid}" AutoGenerateColumns="False" IsReadOnly="True" MaxHeight="320" Margin="0,0,0,8">
                                         <DataGrid.Columns>
                                             <DataGridTextColumn Header="TARGET" Binding="{Binding TargetName}" Width="160" />
                                             <DataGridTextColumn Header="HOST" Binding="{Binding Host}" Width="130" />
@@ -3313,7 +3347,7 @@
                                             <DataGridTextColumn Header="LOSS" Binding="{Binding LossText}" Width="*" />
                                         </DataGrid.Columns>
                                     </DataGrid>
-                                    <DataGrid x:Name="LanDevicesGrid" Style="{StaticResource DarkDataGrid}" AutoGenerateColumns="False" IsReadOnly="True" MaxHeight="170">
+                                    <DataGrid x:Name="LanDevicesGrid" Style="{StaticResource DarkDataGrid}" AutoGenerateColumns="False" IsReadOnly="True" MaxHeight="320">
                                         <DataGrid.Columns>
                                             <DataGridTextColumn Header="IP ADDRESS" Binding="{Binding IpAddress}" Width="140" />
                                             <DataGridTextColumn Header="MAC ADDRESS" Binding="{Binding MacAddress}" Width="160" />
@@ -3336,7 +3370,7 @@
                                     </WrapPanel>
                                     <TextBlock x:Name="BootSummaryText" Text="Boot analysis ready." FontSize="11.5" Foreground="#D4D4D4" TextWrapping="Wrap" Margin="0,0,0,4" />
                                     <TextBlock x:Name="DiskBenchResultText" Text="Disk benchmark ready." FontSize="11.5" FontFamily="Consolas" Foreground="#A3A3A3" TextWrapping="Wrap" Margin="0,0,0,8" />
-                                    <DataGrid x:Name="SlowBootAppsGrid" Style="{StaticResource DarkDataGrid}" AutoGenerateColumns="False" IsReadOnly="True" MaxHeight="200">
+                                    <DataGrid x:Name="SlowBootAppsGrid" Style="{StaticResource DarkDataGrid}" AutoGenerateColumns="False" IsReadOnly="True" MaxHeight="320">
                                         <DataGrid.Columns>
                                             <DataGridTextColumn Header="APP" Binding="{Binding Name}" Width="220" />
                                             <DataGridTextColumn Header="DEGRADATION" Binding="{Binding DegradationMsText}" Width="130" />
@@ -3852,7 +3886,7 @@
                     <TextBlock x:Name="LblRescanTag" Text="NEW SCAN CONFIRMATION" FontSize="10.5" FontWeight="SemiBold" Foreground="#A3A3A3" />
                     <TextBlock x:Name="LblRescanPrompt" Text="A new scan will start. Do you confirm?" FontSize="16" FontWeight="SemiBold"
                                Foreground="#EDEDED" TextWrapping="Wrap" Margin="0,8,0,8" />
-                    <TextBlock x:Name="LblRescanDesc" Text="The window will switch to compact scan mode, run all 18 local Windows diagnostic collectors, and save the fresh result to local history."
+                    <TextBlock x:Name="LblRescanDesc" Text="The window will switch to compact scan mode, run all 20 local Windows diagnostic collectors, and save the fresh result to local history."
                                FontSize="12" Foreground="#A3A3A3" TextWrapping="Wrap" LineHeight="18" Margin="0,0,0,20" />
                     <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
                         <Button x:Name="BtnRescanCancel" Content="Cancel" Style="{StaticResource GhostButton}" MinWidth="92" Height="34"
@@ -3920,7 +3954,8 @@
                 Margin="0,0,22,20" Padding="14,9" CornerRadius="9"
                 Background="#18181B" BorderBrush="#323236" BorderThickness="1"
                 Opacity="0" IsHitTestVisible="False" Visibility="Collapsed">
-            <TextBlock x:Name="ToastText" Text="" FontSize="12" FontWeight="Medium" Foreground="#EDEDED" />
+            <TextBlock x:Name="ToastText" Text="" FontSize="12" FontWeight="Medium" Foreground="#EDEDED"
+                       TextWrapping="Wrap" MaxWidth="420" LineHeight="18" AutomationProperties.LiveSetting="Polite" />
         </Border>
 
         <!-- ========================================================= -->

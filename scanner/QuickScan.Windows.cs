@@ -38,7 +38,7 @@ internal sealed partial class QuickScan
             var output = await outputTask;
             _ = await errorTask;
             if (process.ExitCode != 0) return new("unavailable", [], "defender_query_failed");
-            var records = new List<Evidence>();
+            var records = NewRecords();
             var exclusionCount = 0;
             var seenExclusions = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 

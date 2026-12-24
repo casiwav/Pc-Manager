@@ -6,6 +6,7 @@ using System.Management;
 using System.Runtime.InteropServices;
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using Fosheptic.Scanner.UI;
 
 namespace Fosheptic.Scanner.SystemTools;
 
@@ -78,6 +79,19 @@ public sealed partial class GameModeAndPowerService : IDisposable
         "lsass", "svchost", "winlogon", "dwm", "explorer", "fontdrvhost",
         "sihost", "ctfmon", "taskmgr", "audiodg", "fosheptic", "msmpeng"
     };
+
+    // Voice chat, recording and music run next to a game. Slowing them down causes broken sound and dropped frames.
+    private static readonly HashSet<string> GameCompanions = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "discord", "discordcanary", "discordptb", "ts3client_win64", "teamspeak", "mumble", "skype", "ms-teams", "zoom",
+        "obs64", "obs32", "streamlabs obs", "streamlabs desktop", "xsplit.core", "medal", "medalencoder", "overwolf",
+        "nvcontainer", "nvidia overlay", "nvidia share", "nvsphelper64", "radeonsoftware", "amdrsserv",
+        "gamebar", "gamebarftserver", "gamebarpresencewriter", "bcastdvr",
+        "steam", "steamwebhelper", "epicgameslauncher", "riotclientservices", "eadesktop",
+        "spotify", "voicemeeter", "voicemeeterpro", "voicemeeter8", "steelseriesgg", "steelseriessonar"
+    };
+
+    internal static bool IsGameCompanion(string executable) => GameCompanions.Contains(NormalizeExecutableName(executable));
 
     private readonly object _sync = new();
     private CancellationTokenSource? _watcherCts;
@@ -227,7 +241,7 @@ public sealed partial class GameModeAndPowerService : IDisposable
         ArgumentNullException.ThrowIfNull(rule);
         var normalizedName = NormalizeExecutableName(rule.ExecutableName);
         if (string.IsNullOrEmpty(normalizedName))
-            return new PowerOperationResult(false, "Executable name cannot be empty.");
+            return new PowerOperationResult(false, UiText.Pick("Program adı boş olamaz.", "Executable name cannot be empty."));
 
         var config = LoadConfig();
         var updated = config.ProcessRules
@@ -236,14 +250,14 @@ public sealed partial class GameModeAndPowerService : IDisposable
         updated.Add(rule with { ExecutableName = normalizedName });
 
         SaveConfig(config with { ProcessRules = updated });
-        return new PowerOperationResult(true, $"Saved CPU rule for {normalizedName}.exe.");
+        return new PowerOperationResult(true, UiText.Pick($"{normalizedName}.exe için CPU kuralı kaydedildi.", $"Saved CPU rule for {normalizedName}.exe."));
     }
 
     public PowerOperationResult RemoveProcessRule(string executableName)
     {
         var normalizedName = NormalizeExecutableName(executableName);
         if (string.IsNullOrEmpty(normalizedName))
-            return new PowerOperationResult(false, "Executable name cannot be empty.");
+            return new PowerOperationResult(false, UiText.Pick("Program adı boş olamaz.", "Executable name cannot be empty."));
 
         var config = LoadConfig();
         var remaining = config.ProcessRules
@@ -251,10 +265,10 @@ public sealed partial class GameModeAndPowerService : IDisposable
             .ToList();
 
         if (remaining.Count == config.ProcessRules.Count)
-            return new PowerOperationResult(false, $"No rule found for {normalizedName}.exe.");
+            return new PowerOperationResult(false, UiText.Pick($"{normalizedName}.exe için kural yok.", $"No rule found for {normalizedName}.exe."));
 
         SaveConfig(config with { ProcessRules = remaining });
-        return new PowerOperationResult(true, $"Removed CPU rule for {normalizedName}.exe.");
+        return new PowerOperationResult(true, UiText.Pick($"{normalizedName}.exe için CPU kuralı silindi.", $"Removed CPU rule for {normalizedName}.exe."));
     }
 
     public IReadOnlyList<ProcessRule> GetProcessRules() => LoadConfig().ProcessRules;
@@ -325,7 +339,8 @@ public sealed partial class GameModeAndPowerService : IDisposable
                                     continue;
                                 if (watchSet.Contains(norm) || ProtectedBackgroundProcesses.Contains(norm))
                                     continue;
-                                if (rulesByName.TryGetValue(norm, out var explicitRule) && !explicitRule.ApplyEcoQos)
+                                // The user's own rule decides; without one, chat and recording apps keep full speed.
+                                if (rulesByName.TryGetValue(norm, out var explicitRule) ? !explicitRule.ApplyEcoQos : GameCompanions.Contains(norm))
                                     continue;
 
                                 if (TrySetEcoQos(pid, enabled: true))
@@ -349,7 +364,7 @@ public sealed partial class GameModeAndPowerService : IDisposable
                             throttledCount = runningProcesses.Count(p =>
                             {
                                 var norm = NormalizeExecutableName(p.ProcessName);
-                                return p.Pid > 4 && !watchSet.Contains(norm) && !ProtectedBackgroundProcesses.Contains(norm);
+                                return p.Pid > 4 && !watchSet.Contains(norm) && !ProtectedBackgroundProcesses.Contains(norm) && !GameCompanions.Contains(norm);
                             });
                         }
                     }
@@ -398,7 +413,7 @@ public sealed partial class GameModeAndPowerService : IDisposable
                     RulesAppliedCount: 0,
                     BackgroundAppsThrottledCount: 0,
                     RestoredPreviousState: restored,
-                    StatusMessage: "Target executable exited; previous power plan and EcoQoS restored.");
+                    StatusMessage: UiText.Pick("Oyun kapandı; önceki güç planı geri yüklendi.", "Target executable exited; previous power plan and EcoQoS restored."));
                 StateChanged?.Invoke(exitResult);
                 return exitResult;
             }
@@ -507,7 +522,7 @@ public sealed partial class GameModeAndPowerService : IDisposable
         {
             var backup = ReadBackup();
             if (backup is null)
-                return new PowerOperationResult(false, "No saved Game Mode backup found.");
+                return new PowerOperationResult(false, UiText.Pick("Kayıtlı Oyun Modu yedeği yok.", "No saved Game Mode backup found."));
 
             var pids = backup.ThrottledProcessIds ?? [];
             foreach (var pid in pids)
@@ -523,7 +538,7 @@ public sealed partial class GameModeAndPowerService : IDisposable
                 var res = SwitchPowerPlanByGuid(prevGuid);
                 planRestored = res.Success;
                 msg = res.Success
-                    ? $"Restored power plan ({prevGuid:D}) and cleared EcoQoS on {pids.Count} process(es)."
+                    ? UiText.Pick($"Güç planı geri yüklendi, {pids.Count} programın hızı eski haline döndü.", $"Restored power plan ({prevGuid:D}) and cleared EcoQoS on {pids.Count} process(es).")
                     : res.Message;
             }
 
@@ -619,7 +634,7 @@ public sealed partial class GameModeAndPowerService : IDisposable
                 $"-duplicatescheme {PerformanceOptimizer.UltimatePerformancePlanGuid:D}",
                 3000);
             if (!ok)
-                return new PowerOperationResult(false, string.IsNullOrWhiteSpace(err) ? "Failed to create Ultimate Performance scheme." : err.Trim());
+                return new PowerOperationResult(false, string.IsNullOrWhiteSpace(err) ? UiText.Pick("Nihai Performans planı oluşturulamadı.", "Failed to create Ultimate Performance scheme.") : err.Trim());
 
             var m = GuidOnlyRegex().Match(output);
             var created = m.Success && Guid.TryParse(m.Groups[1].Value, out var parsed)
@@ -637,8 +652,8 @@ public sealed partial class GameModeAndPowerService : IDisposable
     {
         var (ok, _, err) = RunSystemTool("powercfg.exe", $"/setactive {schemeGuid:D}", 3000);
         return ok
-            ? new PowerOperationResult(true, $"Active power plan switched to {schemeGuid:D}.")
-            : new PowerOperationResult(false, string.IsNullOrWhiteSpace(err) ? "Failed to switch power plan." : err.Trim());
+            ? new PowerOperationResult(true, UiText.Pick($"Etkin güç planı değiştirildi ({schemeGuid:D}).", $"Active power plan switched to {schemeGuid:D}."))
+            : new PowerOperationResult(false, string.IsNullOrWhiteSpace(err) ? UiText.Pick("Güç planı değiştirilemedi.", "Failed to switch power plan.") : err.Trim());
     }
 
     public BatteryHealthReport GetBatteryHealth()
@@ -651,7 +666,7 @@ public sealed partial class GameModeAndPowerService : IDisposable
         string? name = null;
         string? chemistry = null;
         int? chargePct = null;
-        string statusText = "No battery detected";
+        string statusText = UiText.Pick("Pil yok", "No battery detected");
         var hasBattery = false;
 
         try
@@ -674,7 +689,7 @@ public sealed partial class GameModeAndPowerService : IDisposable
 
         if (!hasBattery)
         {
-            return new BatteryHealthReport(false, null, null, null, null, null, null, null, "No internal battery detected (Desktop or AC-only).");
+            return new BatteryHealthReport(false, null, null, null, null, null, null, null, UiText.Pick("Dahili pil yok (masaüstü bilgisayar).", "No internal battery detected (Desktop or AC-only)."));
         }
 
         int? designCap = QueryWmiBatteryUInt32(@"root\wmi", "SELECT DesignedCapacity FROM BatteryStaticData", "DesignedCapacity");
@@ -729,8 +744,8 @@ public sealed partial class GameModeAndPowerService : IDisposable
         var arg = enabled ? "/hibernate on" : "/hibernate off";
         var (ok, _, err) = RunSystemTool("powercfg.exe", arg, 4000);
         return ok
-            ? new PowerOperationResult(true, enabled ? "Hibernation enabled." : "Hibernation disabled and hiberfil.sys released.")
-            : new PowerOperationResult(false, string.IsNullOrWhiteSpace(err) ? "Administrator privileges are required to toggle hibernation." : err.Trim());
+            ? new PowerOperationResult(true, enabled ? UiText.Pick("Hazırda bekletme açıldı.", "Hibernation enabled.") : UiText.Pick("Hazırda bekletme kapatıldı, hiberfil.sys silindi.", "Hibernation disabled and hiberfil.sys released."))
+            : new PowerOperationResult(false, string.IsNullOrWhiteSpace(err) ? UiText.Pick("Hazırda bekletmeyi değiştirmek yönetici izni ister.", "Administrator privileges are required to toggle hibernation.") : err.Trim());
     }
 
     public void Dispose()
@@ -915,7 +930,7 @@ public sealed partial class GameModeAndPowerService : IDisposable
             };
             using var proc = Process.Start(psi);
             if (proc is null)
-                return (false, string.Empty, "Failed to start system utility.");
+                return (false, string.Empty, UiText.Pick("Windows aracı başlatılamadı.", "Failed to start system utility."));
 
             var stdout = proc.StandardOutput.ReadToEnd();
             var stderr = proc.StandardError.ReadToEnd();

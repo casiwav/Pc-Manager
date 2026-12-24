@@ -87,15 +87,19 @@ public partial class ScanWindow
         UiLocalizer.ApplyToLogicalTree(this, UiText.IsTurkish);
         _trayIcon?.UpdateLanguage();
         _commandDock?.UpdateLanguage();
+        UpdateMiniHudHotkeyText();
         SyncCommandDockToggleUi();
         UpdateOverviewQuickCards();
+        GuidedClean.ApplyLanguage();
+        UndoCenter.ApplyLanguage();
+        ApplyGuidedLanguage();
 
         LangToggleButton.Content = UiText.IsEn ? "EN / TR" : "TR / EN";
         WelcomeSubtitleText.Text = UiText.Pick("Hoş geldiniz", "Welcome");
         EmptyStateTitle.Text = UiText.Pick("Henüz kayıtlı bir tarama bulunmuyor", "No saved scans yet");
         EmptyStateDesc.Text = UiText.Pick(
-            "18 yerel Windows teşhis toplayıcısını ve 5 katmanlı dosya sınıflandırmasını çalıştırmak için aşağıdaki Tarama Yap düğmesini kullanabilir veya sol menüden Performans Merkezi, Sistem Sağlığı, Başlangıç Yöneticisi ve Dosya İnceleyici araçlarını hemen kullanabilirsiniz.",
-            "Click Run Scan below to execute all 18 local Windows diagnostic collectors and 5-tier file classification, or use Performance Center, System Health, Startup Manager, and File Inspector right away.");
+            "20 yerel Windows teşhis toplayıcısını ve 5 katmanlı dosya sınıflandırmasını çalıştırmak için aşağıdaki Tarama Yap düğmesini kullanabilir veya sol menüden Performans Merkezi, Sistem Sağlığı, Başlangıç Yöneticisi ve Dosya İnceleyici araçlarını hemen kullanabilirsiniz.",
+            "Click Run Scan below to execute all 20 local Windows diagnostic collectors and 5-tier file classification, or use Performance Center, System Health, Startup Manager, and File Inspector right away.");
         BtnEmptyStartScan.Content = UiText.Pick("Tarama Yap", "Run Scan");
         BtnEmptyImportJson.Content = UiText.Pick("JSON İçe Aktar", "Import JSON");
         BtnQuickOverviewScan.Content = UiText.Pick("Hızlı Tarama Başlat", "Start Quick Scan");
@@ -109,6 +113,7 @@ public partial class ScanWindow
         BtnExportHtml.Header = UiText.Pick("HTML Raporu İndir", "Export HTML Report");
         BtnExportMd.Header = UiText.Pick("Markdown İndir", "Export Markdown");
         BtnExportJson.Header = UiText.Pick("JSON İndir", "Export JSON");
+        BtnExportRedactedHtml.Header = UiText.Pick("Paylaşılabilir HTML (maskeli)", "HTML to Share (masked)");
         BtnExportRedacted.Header = UiText.Pick("Maskeli JSON İndir", "Export Redacted JSON");
         BtnImportJson.Header = UiText.Pick("JSON İçe Aktar...", "Import JSON...");
         BtnCheckUpdates.Content = UiText.Pick("Güncelle", "Updates");
@@ -130,7 +135,7 @@ public partial class ScanWindow
         RescanButton.Content = UiText.Pick("Tarama Yap", "Run Scan");
 
         SidebarFooterTitle.Text = "FOSHEPTIC PC MANAGER";
-        SidebarFooterInfo.Text = UiText.Pick("18 Toplayıcı · 5 Katmanlı · %100 Yerel", "18 Collectors · 5-Tier Classifier · Local");
+        SidebarFooterInfo.Text = UiText.Pick("20 Toplayıcı · 5 Katmanlı · %100 Yerel", "20 Collectors · 5-Tier Classifier · Local");
 
         LblCatScanResults.Text = UiText.Pick("TARAMA & SONUÇLAR", "SCAN & RESULTS");
         LblCatDeepDiag.Text = UiText.Pick("DERİN TEŞHİS", "DEEP DIAGNOSTICS");
@@ -169,7 +174,7 @@ public partial class ScanWindow
         BtnCopySummary.Content = UiText.Pick("Özeti Kopyala", "Copy Summary");
         BtnJumpFindings.Content = UiText.Pick("Bulguları İncele", "Review Findings");
         LblTopFindings.Text = UiText.Pick("ÖNE ÇIKAN ANOMALİ & BULGULAR", "TOP ANOMALIES & FINDINGS");
-        LblCollectorMatrix.Text = UiText.Pick("TOPLAYICI SAĞLIK MATRİSİ (18 KAYNAK)", "COLLECTOR HEALTH MATRIX (18 SOURCES)");
+        LblCollectorMatrix.Text = UiText.Pick("TOPLAYICI SAĞLIK MATRİSİ (20 KAYNAK)", "COLLECTOR HEALTH MATRIX (20 SOURCES)");
 
         LblDiffBaseline.Text = UiText.Pick("Baz Tarama:", "Baseline Scan:");
         LblDiffTarget.Text = UiText.Pick("Hedef Tarama:", "Target Scan:");
@@ -245,8 +250,8 @@ public partial class ScanWindow
         LblRescanTag.Text = UiText.Pick("YENİ TARAMA ONAYI", "NEW SCAN CONFIRMATION");
         LblRescanPrompt.Text = UiText.Pick("Yeni tarama başlatılacak. Onaylıyor musunuz?", "A new scan will start. Do you confirm?");
         LblRescanDesc.Text = UiText.Pick(
-            "Pencere kompakt tarama moduna geçecek, 18 yerel Windows teşhis toplayıcısı çalıştırılacak ve sonuç yerel geçmişe kaydedilecektir.",
-            "The window will switch to compact scan mode, run all 18 local Windows diagnostic collectors, and save the fresh result to local history.");
+            "Pencere kompakt tarama moduna geçecek, 20 yerel Windows teşhis toplayıcısı çalıştırılacak ve sonuç yerel geçmişe kaydedilecektir.",
+            "The window will switch to compact scan mode, run all 20 local Windows diagnostic collectors, and save the fresh result to local history.");
         BtnRescanCancel.Content = UiText.Pick("Vazgeç", "Cancel");
         BtnRescanConfirm.Content = UiText.Pick("Onayla ve Tara", "Confirm & Scan");
     }
@@ -263,20 +268,26 @@ public partial class ScanWindow
     // HTML & MARKDOWN EXPORT (ReportExporter)
     // =========================================================================
 
-    private void OnExportHtmlClick(object sender, RoutedEventArgs args)
+    private void OnExportHtmlClick(object sender, RoutedEventArgs args) => ExportHtml(redact: false);
+
+    private void OnExportRedactedHtmlClick(object sender, RoutedEventArgs args) => ExportHtml(redact: true);
+
+    private void ExportHtml(bool redact)
     {
         if (_activeRecord is null) return;
         var dlg = new SaveFileDialog
         {
-            Title = UiText.Pick("HTML Raporu Dışa Aktar", "Export HTML Report"),
+            Title = redact
+                ? UiText.Pick("Paylaşılabilir HTML Raporu (kişisel bilgiler maskeli)", "HTML Report to Share (personal details masked)")
+                : UiText.Pick("HTML Raporu Dışa Aktar", "Export HTML Report"),
             Filter = "HTML (*.html)|*.html",
             DefaultExt = ".html",
-            FileName = $"fosheptic-report-{_activeRecord.Id}.html"
+            FileName = $"fosheptic-{(redact ? "share" : "report")}-{_activeRecord.Id}.html"
         };
         if (dlg.ShowDialog(this) != true) return;
         try
         {
-            ReportExporter.ExportHtmlToFile(_activeRecord, dlg.FileName, UiText.Lang);
+            ReportExporter.ExportHtmlToFile(_activeRecord, dlg.FileName, UiText.Lang, redact);
             ShowToast(UiText.Pick("HTML raporu dışa aktarıldı.", "HTML report exported."));
         }
         catch (Exception ex)
@@ -359,7 +370,7 @@ public partial class ScanWindow
         DiffEvidenceGrid.ItemsSource = rows;
         DiffCollectorsGrid.ItemsSource = diff.CollectorChanges.Select(CollectorDeltaVm.From).ToList();
 
-        var topNew = diff.NewIndicators.Take(3).Select(i => i.Title).ToList();
+        var topNew = diff.NewIndicators.Take(3).Select(i => FindingText.Localize(i.Title)).ToList();
         var topHint = topNew.Count > 0 ? $" ({string.Join(", ", topNew)})" : string.Empty;
         DiffExplanationText.Text = UiText.Pick(
             $"Risk farkı: {sign}{diff.RiskScoreDelta} ({diff.BaselineRiskScore} → {diff.TargetRiskScore}). {diff.NewIndicators.Count} yeni gösterge{topHint}, {diff.ResolvedIndicators.Count} çözülen gösterge; +{diff.AddedEvidence.Count} eklenen / -{diff.RemovedEvidence.Count} kaldırılan kanıt. Aşağıdan öğe seçip izin listesine ekleyebilir, geri dönüşüme taşıyabilir veya izleri temizleyebilirsiniz.",
@@ -377,14 +388,20 @@ public partial class ScanWindow
             return;
         }
         var added = 0;
-        foreach (var row in selected)
+        try
         {
-            var path = !string.IsNullOrWhiteSpace(row.FullPath) && row.FullPath != "—" ? row.FullPath : null;
-            if (!string.IsNullOrWhiteSpace(path))
+            foreach (var row in selected)
             {
-                _allowlistStore.AddRule(AllowlistRuleKind.PathPrefix, path, $"Diff: {row.Name}");
+                if (string.IsNullOrWhiteSpace(row.FullPath) || row.FullPath == "—") continue;
+                _allowlistStore.AddRule(AllowlistRuleKind.PathPrefix, row.FullPath, $"Diff: {row.Name}");
                 added++;
             }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            RefreshAllowlistGrid();
+            ShowToast(ex.Message);
+            return;
         }
         RefreshAllowlistGrid();
         ShowToast(UiText.Pick($"{added} öğe izin listesine eklendi.", $"Added {added} item(s) to allowlist."));
@@ -481,13 +498,13 @@ public partial class ScanWindow
             InspClassPill.BorderBrush = cls.Border;
             InspClassText.Text = guidance.SafetyBadge;
             InspClassText.Foreground = cls.Fg;
-            InspClassReason.Text = $"{guidance.PlainExplanation}  ·  {result.ClassificationReason}";
+            InspClassReason.Text = $"{guidance.PlainExplanation}  ·  {FindingText.Localize(result.ClassificationReason)}";
             InspFullPath.Text = result.FullPath;
 
             InspSizeText.Text = ShellHelpers.FormatBytes(result.SizeBytes);
             InspDatesText.Text = $"{UiText.Pick("Oluşturma", "Created")}: {ShellHelpers.FormatTimestamp(result.CreatedUtc)}\n{UiText.Pick("Değiştirme", "Modified")}: {ShellHelpers.FormatTimestamp(result.ModifiedUtc)}";
 
-            InspTrustText.Text = SmartTriage.SignatureLabel(result.TrustStatus);
+            InspTrustText.Text = ShellHelpers.LocalizeSignature(SmartTriage.SignatureLabel(result.TrustStatus));
             InspSignerText.Text = string.IsNullOrWhiteSpace(result.Signer)
                 ? UiText.Pick("Yayıncı imzası yok", "No publisher signature")
                 : result.Signer;
@@ -513,7 +530,7 @@ public partial class ScanWindow
 
             if (result.IntelMatches.Count > 0)
             {
-                InspIntelMatchesText.Text = string.Join(" · ", result.IntelMatches.Select(m => $"{m.Name} [{m.CategoryLabel}]"));
+                InspIntelMatchesText.Text = string.Join(" · ", result.IntelMatches.Select(m => $"{m.Name} [{FindingText.Localize(m.CategoryLabel)}]"));
                 InspIntelMatchesText.Foreground = (Brush)FindResource("StatusDangerFg");
             }
             else
@@ -628,6 +645,8 @@ public partial class ScanWindow
 
     private async void OnAddCacheExclusionClick(object sender, RoutedEventArgs args)
     {
+        using var busy = BusyButton.Hold(sender);
+        if (busy is null) return;
         var raw = CacheExclusionInput.Text?.Trim();
         if (string.IsNullOrWhiteSpace(raw))
         {
@@ -648,6 +667,8 @@ public partial class ScanWindow
 
     private async void OnBrowseCacheExclusionClick(object sender, RoutedEventArgs args)
     {
+        using var busy = BusyButton.Hold(sender);
+        if (busy is null) return;
         var dlg = new OpenFolderDialog
         {
             Title = UiText.Pick("Önbelleği Korunacak Klasörü Seçin", "Select Folder to Exclude from Cache Cleaning")
@@ -756,6 +777,8 @@ public partial class ScanWindow
 
     private async void OnPerfToggleGameModeClick(object sender, RoutedEventArgs args)
     {
+        using var busy = BusyButton.Hold(sender);
+        if (busy is null) return;
         var current = await Task.Run(() => PerformanceOptimizer.GetGameModeEnabled()) ?? false;
         var outcome = await Task.Run(() => _perf.SetGameMode(!current));
         await RefreshPerformanceAsync();
@@ -764,6 +787,8 @@ public partial class ScanWindow
 
     private async void OnPerfToggleHagsClick(object sender, RoutedEventArgs args)
     {
+        using var busy = BusyButton.Hold(sender);
+        if (busy is null) return;
         var current = await Task.Run(() => PerformanceOptimizer.GetHagsEnabled()) ?? false;
         var outcome = await Task.Run(() => _perf.SetHags(!current));
         await RefreshPerformanceAsync();
@@ -772,6 +797,8 @@ public partial class ScanWindow
 
     private async void OnPerfTrimRamClick(object sender, RoutedEventArgs args)
     {
+        using var busy = BusyButton.Hold(sender);
+        if (busy is null) return;
         var res = await Task.Run(() => PerformanceOptimizer.TrimWorkingSets());
         PerfLiveResultText.Text = UiText.Pick(
             $"RAM temizlendi: {ShellHelpers.FormatBytes(res.FreedWorkingSetBytes)} ({res.ProcessesTrimmed} işlem).",
@@ -781,6 +808,8 @@ public partial class ScanWindow
 
     private async void OnPerfFlushDnsClick(object sender, RoutedEventArgs args)
     {
+        using var busy = BusyButton.Hold(sender);
+        if (busy is null) return;
         var outcome = await PerformanceOptimizer.FlushDnsCacheAsync();
         PerfLiveResultText.Text = outcome.Message;
         ShowToast(outcome.Message);
@@ -788,6 +817,8 @@ public partial class ScanWindow
 
     private async void OnPerfRestoreBackupClick(object sender, RoutedEventArgs args)
     {
+        using var busy = BusyButton.Hold(sender);
+        if (busy is null) return;
         var outcome = await Task.Run(() => _perf.RestoreBackup());
         await RefreshPerformanceAsync();
         ShowToast(outcome.Message);
@@ -825,6 +856,8 @@ public partial class ScanWindow
 
     private async void OnStartupToggleClick(object sender, RoutedEventArgs args)
     {
+        using var busy = BusyButton.Hold(sender);
+        if (busy is null) return;
         if (StartupGrid.SelectedItem is not StartupEntryVm vm)
         {
             ShowToast(UiText.Pick("Önce bir başlangıç girdisi seçin.", "Select a startup entry first."));
@@ -1034,7 +1067,15 @@ public partial class ScanWindow
                     : (Brush)FindResource("TextSecondaryBrush");
 
             ApplyBoolPosture(SecHvciText, snap.Security.HvciEnabled);
-            ApplyBoolPosture(SecDefenderText, snap.Security.DefenderRealTimeEnabled);
+            if (snap.Security.OtherAntivirus is { } otherAntivirus)
+            {
+                SecDefenderText.Text = UiText.Pick($"{otherAntivirus} koruyor", $"Managed by {otherAntivirus}");
+                SecDefenderText.Foreground = (Brush)FindResource("TextSecondaryBrush");
+            }
+            else
+            {
+                ApplyBoolPosture(SecDefenderText, snap.Security.DefenderRealTimeEnabled);
+            }
             CheckThermalAlert(snap.CpuTempC, snap.GpuTempC);
 
             if (forceSmartRefresh || !ReferenceEquals(_lastDisksRef, snap.Disks))

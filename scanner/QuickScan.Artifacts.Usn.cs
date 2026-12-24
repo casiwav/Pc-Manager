@@ -41,6 +41,11 @@ internal sealed partial class QuickScan
         var unsupported = false;
         var drives = DriveInfo.GetDrives().Where(d => d.DriveType == DriveType.Fixed).Take(5).ToArray();
         if (drives.Length > 4) failed = true;
+        Evidence[] Ranked() => [.. threatRecords.Reverse()
+            .Concat(priorityRecords.Reverse())
+            .Concat(genericRecords.Reverse())
+            .Take(usnLimit)];
+
         foreach (var drive in drives.Take(4))
         {
             token.ThrowIfCancellationRequested();
@@ -159,25 +164,14 @@ internal sealed partial class QuickScan
                         else unsupported = true;
                         pos += (int)length;
                     }
+                    // A copy, so a timeout never reads the queues while they change.
+                    var soFar = Ranked();
+                    Publish(() => soFar);
                 }
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException or Win32Exception) { failed = true; }
         }
-        var records = new List<Evidence>(usnLimit);
-        foreach (var item in threatRecords.Reverse().Take(usnLimit))
-            records.Add(item);
-        if (records.Count < usnLimit)
-        {
-            var rem = usnLimit - records.Count;
-            foreach (var item in priorityRecords.Reverse().Take(rem))
-                records.Add(item);
-        }
-        if (records.Count < usnLimit)
-        {
-            var remaining = usnLimit - records.Count;
-            foreach (var item in genericRecords.Reverse().Take(remaining))
-                records.Add(item);
-        }
+        var records = Ranked();
         return Task.FromResult(!successful
             ? new Collection("unavailable", records, failed ? "source_error" : "source_missing")
             : new Collection("limited", records, totalObserved > usnLimit ? "record_limit" : failed ? "source_error" : unsupported ? "unsupported_format" : "scope_limited"));

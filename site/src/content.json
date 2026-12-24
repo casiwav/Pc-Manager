@@ -27,9 +27,9 @@
     "features_lede": "The tools you would otherwise collect from a dozen small programs, in English and Turkish.",
     "hubs": [
       { "name": "Security", "shot": "security", "alt_text": "Fosheptic security screen", "head": "Know what is on your PC",
-        "points": ["18 collectors read running programs, autoruns, USB history, Prefetch, event logs and more", "Every file is sorted into one of five trust levels, from verified Windows to suspicious", "Suspicious files go to a quarantine you can restore from", "See which apps used your camera and microphone, and check browser extensions"] },
+        "points": ["20 collectors read running programs, autoruns, USB history, Prefetch, event logs and more", "Every file is sorted into one of five trust levels, from verified Windows to suspicious", "Suspicious files go to a quarantine you can restore from", "See which apps used your camera and microphone, and check browser extensions"] },
       { "name": "Clean & repair", "shot": "clean", "alt_text": "Fosheptic clean and repair screen", "head": "Free up space, fix Windows",
-        "points": ["Find large files and exact duplicates", "Uninstall programs and what they leave behind", "Run SFC and DISM repairs and create restore points without the command line", "Find out which program is locking a file"] },
+        "points": ["See what fills your disk and clean only what you tick", "Find large files and exact duplicates, and remove programs with their leftovers", "Run SFC and DISM repairs and create restore points without the command line", "Find out which program is locking a file"] },
       { "name": "Updates", "shot": "updates", "alt_text": "Fosheptic updates screen", "head": "Update apps and Windows together",
         "points": ["Outdated apps, listed and upgraded through winget", "Windows Update status in the same place", "Driver versions, with a link to the maker's own download page"] },
       { "name": "System", "shot": "system", "alt_text": "Fosheptic live health screen", "head": "Live numbers that match Task Manager",
@@ -49,7 +49,7 @@
     "undo": [
       { "k": "Quarantine", "v": "Flagged files are moved, not deleted, and can be put back." },
       { "k": "Recycle Bin", "v": "Leftovers of removed programs go to the Recycle Bin." },
-      { "k": "Saved settings", "v": "Performance and privacy settings are saved before the first change and restored with one click." }
+      { "k": "Saved settings", "v": "Every Windows setting the app changes is listed with its old value. Put back one, or all of them." }
     ],
     "install_title": "Install it, or check it first",
     "install_body": "The installer is built from the public source code by GitHub Actions. It brings everything it needs.",
@@ -96,9 +96,9 @@
     "features_lede": "Normalde bir düzine küçük programdan toplayacağın araçlar, Türkçe ve İngilizce olarak bir arada.",
     "hubs": [
       { "name": "Güvenlik", "shot": "security", "alt_text": "Fosheptic güvenlik ekranı", "head": "Bilgisayarında ne olduğunu bil",
-        "points": ["18 toplayıcı; çalışan programları, otomatik başlayanları, USB geçmişini, Prefetch'i, olay günlüklerini ve daha fazlasını okur", "Her dosya, doğrulanmış Windows'tan şüpheliye beş güven düzeyinden birine ayrılır", "Şüpheli dosyalar, geri yükleyebileceğin bir karantinaya taşınır", "Kameranı ve mikrofonunu hangi uygulamaların kullandığını gör, tarayıcı eklentilerini denetle"] },
+        "points": ["20 toplayıcı; çalışan programları, otomatik başlayanları, USB geçmişini, Prefetch'i, olay günlüklerini ve daha fazlasını okur", "Her dosya, doğrulanmış Windows'tan şüpheliye beş güven düzeyinden birine ayrılır", "Şüpheli dosyalar, geri yükleyebileceğin bir karantinaya taşınır", "Kameranı ve mikrofonunu hangi uygulamaların kullandığını gör, tarayıcı eklentilerini denetle"] },
       { "name": "Temizlik ve onarım", "shot": "clean", "alt_text": "Fosheptic temizlik ve onarım ekranı", "head": "Yer aç, Windows'u onar",
-        "points": ["Büyük dosyaları ve birebir aynı kopyaları bul", "Programları, geride bıraktıklarıyla birlikte kaldır", "Komut satırına girmeden SFC ve DISM onarımı yap, geri yükleme noktası oluştur", "Bir dosyayı hangi programın kilitlediğini öğren"] },
+        "points": ["Diskini neyin doldurduğunu gör, yalnızca işaretlediklerini temizle", "Büyük dosyaları ve birebir kopyaları bul, programları artıklarıyla birlikte kaldır", "Komut satırına girmeden SFC ve DISM onarımı yap, geri yükleme noktası oluştur", "Bir dosyayı hangi programın kilitlediğini öğren"] },
       { "name": "Güncellemeler", "shot": "updates", "alt_text": "Fosheptic güncellemeler ekranı", "head": "Uygulamaları ve Windows'u birlikte güncelle",
         "points": ["Eskiyen uygulamalar winget ile listelenir ve güncellenir", "Windows Update durumu aynı yerde", "Sürücü sürümleri ve üreticinin kendi indirme sayfasına bağlantı"] },
       { "name": "Sistem", "shot": "system", "alt_text": "Fosheptic canlı sağlık ekranı", "head": "Görev Yöneticisi ile aynı canlı değerler",
@@ -118,7 +118,7 @@
     "undo": [
       { "k": "Karantina", "v": "İşaretlenen dosyalar silinmez, taşınır ve geri konabilir." },
       { "k": "Geri Dönüşüm Kutusu", "v": "Kaldırılan programların artıkları Geri Dönüşüm Kutusu'na gider." },
-      { "k": "Kayıtlı ayarlar", "v": "Performans ve gizlilik ayarları ilk değişiklikten önce kaydedilir, tek tıkla geri yüklenir." }
+      { "k": "Kayıtlı ayarlar", "v": "Uygulamanın değiştirdiği her Windows ayarı eski değeriyle listelenir. Birini ya da hepsini geri al." }
     ],
     "install_title": "Hemen kur ya da önce doğrula",
     "install_body": "Kurulum dosyasını, herkese açık kaynak koddan GitHub Actions derler. Gereken her şey içindedir.",

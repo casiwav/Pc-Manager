@@ -15,49 +15,41 @@ internal sealed partial class QuickScan
     private WireNetworkConnection[]? _networkSnapshot;
     private WireKernelDriver[]? _kernelDriverSnapshot;
 
+    /// <summary>The collectors of a full scan, in the order their results are reported.</summary>
+    internal IReadOnlyList<CollectorStep> CollectorPlan(Action<int, string>? uiStageProgress = null)
+    {
+        static TimeSpan Seconds(int value) => TimeSpan.FromSeconds(value);
+        static CollectorStep Step(string id, Func<CancellationToken, Task<Collection>> run) => new(id, run, Seconds(12));
+
+        return
+        [
+            new("windows-processes", ct => ProcessEvidence(ct, uiStageProgress), Seconds(30), Seconds(24)),
+            new("user-files", FileEvidence, Seconds(30), Seconds(25), After: "windows-processes"),
+            Step("windows-prefetch", PrefetchEvidence),
+            Step("application-events", CrashEvidence06),
+            Step("defender-status", DefenderEvidence),
+            Step("windows-security", WindowsSecurityEvidence),
+            Step("windows-bam-dam", BamDamEvidence),
+            Step("windows-usb-history", UsbHistoryEvidence),
+            Step("windows-autoruns", AutorunEvidence06),
+            Step("powershell-metadata", PowerShellEvidence06),
+            Step("windows-usn", UsnEvidence),
+            new("download-history", DownloadHistoryEvidence, Seconds(20), Seconds(16)),
+            Step("log-cleaner-traces", LogCleanerTracesEvidence),
+            Step("eventlog-clear-audit", EventLogClearEvidence),
+            Step("usb-file-activity", UsbFileActivityEvidence),
+            Step("amcache-history", AmcacheEvidence),
+            Step("shimcache-history", ShimCacheEvidence),
+            Step("userassist-history", UserAssistEvidence),
+            Step("network-connections", NetworkEvidence),
+            new("kernel-drivers", DriverEvidence, Seconds(25), Seconds(20))
+        ];
+    }
+
     internal async Task<ScanReport> Collect(Func<int, Task> progress, CancellationToken token, Action<int, string>? uiStageProgress = null)
     {
         var started = DateTimeOffset.UtcNow;
-        await Capture("windows-processes", ct => ProcessEvidence(ct, uiStageProgress), token);
-        await progress(_collectors.Count);
-        await Capture("user-files", FileEvidence, token);
-        await progress(_collectors.Count);
-        await Capture("windows-prefetch", PrefetchEvidence, token);
-        await progress(_collectors.Count);
-        await Capture("application-events", CrashEvidence06, token);
-        await progress(_collectors.Count);
-        await Capture("defender-status", DefenderEvidence, token);
-        await progress(_collectors.Count);
-
-        await Capture("windows-security", WindowsSecurityEvidence, token);
-        await progress(_collectors.Count);
-
-        await Capture("windows-bam-dam", BamDamEvidence, token);
-        await progress(_collectors.Count);
-        await Capture("windows-usb-history", UsbHistoryEvidence, token);
-        await progress(_collectors.Count);
-        await Capture("windows-autoruns", AutorunEvidence06, token);
-        await progress(_collectors.Count);
-        await Capture("powershell-metadata", PowerShellEvidence06, token);
-        await progress(_collectors.Count);
-        await Capture("windows-usn", UsnEvidence, token);
-        await progress(_collectors.Count);
-        await Capture("download-history", DownloadHistoryEvidence, token);
-        await progress(_collectors.Count);
-        await Capture("log-cleaner-traces", LogCleanerTracesEvidence, token);
-        await progress(_collectors.Count);
-        await Capture("eventlog-clear-audit", EventLogClearEvidence, token);
-        await progress(_collectors.Count);
-        await Capture("usb-file-activity", UsbFileActivityEvidence, token);
-        await progress(_collectors.Count);
-        await Capture("amcache-history", AmcacheEvidence, token);
-        await progress(_collectors.Count);
-        await Capture("shimcache-history", ShimCacheEvidence, token);
-        await progress(_collectors.Count);
-        await Capture("userassist-history", UserAssistEvidence, token);
-        await progress(_collectors.Count);
-
-        EnrichWithDeepInspectionModules(token);
+        await RunCollectors(CollectorPlan(uiStageProgress), progress, token);
 
         return new ScanReport(2, Scope.Version, started, DateTimeOffset.UtcNow, [.. _evidence])
         {
@@ -69,104 +61,92 @@ internal sealed partial class QuickScan
         };
     }
 
-    private void EnrichWithDeepInspectionModules(CancellationToken token)
+    // Cross-process virtual memory scanning remains strictly on-demand via Deep Inspect
+    // so routine system scans never trigger behavioral AV memory-read heuristics.
+    private Task<Collection> NetworkEvidence(CancellationToken token)
     {
-        try
-        {
-            token.ThrowIfCancellationRequested();
-            var connections = NetworkConnectionMapper.GetLiveConnections();
-            _networkSnapshot = connections
-                .Take(200)
-                .Select(c => new WireNetworkConnection(
-                    c.Protocol, c.LocalAddress, c.LocalPort, c.RemoteAddress, c.RemotePort,
-                    c.State, c.Pid, c.ProcessName, c.ExecutablePath, c.ClassificationLabel))
-                .ToArray();
-
-            foreach (var conn in connections
-                .Where(c => c.State == "ESTABLISHED" && c.Classification != FileClassification.WindowsOS &&
-                            !string.IsNullOrWhiteSpace(c.RemoteAddress) && c.RemoteAddress != "0.0.0.0")
-                .Take(12))
-            {
-                _evidence.Add(new("windows-processes", "collected", "network-connection")
-                {
-                    Name = $"{conn.ProcessName} ({conn.RemoteAddress}:{conn.RemotePort})",
-                    FullPath = string.IsNullOrWhiteSpace(conn.ExecutablePath) ? null : conn.ExecutablePath,
-                    Signature = conn.SignatureStatus,
-                    RelatedName = conn.Publisher,
-                    Provenance = "windows-iphlpapi-table"
-                });
-            }
-        }
-        catch (OperationCanceledException) { throw; }
-        catch { }
-
-        // Cross-process virtual memory scanning remains strictly on-demand via Deep Inspect
-        // so routine system scans never trigger behavioral AV memory-read heuristics.
-
-        try
-        {
-            token.ThrowIfCancellationRequested();
-            var drivers = KernelDriverAuditor.AuditLoadedDrivers();
-            _kernelDriverSnapshot = drivers
-                .Take(250)
-                .Select(d => new WireKernelDriver(
-                    d.DriverName, d.NormalizedPath, d.BaseAddressHex, d.SignatureStatus, d.Signer,
-                    d.IsKnownVulnerableByovd, d.ByovdMatchReason,
-                    SmartTriage.ClassificationLabel(d.Classification)))
-                .ToArray();
-
-            foreach (var drv in drivers.Where(d => d.IsKnownVulnerableByovd || d.IsUnsignedOrUntrusted).Take(12))
-            {
-                _evidence.Add(new("log-cleaner-traces", "collected",
-                    drv.IsKnownVulnerableByovd ? "vulnerable-driver-trace" : "unsigned-kernel-driver")
-                {
-                    Name = drv.DriverName,
-                    FullPath = drv.NormalizedPath,
-                    Sha256 = string.IsNullOrEmpty(drv.Sha256) ? null : drv.Sha256,
-                    Signature = drv.SignatureStatus,
-                    RelatedName = drv.ByovdMatchReason ?? drv.Signer,
-                    Provenance = "windows-kernel-driver-audit"
-                });
-            }
-        }
-        catch (OperationCanceledException) { throw; }
-        catch { }
-    }
-
-    private async Task Capture(string id, Func<CancellationToken, Task<Collection>> collect, CancellationToken token)
-    {
-        using var budget = CancellationTokenSource.CreateLinkedTokenSource(token);
-        budget.CancelAfter(TimeSpan.FromSeconds(12));
-        var budgetToken = budget.Token;
-        Collection result;
-        try { result = await Task.Run(() => collect(budgetToken), token).WaitAsync(budgetToken); }
-        catch (OperationCanceledException) when (!token.IsCancellationRequested)
-        {
-            result = new("limited", [], "time_budget");
-        }
-        catch (UnauthorizedAccessException)
-        {
-            result = new("unavailable", [], "access_denied");
-        }
-        catch (Win32Exception error) when (error.NativeErrorCode == 5)
-        {
-            result = new("unavailable", [], "access_denied");
-        }
-        catch (Exception) when (!token.IsCancellationRequested)
-        {
-            result = new("unavailable", [], "source_error");
-        }
+        const int snapshotCap = 200;
+        var records = NewRecords();
+        var connections = NetworkConnectionMapper.GetLiveConnections(token);
         token.ThrowIfCancellationRequested();
-        if (result.RunningExecutables is { } executables)
+        _networkSnapshot = connections
+            .Take(snapshotCap)
+            .Select(c => new WireNetworkConnection(
+                c.Protocol, c.LocalAddress, c.LocalPort, c.RemoteAddress, c.RemotePort,
+                c.State, c.Pid, c.ProcessName, c.ExecutablePath, c.ClassificationLabel))
+            .ToArray();
+
+        foreach (var conn in connections
+            .Where(c => c.State == "ESTABLISHED" && c.Classification != FileClassification.WindowsOS &&
+                        !string.IsNullOrWhiteSpace(c.RemoteAddress) && c.RemoteAddress != "0.0.0.0")
+            .Take(12))
         {
-            _runningExecutables.Clear();
-            _runningExecutables.UnionWith(executables);
+            // The source stays "windows-processes" so analysis rules and saved reports keep their meaning.
+            records.Add(new("windows-processes", "collected", "network-connection")
+            {
+                Name = $"{conn.ProcessName} ({conn.RemoteAddress}:{conn.RemotePort})",
+                FullPath = string.IsNullOrWhiteSpace(conn.ExecutablePath) ? null : conn.ExecutablePath,
+                Signature = conn.SignatureStatus,
+                RelatedName = conn.Publisher,
+                Provenance = "windows-iphlpapi-table"
+            });
         }
-        _evidence.AddRange(result.Records);
-        _collectors.Add(new(id, result.Status, result.Records.Count, result.Limitation));
+
+        return Task.FromResult(connections.Count > snapshotCap
+            ? new Collection("limited", records, "record_limit")
+            : new Collection(connections.Count == 0 ? "absent" : "collected", records));
     }
 
-    private sealed record Collection(string Status, IReadOnlyList<Evidence> Records, string? Limitation = null, IReadOnlyList<string>? RunningExecutables = null);
+    private Task<Collection> DriverEvidence(CancellationToken token)
+    {
+        const int snapshotCap = 500;
+        var records = NewRecords();
+        var drivers = KernelDriverAuditor.AuditLoadedDrivers(token, () => OutOfTime);
+        token.ThrowIfCancellationRequested();
+        _kernelDriverSnapshot = drivers
+            .Take(snapshotCap)
+            .Select(d => new WireKernelDriver(
+                d.DriverName, d.NormalizedPath, d.BaseAddressHex, d.SignatureStatus, d.Signer,
+                d.IsKnownVulnerableByovd, d.ByovdMatchReason,
+                SmartTriage.ClassificationLabel(d.Classification)))
+            .ToArray();
+
+        foreach (var drv in drivers.Where(d => d.IsKnownVulnerableByovd || d.IsUnsignedOrUntrusted).Take(12))
+        {
+            records.Add(new("log-cleaner-traces", "collected",
+                drv.IsKnownVulnerableByovd ? "vulnerable-driver-trace" : "unsigned-kernel-driver")
+            {
+                Name = drv.DriverName,
+                FullPath = drv.NormalizedPath,
+                Sha256 = string.IsNullOrEmpty(drv.Sha256) ? null : drv.Sha256,
+                Signature = drv.SignatureStatus,
+                RelatedName = drv.ByovdMatchReason ?? drv.Signer,
+                Provenance = "windows-kernel-driver-audit"
+            });
+        }
+
+        return Task.FromResult(drivers.Count == 0
+            ? new Collection("unavailable", records, "source_error")
+            : drivers.Count > snapshotCap
+                ? new Collection("limited", records, "record_limit")
+                : new Collection("collected", records));
+    }
+
+    /// <summary>
+    /// Orders processes for the deep checks: one entry per program file, riskiest locations first.
+    /// </summary>
+    internal static List<T> RankDeepTargets<T>(IEnumerable<T> candidates, Func<T, string> path)
+    {
+        static int Risk(string p)
+        {
+            if (FileHeuristics.IsKnownThreatName(p)) return 0;
+            if (FileTrust.IsHighRiskStagingPath(p)) return 1;
+            if (FileTrust.IsStandardSoftwareDirectoryPath(p)) return 4;
+            return FileHeuristics.IsSuspiciousUserPath(p) ? 2 : 3;
+        }
+
+        return [.. candidates.DistinctBy(path, StringComparer.OrdinalIgnoreCase).OrderBy(c => Risk(path(c)))];
+    }
 
     private static string? SafeName(string? name) => name is { Length: >= 1 and <= 100 } &&
         name.All(c => char.IsAsciiLetterOrDigit(c) || c is '.' or '_' or '-' or ' ') ? name : null;
@@ -185,11 +165,18 @@ internal sealed partial class QuickScan
 
     private Task<Collection> ProcessEvidence(CancellationToken token, Action<int, string>? uiStageProgress = null)
     {
-        uiStageProgress?.Invoke(10, "Inspecting active Windows & user processes");
+        void Stage(int percent, string message)
+        {
+            if (!token.IsCancellationRequested) uiStageProgress?.Invoke(percent, message);
+        }
+
+        Stage(10, "Inspecting active Windows & user processes");
         const int processCap = 50;
-        var threatRecords = new List<Evidence>();
-        var coreRecords = new List<Evidence>();
-        var userSpaceTargets = new List<Process>();
+        var threatRecords = new RecordList();
+        var coreRecords = new RecordList();
+        Publish(() => [.. threatRecords.Snapshot().Concat(coreRecords.Snapshot()).Take(processCap)]);
+        var candidates = new List<(Process Process, string Path)>();
+        var deepTruncated = false;
         var executables = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var seenProcessPaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var limited = false;
@@ -201,6 +188,7 @@ internal sealed partial class QuickScan
             foreach (var process in processes)
             {
                 token.ThrowIfCancellationRequested();
+                if (OutOfTime) break;
                 if (process.Id <= 4 || process.Id == Environment.ProcessId) continue;
 
                 string processName;
@@ -225,11 +213,12 @@ internal sealed partial class QuickScan
                 if (processPath is null) continue;
 
                 var isWindowsSys = FileTrust.IsWindowsSystemDirectoryPath(processPath);
-                if (!isWindowsSys && userSpaceTargets.Count < 8)
-                    userSpaceTargets.Add(process);
+                if (!isWindowsSys)
+                    candidates.Add((process, processPath));
 
-                if (Path.GetPathRoot(processPath) is { Length: 3 } root && root[1] == ':' && !isWindowsSys)
-                    executables.Add(processPath);
+                if (Path.GetPathRoot(processPath) is { Length: 3 } root && root[1] == ':' && !isWindowsSys &&
+                    executables.Add(processPath))
+                    CurrentCapture.Value?.AddExecutable(processPath);
 
                 // Prioritize non-OS user processes in core process listing; skip duplicate path instances.
                 if (isWindowsSys || !seenProcessPaths.Add(processPath)) continue;
@@ -292,7 +281,11 @@ internal sealed partial class QuickScan
             }
 
             // Live memory & integrity sweep across user-space processes, overlays, DNS cache & DPS/PcaSvc service memory.
-            ScanLiveForensicSignals(processes, userSpaceTargets, threatRecords, ref inspectBudget, token, uiStageProgress);
+            if (!OutOfTime)
+            {
+                var userSpaceTargets = RankDeepTargets(candidates, c => c.Path).ConvertAll(c => c.Process);
+                ScanLiveForensicSignals(processes, userSpaceTargets, threatRecords, ref inspectBudget, token, Stage, ref deepTruncated);
+            }
         }
         finally
         {
@@ -313,11 +306,12 @@ internal sealed partial class QuickScan
             records.Add(item);
         }
 
-        return Task.FromResult(limited ? new Collection("limited", records, "process_or_module_access", [.. executables]) :
+        var limitation = limited ? "process_or_module_access" : deepTruncated ? "deep_check_limit" : null;
+        return Task.FromResult(limitation is not null ? new Collection("limited", records, limitation, [.. executables]) :
             new Collection(records.Count == 0 ? "absent" : "collected", records, RunningExecutables: [.. executables]));
     }
 
-    private static void CheckNtdllInlineHooks(List<Evidence> records, CancellationToken token)
+    private static void CheckNtdllInlineHooks(IList<Evidence> records, CancellationToken token)
     {
         string[] watchedExports = [
             "NtQuerySystemInformation",

@@ -9,6 +9,7 @@ using System.Text;
 using System.Text.Json;
 using System.Xml.Linq;
 using Microsoft.Win32;
+using Fosheptic.Scanner.UI;
 
 namespace Fosheptic.Scanner.SystemTools;
 
@@ -111,7 +112,7 @@ public sealed class BootAndDiskBenchmarkService
                 MainPathBootTimeMs: null,
                 BootPostBootTimeMs: null,
                 SlowStartupApps: [],
-                Summary: $"Windows Diagnostics-Performance log unavailable ({ex.Message}).");
+                Summary: UiText.Pick($"Windows açılış günlüğü okunamadı ({ex.Message}).", $"Windows Diagnostics-Performance log unavailable ({ex.Message})."));
         }
 
         return ParseBootEventXmls(event100Xmls, event101Xmls);
@@ -186,13 +187,13 @@ public sealed class BootAndDiskBenchmarkService
                 MainPathBootTimeMs: null,
                 BootPostBootTimeMs: null,
                 SlowStartupApps: [],
-                Summary: "No recent boot performance events (Event ID 100/101) recorded.");
+                Summary: UiText.Pick("Windows günlüğünde yakın tarihli açılış kaydı yok (olay 100/101).", "No recent boot performance events (Event ID 100/101) recorded."));
         }
 
         var secText = bootDuration.HasValue
             ? $"{(bootDuration.Value / 1000.0).ToString("0.0", CultureInfo.InvariantCulture)}s"
             : "unknown";
-        var summary = $"Last boot: {secText} (main path {mainPath ?? 0} ms, post-boot {postBoot ?? 0} ms); {orderedSlowApps.Count} slow startup item(s).";
+        var summary = UiText.Pick($"Son açılış: {secText} (ana bölüm {mainPath ?? 0} ms, sonrası {postBoot ?? 0} ms); açılışı yavaşlatan öğe: {orderedSlowApps.Count}.", $"Last boot: {secText} (main path {mainPath ?? 0} ms, post-boot {postBoot ?? 0} ms); {orderedSlowApps.Count} slow startup item(s).");
 
         return new BootPerformanceReport(
             Available: true,
@@ -223,7 +224,7 @@ public sealed class BootAndDiskBenchmarkService
         var totalSw = Stopwatch.StartNew();
         try
         {
-            progress?.Report($"Benchmarking sequential write ({clampedMb} MB) in {targetDir}...");
+            progress?.Report(UiText.Pick($"Sıralı yazma ölçülüyor ({clampedMb} MB): {targetDir}...", $"Benchmarking sequential write ({clampedMb} MB) in {targetDir}..."));
 
             var writeSw = Stopwatch.StartNew();
             await using (var writeStream = new FileStream(
@@ -243,7 +244,7 @@ public sealed class BootAndDiskBenchmarkService
             }
             writeSw.Stop();
 
-            progress?.Report($"Benchmarking sequential read ({clampedMb} MB)...");
+            progress?.Report(UiText.Pick($"Sıralı okuma ölçülüyor ({clampedMb} MB)...", $"Benchmarking sequential read ({clampedMb} MB)..."));
 
             var readSw = Stopwatch.StartNew();
             await using (var readStream = new FileStream(
@@ -273,7 +274,7 @@ public sealed class BootAndDiskBenchmarkService
         catch (OperationCanceledException)
         {
             totalSw.Stop();
-            return new DiskBenchmarkResult(targetDir, 0, 0, clampedMb, Math.Round(totalSw.Elapsed.TotalSeconds, 2), "Benchmark cancelled.");
+            return new DiskBenchmarkResult(targetDir, 0, 0, clampedMb, Math.Round(totalSw.Elapsed.TotalSeconds, 2), UiText.Pick("Ölçüm iptal edildi.", "Benchmark cancelled."));
         }
         catch (Exception ex)
         {
@@ -297,7 +298,7 @@ public sealed class BootAndDiskBenchmarkService
     public async Task<PreFormatBackupResult> ExportPreFormatBackupAsync(string outputDir)
     {
         if (string.IsNullOrWhiteSpace(outputDir))
-            return new PreFormatBackupResult(false, string.Empty, [], 0, "Output directory cannot be empty.");
+            return new PreFormatBackupResult(false, string.Empty, [], 0, UiText.Pick("Hedef klasör seçilmedi.", "Output directory cannot be empty."));
 
         var folderName = $"Fosheptic-Backup-{DateTime.Now:yyyyMMdd-HHmm}";
         var backupFolder = Path.Combine(outputDir.Trim(), folderName);
@@ -353,7 +354,7 @@ public sealed class BootAndDiskBenchmarkService
                 BackupFolder: backupFolder,
                 ExportedFiles: exportedFiles,
                 InstalledProgramCount: programs.Count,
-                Summary: $"Exported {exportedFiles.Count} backup file(s) ({programs.Count} installed programs) to {backupFolder}.");
+                Summary: UiText.Pick($"{exportedFiles.Count} yedek dosyası yazıldı ({programs.Count} kurulu program): {backupFolder}.", $"Exported {exportedFiles.Count} backup file(s) ({programs.Count} installed programs) to {backupFolder}."));
         }
         catch (Exception ex)
         {
@@ -522,7 +523,7 @@ public sealed class BootAndDiskBenchmarkService
             };
             using var proc = Process.Start(psi);
             if (proc is null)
-                return (false, string.Empty, "Failed to start system utility.");
+                return (false, string.Empty, UiText.Pick("Windows aracı başlatılamadı.", "Failed to start system utility."));
 
             var stdout = proc.StandardOutput.ReadToEnd();
             var stderr = proc.StandardError.ReadToEnd();

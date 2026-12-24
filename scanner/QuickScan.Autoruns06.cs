@@ -11,7 +11,7 @@ internal sealed partial class QuickScan
 {
     private static Task<Collection> AutorunEvidence06(CancellationToken token)
     {
-        var records = new List<Evidence>();
+        var records = NewRecords();
         var limited = false;
         void Add(string? command, string provenance, bool pathOnly = false, bool allowUnknown = false)
         {

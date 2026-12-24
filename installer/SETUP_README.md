@@ -36,7 +36,7 @@ Get-Content .\SHA256SUMS.txt
 Because this is an independent, non-commercial open-source release without a paid Authenticode EV certificate, Windows SmartScreen may show *"Windows protected your PC"*. You can verify the SHA-256 checksum above or build directly from source (`./scripts/Build-Release.ps1 -Version x.y.z`) before choosing **More info → Run anyway**.
 
 ### Uninstall, GDPR/KVKK/ePrivacy & MIT No-Warranty Notice
-- Uninstall cleanly anytime from **Windows Settings → Apps → Installed apps → Fosheptic** (your local data and backups in `%LocalAppData%\FOSHEPTIC\` remain preserved unless you remove them).
+- Uninstall cleanly anytime from **Windows Settings → Apps → Installed apps → Fosheptic** (your local data and backups in `%LocalAppData%\FOSHEPTIC\` remain preserved unless you remove them). If the app changed Windows settings, the uninstaller asks whether to put them back first.
 - **GDPR / KVKK / ePrivacy Compliance:** 100% local execution with zero external fonts or CDNs (zero IP leaks to third-party font servers), zero cookies, zero `localStorage` tracking, and zero telemetry. Network use: the startup version check (can be turned off) and features you start yourself — update download, DNS benchmark, game server ping, LAN device name lookup, winget check/upgrade, Defender signature update, Windows Update, DISM repair and web links (details in [PRIVACY.md](../PRIVACY.md)).
 - **Non-Affiliation:** Fosheptic is an independent open-source tool and is not affiliated with Riot Vanguard, FACEIT, Easy Anti-Cheat (EAC), BattlEye, or Microsoft.
 - **No Warranty:** Provided `"AS IS"` without warranty of any kind under the MIT License, for authorized local diagnostics on systems you own or are explicitly authorized to administer (TCK m. 243–245 / CFAA).
@@ -66,7 +66,7 @@ Get-Content .\SHA256SUMS.txt
 ```
 
 ### Kaldırma, GDPR/KVKK/ePrivacy, Bağımsızlık & MIT Garantisiz Kullanım Bildirimi
-- **Windows Ayarlar → Uygulamalar → Yüklü uygulamalar → Fosheptic** üzerinden tek tıkla kaldırılabilir.
+- **Windows Ayarlar → Uygulamalar → Yüklü uygulamalar → Fosheptic** üzerinden tek tıkla kaldırılabilir. Uygulama Windows ayarlarını değiştirdiyse kaldırma programı önce bunları geri almayı sorar.
 - **GDPR / KVKK / ePrivacy Uyumu:** Harici yazı tipi veya CDN kullanmaz (üçüncü taraf font sunucularına IP sızıntısı yoktur), çerez (cookie), `localStorage` takibi ve telemetri içermez. Tüm tarama ve **Sistem Bütünlüğü & Kalıntılar** analizleri %100 yerel çalışır; ağ istekleri, açılıştaki sürüm denetimi (kapatılabilir) ile sizin başlattığınız işlemlerle sınırlıdır: güncelleme indirme, DNS testi, oyun sunucusu ping'i, yerel ağ cihaz adı sorgusu, winget denetimi/yükseltmesi, Defender imza güncellemesi, Windows Update, DISM onarımı ve web bağlantıları (ayrıntılar [PRIVACY.md](../PRIVACY.md) dosyasında).
 - Fosheptic bağımsız bir açık kaynak aracıdır; Riot Vanguard, FACEIT, Easy Anti-Cheat (EAC), BattlEye veya Microsoft ile hiçbir bağlantısı yoktur.
 - MIT Lisansı kapsamında hiçbir garanti olmaksızın `"OLDUĞU GİBİ"` sunulur; yalnızca kendi cihazınızda veya açık yetkiniz olan sistemlerde yerel tanılama amacıyla kullanılmalıdır (TCK m. 243–245).

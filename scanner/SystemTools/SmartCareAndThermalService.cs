@@ -1,7 +1,7 @@
 using System.Globalization;
 using System.IO;
 using System.Management;
-using Microsoft.Win32;
+using Fosheptic.Scanner.UI;
 
 namespace Fosheptic.Scanner.SystemTools;
 
@@ -183,50 +183,38 @@ public sealed class ThermalMonitor
 
 public sealed class SmartCareAndThermalService
 {
-    private readonly PerformanceOptimizer _perfOptimizer;
-    private readonly BootAndDiskBenchmarkService _bootService;
-    private readonly string _wuDownloadPath;
+    // The same rules as "Clean my PC": files in use, recent files and the user's exclusions are left alone.
+    private static readonly CleanGroupKind[] CleanedGroups = [CleanGroupKind.TemporaryFiles, CleanGroupKind.WindowsUpdate];
 
-    public SmartCareAndThermalService(string? wuDownloadPathOverride = null)
-    {
-        _perfOptimizer = new PerformanceOptimizer();
-        _bootService = new BootAndDiskBenchmarkService();
-        var winDir = Environment.GetFolderPath(Environment.SpecialFolder.Windows);
-        if (string.IsNullOrWhiteSpace(winDir)) winDir = @"C:\Windows";
-        _wuDownloadPath = string.IsNullOrWhiteSpace(wuDownloadPathOverride)
-            ? Path.Combine(winDir, "SoftwareDistribution", "Download")
-            : wuDownloadPathOverride;
-    }
+    private readonly BootAndDiskBenchmarkService _bootService = new();
+    private readonly GuidedCleanService _cleaner;
 
-    public Task<SmartCareReport> RunSmartCareAuditAsync(CancellationToken ct = default) =>
-        Task.Run(() => RunSmartCareAuditCore(ct), ct);
+    internal SmartCareAndThermalService(GuidedCleanService? cleaner = null) => _cleaner = cleaner ?? new GuidedCleanService();
 
-    public async Task<SmartCareFixResult> RunSmartCareFixAsync(CancellationToken ct = default)
+    internal Task<SmartCareReport> RunSmartCareAuditAsync(IReadOnlyList<string>? exclusions = null, CancellationToken ct = default) =>
+        Task.Run(() => RunSmartCareAuditCore(exclusions, ct), ct);
+
+    internal async Task<SmartCareFixResult> RunSmartCareFixAsync(IReadOnlyList<string>? exclusions = null, CancellationToken ct = default)
     {
         ct.ThrowIfCancellationRequested();
 
-        var cacheClean = await Task.Run(() =>
-        {
-            var res = _perfOptimizer.CleanCaches(["user-temp", "windows-temp"]);
-            var (wuFreed, wuDeleted) = CleanUnlockedDirectoryFiles(_wuDownloadPath);
-            return (Freed: res.FreedBytes + wuFreed, Deleted: res.DeletedFiles + wuDeleted);
-        }, ct).ConfigureAwait(false);
+        var clean = await Task.Run(() => _cleaner.Clean(CleanedGroups, protectGameShaderCaches: true, exclusions ?? [], progress: null, ct), ct).ConfigureAwait(false);
 
-        using var autoOpt = new AutoOptimizerService(optimizer: _perfOptimizer);
-        var ramResult = await autoOpt.CleanRamNowAsync(trimIdleProcesses: true, ct).ConfigureAwait(false);
+        using var autoOpt = new AutoOptimizerService();
+        var ram = await autoOpt.CleanRamNowAsync(trimIdleProcesses: true, ct).ConfigureAwait(false);
 
-        var freedMb = Math.Round(cacheClean.Freed / (1024.0 * 1024.0), 1);
-        var ramMb = Math.Round(ramResult.FreedBytes / (1024.0 * 1024.0), 1);
-        var summary = $"Smart Care freed {freedMb.ToString("0.0", CultureInfo.InvariantCulture)} MB disk ({cacheClean.Deleted} files) and {ramMb.ToString("0.0", CultureInfo.InvariantCulture)} MB RAM ({ramResult.RamPercentBefore:0.0}% -> {ramResult.RamPercentAfter:0.0}%).";
-
+        var disk = ShellHelpers.FormatBytes(clean.FreedBytes);
+        var ramText = ShellHelpers.FormatBytes(ram.FreedBytes);
         return new SmartCareFixResult(
             Success: true,
-            FreedDiskBytes: cacheClean.Freed,
-            DeletedTempFiles: cacheClean.Deleted,
-            FreedRamBytes: ramResult.FreedBytes,
-            RamPercentBefore: ramResult.RamPercentBefore,
-            RamPercentAfter: ramResult.RamPercentAfter,
-            Summary: summary);
+            FreedDiskBytes: clean.FreedBytes,
+            DeletedTempFiles: clean.DeletedFiles,
+            FreedRamBytes: ram.FreedBytes,
+            RamPercentBefore: ram.RamPercentBefore,
+            RamPercentAfter: ram.RamPercentAfter,
+            Summary: UiText.Pick(
+                $"Diskte {disk} açıldı ({clean.DeletedFiles:N0} dosya). RAM'de {ramText} boşaldı (%{ram.RamPercentBefore:0} → %{ram.RamPercentAfter:0}).",
+                $"Freed {disk} on disk ({clean.DeletedFiles:N0} files) and {ramText} of RAM ({ram.RamPercentBefore:0}% → {ram.RamPercentAfter:0}%)."));
     }
 
     public static int ComputeHealthScore(
@@ -252,165 +240,59 @@ public sealed class SmartCareAndThermalService
         return Math.Clamp(score, 0, 100);
     }
 
-    private SmartCareReport RunSmartCareAuditCore(CancellationToken ct)
+    private SmartCareReport RunSmartCareAuditCore(IReadOnlyList<string>? exclusions, CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
 
-        // 1. Temp + Windows Update Download reclaimable bytes
-        var tempPreviews = _perfOptimizer.PreviewCaches()
-            .Where(c => c.Id is "user-temp" or "windows-temp")
-            .Sum(c => c.Bytes);
-        var wuBytes = MeasureDirectoryBytes(_wuDownloadPath);
-        var totalReclaimable = tempPreviews + wuBytes;
-        var reclaimableMb = Math.Round(totalReclaimable / (1024.0 * 1024.0), 1);
-
-        var diskSeverity = totalReclaimable >= 1024L * 1024 * 1024
-            ? SmartCareSeverity.Attention
-            : (totalReclaimable >= 256L * 1024 * 1024 ? SmartCareSeverity.Warning : SmartCareSeverity.Good);
-
-        // 2. System RAM usage %
+        const long mb = 1024L * 1024;
+        var reclaimable = _cleaner.Preview(protectGameShaderCaches: true, exclusions ?? [], ct)
+            .Where(g => CleanedGroups.Contains(g.Kind))
+            .Sum(g => g.Bytes);
+        var diskText = ShellHelpers.FormatBytes(reclaimable);
         var (ramPct, _, _) = AutoOptimizerService.ReadMemoryStatus();
-        var ramSeverity = ramPct >= 85.0
-            ? SmartCareSeverity.Attention
-            : (ramPct >= 75.0 ? SmartCareSeverity.Warning : SmartCareSeverity.Good);
-
-        // 3. Boot duration
         var boot = _bootService.AnalyzeBootPerformance();
-        var bootSeverity = boot.BootDurationMs is >= 45000
-            ? SmartCareSeverity.Warning
-            : SmartCareSeverity.Good;
-        var bootText = boot.BootDurationMs.HasValue
-            ? $"{(boot.BootDurationMs.Value / 1000.0).ToString("0.0", CultureInfo.InvariantCulture)}s"
-            : "Unavailable";
-
-        // 4. Privacy / Startup snapshot
-        var startupCount = CountStartupRunEntries();
-        var startupSeverity = startupCount >= 12 ? SmartCareSeverity.Warning : SmartCareSeverity.Good;
+        var bootText = boot.BootDurationMs is { } ms
+            ? UiText.Pick($"{ms / 1000.0:0.0} sn", $"{ms / 1000.0:0.0} s")
+            : UiText.Pick("Bilinmiyor", "Unknown");
+        var startupCount = StartupManager.ListEntries().Count(e => e.Enabled);
 
         var items = new List<SmartCareItem>
         {
-            new(
-                "reclaimable-cache",
-                "Temp & Windows Update Cache",
-                diskSeverity,
-                $"{reclaimableMb.ToString("0.0", CultureInfo.InvariantCulture)} MB",
-                totalReclaimable >= 256L * 1024 * 1024
-                    ? "Run 1-Click Smart Care Fix to clear unlocked temp and Windows Update download files."
-                    : "Temporary & update caches are lean.",
-                totalReclaimable),
-            new(
-                "ram-usage",
-                "System Memory Usage",
-                ramSeverity,
-                $"{ramPct.ToString("0.0", CultureInfo.InvariantCulture)}%",
-                ramPct >= 75.0
-                    ? "Trim idle background working sets with Smart Care Fix."
-                    : "Memory pressure is healthy."),
-            new(
-                "boot-duration",
-                "Last Boot Duration",
-                bootSeverity,
+            new("reclaimable-cache",
+                UiText.Pick("Geçici ve güncelleme dosyaları", "Temporary and update files"),
+                reclaimable >= 1024 * mb ? SmartCareSeverity.Attention : reclaimable >= 256 * mb ? SmartCareSeverity.Warning : SmartCareSeverity.Good,
+                diskText,
+                reclaimable >= 256 * mb
+                    ? UiText.Pick("Tek tıkla temizlenebilir.", "Can be cleaned with one click.")
+                    : UiText.Pick("Temizlemeye değer bir şey yok.", "Nothing worth cleaning."),
+                reclaimable),
+            new("ram-usage",
+                UiText.Pick("Bellek kullanımı", "Memory use"),
+                ramPct >= 85 ? SmartCareSeverity.Attention : ramPct >= 75 ? SmartCareSeverity.Warning : SmartCareSeverity.Good,
+                $"{ramPct:0}%",
+                ramPct >= 75
+                    ? UiText.Pick("Bellek dolmaya yakın. Kullanmadığınız programları kapatın.", "Memory is nearly full. Close programs you are not using.")
+                    : UiText.Pick("Yeterli boş bellek var.", "There is enough free memory.")),
+            new("boot-duration",
+                UiText.Pick("Son açılış süresi", "Last boot time"),
+                boot.BootDurationMs is >= 45000 ? SmartCareSeverity.Warning : SmartCareSeverity.Good,
                 bootText,
                 boot.SlowStartupApps.Count > 0
-                    ? $"{boot.SlowStartupApps.Count} slow startup item(s) detected in boot trace."
-                    : "Boot timing looks normal."),
-            new(
-                "startup-snapshot",
-                "Startup Run Entries",
-                startupSeverity,
-                $"{startupCount} active",
+                    ? UiText.Pick($"{boot.SlowStartupApps.Count} program açılışı yavaşlatıyor.", $"{boot.SlowStartupApps.Count} programs slow down the start.")
+                    : UiText.Pick("Açılış normal görünüyor.", "The start looks normal.")),
+            new("startup-snapshot",
+                UiText.Pick("Windows ile açılan programlar", "Programs that start with Windows"),
+                startupCount >= 12 ? SmartCareSeverity.Warning : SmartCareSeverity.Good,
+                startupCount.ToString(CultureInfo.CurrentCulture),
                 startupCount >= 12
-                    ? "Consider disabling unnecessary startup apps for faster boot."
-                    : "Startup footprint is compact.")
+                    ? UiText.Pick("Gereksiz olanları Başlangıç Yöneticisi'nden kapatın.", "Turn off the ones you do not need in Startup Manager.")
+                    : UiText.Pick("Makul bir sayı.", "A reasonable number."))
         };
 
-        var score = ComputeHealthScore(totalReclaimable, ramPct, boot.BootDurationMs, startupCount);
-        var summary = $"Smart Care Score: {score}/100 — {reclaimableMb.ToString("0.0", CultureInfo.InvariantCulture)} MB reclaimable, {ramPct.ToString("0.0", CultureInfo.InvariantCulture)}% RAM used, {startupCount} startup entries.";
+        var score = ComputeHealthScore(reclaimable, ramPct, boot.BootDurationMs, startupCount);
+        var summary = UiText.Pick(
+            $"{diskText} temizlenebilir · RAM %{ramPct:0} dolu · açılış {bootText} · Windows ile {startupCount} program açılıyor.",
+            $"{diskText} can be cleaned · RAM {ramPct:0}% used · boot {bootText} · {startupCount} programs start with Windows.");
         return new SmartCareReport(score, summary, items);
-    }
-
-    private static long MeasureDirectoryBytes(string path)
-    {
-        if (string.IsNullOrWhiteSpace(path) || !Directory.Exists(path))
-            return 0;
-
-        long total = 0;
-        var opts = new System.IO.EnumerationOptions
-        {
-            IgnoreInaccessible = true,
-            RecurseSubdirectories = true,
-            AttributesToSkip = FileAttributes.ReparsePoint
-        };
-        try
-        {
-            foreach (var file in Directory.EnumerateFiles(path, "*", opts))
-            {
-                try { total += new FileInfo(file).Length; } catch { }
-            }
-        }
-        catch { }
-        return total;
-    }
-
-    private static (long FreedBytes, int DeletedFiles) CleanUnlockedDirectoryFiles(string path)
-    {
-        if (string.IsNullOrWhiteSpace(path) || !Directory.Exists(path))
-            return (0, 0);
-
-        long freed = 0;
-        var deleted = 0;
-        var opts = new System.IO.EnumerationOptions
-        {
-            IgnoreInaccessible = true,
-            RecurseSubdirectories = true,
-            AttributesToSkip = FileAttributes.ReparsePoint
-        };
-        try
-        {
-            foreach (var file in Directory.EnumerateFiles(path, "*", opts))
-            {
-                try
-                {
-                    var fi = new FileInfo(file);
-                    if ((fi.Attributes & FileAttributes.ReparsePoint) != 0) continue;
-                    var len = fi.Length;
-                    fi.IsReadOnly = false;
-                    fi.Delete();
-                    freed += len;
-                    deleted++;
-                }
-                catch
-                {
-                    // Skip locked files.
-                }
-            }
-        }
-        catch { }
-        return (freed, deleted);
-    }
-
-    private static int CountStartupRunEntries()
-    {
-        if (!OperatingSystem.IsWindows())
-            return 0;
-
-        var count = 0;
-        count += CountRunKey(Registry.CurrentUser, @"Software\Microsoft\Windows\CurrentVersion\Run");
-        count += CountRunKey(Registry.LocalMachine, @"SOFTWARE\Microsoft\Windows\CurrentVersion\Run");
-        count += CountRunKey(Registry.LocalMachine, @"SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Run");
-        return count;
-    }
-
-    private static int CountRunKey(RegistryKey root, string path)
-    {
-        try
-        {
-            using var key = root.OpenSubKey(path);
-            return key?.ValueCount ?? 0;
-        }
-        catch
-        {
-            return 0;
-        }
     }
 }

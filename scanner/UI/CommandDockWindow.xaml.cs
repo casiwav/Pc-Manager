@@ -110,7 +110,6 @@ public partial class CommandDockWindow : Window
         public uint bmiColors;
     }
 
-    private readonly DispatcherTimer _telemetryTimer;
     private readonly DispatcherTimer _edgeTimer;
     private readonly DispatcherTimer _hoverTimer;
     private readonly CommandDockCallbacks _cb;
@@ -124,6 +123,7 @@ public partial class CommandDockWindow : Window
     private bool _isRevealed;
     private bool _isRenderingHooked;
     private long _lastHoverActiveTicks;
+    private long? _hoverStartedTicks;
     private long _lastFrameTicks;
     private double _currentSlideDip;
     private double _targetSlideDip;
@@ -140,12 +140,6 @@ public partial class CommandDockWindow : Window
 
         InitializeComponent();
 
-        _telemetryTimer = new DispatcherTimer(DispatcherPriority.Background)
-        {
-            Interval = TimeSpan.FromMilliseconds(1000)
-        };
-        _telemetryTimer.Tick += async (_, _) => await RefreshTelemetryAsync();
-
         _edgeTimer = new DispatcherTimer(DispatcherPriority.Background)
         {
             Interval = TimeSpan.FromMilliseconds(450)
@@ -154,7 +148,7 @@ public partial class CommandDockWindow : Window
 
         _hoverTimer = new DispatcherTimer(DispatcherPriority.Input)
         {
-            Interval = TimeSpan.FromMilliseconds(32)
+            Interval = SlowHoverPoll
         };
         _hoverTimer.Tick += (_, _) => OnHoverTimerTick();
 
@@ -165,7 +159,6 @@ public partial class CommandDockWindow : Window
         {
             StopRenderingAnimation();
             _hoverTimer.Stop();
-            _telemetryTimer.Stop();
             _edgeTimer.Stop();
             SystemEvents.DisplaySettingsChanged -= OnSystemDisplayChanged;
             SystemEvents.UserPreferenceChanged -= OnSystemPreferenceChanged;
@@ -200,6 +193,7 @@ public partial class CommandDockWindow : Window
             // Create the HWND now so the DPI transform is correct before the first reveal.
             _ = new WindowInteropHelper(this).EnsureHandle();
             _isRevealed = false;
+            _isFullscreenHidden = false;
             StopRenderingAnimation();
             Hide();
             UpdateLanguage();
@@ -213,7 +207,7 @@ public partial class CommandDockWindow : Window
             StopRenderingAnimation();
             _hoverTimer.Stop();
             _edgeTimer.Stop();
-            _telemetryTimer.Stop();
+            _hoverStartedTicks = null;
             _isRevealed = false;
             _activeAttachedTab = null;
             HighlightActiveTab(null);
@@ -237,6 +231,8 @@ public partial class CommandDockWindow : Window
         HighlightActiveTab(tabTag);
         if (tabTag is not null)
         {
+            _isFullscreenHidden = false;
+            if (IsDockEnabled) _hoverTimer.Start();
             _lastHoverActiveTicks = Environment.TickCount64;
             if (IsDockEnabled && !_isRevealed)
                 RevealDock();
@@ -608,6 +604,13 @@ public partial class CommandDockWindow : Window
                 _isFullscreenHidden = effectiveFullscreen;
                 if (effectiveFullscreen && IsVisible)
                     HideDockSmooth();
+
+                // No cursor polling at all while a game or presentation is in front.
+                _hoverStartedTicks = null;
+                if (effectiveFullscreen)
+                    _hoverTimer.Stop();
+                else
+                    _hoverTimer.Start();
             }
         }
         catch
@@ -660,7 +663,6 @@ public partial class CommandDockWindow : Window
             SystemHealthMonitor.StartLiveSampling();
             _liveSamplingActive = true;
         }
-        _telemetryTimer.Start();
         _ = RefreshTelemetryAsync();
 
         _targetSlideDip = 0.0;
@@ -711,7 +713,6 @@ public partial class CommandDockWindow : Window
             if (!_isRevealed && _activeAttachedTab is null)
             {
                 Hide();
-                _telemetryTimer.Stop();
                 if (_subscribedLiveSample)
                 {
                     SystemHealthMonitor.LiveSampleUpdated -= OnLiveSampleUpdated;
@@ -773,15 +774,47 @@ public partial class CommandDockWindow : Window
 
         var isHovered = IsDockHovered(_currentDockEdge, cursor, _isRevealed && IsVisible, bounds, screenW, screenH);
 
+        var poll = IsNearDockEdge(_currentDockEdge, cursor, screenW, screenH) || _isRevealed
+            ? FastHoverPoll
+            : SlowHoverPoll;
+        if (_hoverTimer.Interval != poll) _hoverTimer.Interval = poll;
+
+        if (!isHovered) _hoverStartedTicks = null;
+
         if (isHovered)
         {
             _lastHoverActiveTicks = Environment.TickCount64;
-            if (!_isRevealed) RevealDock();
+            if (!_isRevealed)
+            {
+                // A short dwell, so a cursor that only brushes the edge does not open the dock.
+                _hoverStartedTicks ??= Environment.TickCount64;
+                if (DwellElapsed(_hoverStartedTicks.Value, Environment.TickCount64)) RevealDock();
+            }
         }
         else if (_isRevealed && Environment.TickCount64 - _lastHoverActiveTicks > 320)
         {
             HideDockSmooth();
         }
+    }
+
+    private static readonly TimeSpan SlowHoverPoll = TimeSpan.FromMilliseconds(150);
+    private static readonly TimeSpan FastHoverPoll = TimeSpan.FromMilliseconds(32);
+    internal const int RevealDwellMilliseconds = 150;
+    private const double NearEdgeDips = 120;
+
+    internal static bool DwellElapsed(long startedTicks, long nowTicks) => nowTicks - startedTicks >= RevealDwellMilliseconds;
+
+    internal static bool IsNearDockEdge(DockEdge edge, Point cursor, double screenW, double screenH)
+    {
+        if (cursor.X < 0 || cursor.Y < 0 || cursor.X >= screenW || cursor.Y >= screenH) return false;
+        var distance = edge switch
+        {
+            DockEdge.Bottom => screenH - cursor.Y,
+            DockEdge.Left => cursor.X,
+            DockEdge.Right => screenW - cursor.X,
+            _ => cursor.Y
+        };
+        return distance <= NearEdgeDips;
     }
 
     /// <summary>

@@ -338,7 +338,7 @@ internal sealed class PersistenceAndHijackCleaner
     internal PersistenceRestoreResult CleanIfeoHijacks(IReadOnlyList<IfeoHijackEntry> entries)
     {
         if (entries.Count == 0)
-            return new PersistenceRestoreResult(true, 0, "No IFEO or SilentProcessExit hijacks to clean.", null);
+            return new PersistenceRestoreResult(true, 0, UiText.Pick("Temizlenecek IFEO ya da SilentProcessExit kaydı yok.", "No IFEO or SilentProcessExit hijacks to clean."), null);
 
         var backupPath = WriteBackup("ifeo-backup", entries);
         var cleaned = 0;
@@ -361,7 +361,7 @@ internal sealed class PersistenceAndHijackCleaner
         }
 
         return errors.Count == 0
-            ? new PersistenceRestoreResult(true, cleaned, $"Cleaned {cleaned} IFEO/SilentProcessExit hijack(s).", backupPath)
+            ? new PersistenceRestoreResult(true, cleaned, UiText.Pick($"{cleaned} IFEO/SilentProcessExit kaydı temizlendi.", $"Cleaned {cleaned} IFEO/SilentProcessExit hijack(s)."), backupPath)
             : new PersistenceRestoreResult(cleaned > 0, cleaned, $"Cleaned {cleaned}/{entries.Count}. Errors: {string.Join("; ", errors)}", backupPath);
     }
 
@@ -444,7 +444,7 @@ internal sealed class PersistenceAndHijackCleaner
                 relativePath,
                 detail,
                 true,
-                $"Persistent WMI {className} executes commands or scripts.");
+                UiText.Pick($"Kalıcı WMI kaydı ({className}) komut ya da betik çalıştırıyor.", $"Persistent WMI {className} executes commands or scripts."));
         }
 
         return new WmiSubscriptionEntry(
@@ -459,7 +459,7 @@ internal sealed class PersistenceAndHijackCleaner
     internal PersistenceRestoreResult CleanWmiSubscriptions(IReadOnlyList<WmiSubscriptionEntry> entries)
     {
         if (entries.Count == 0)
-            return new PersistenceRestoreResult(true, 0, "No WMI subscriptions to clean.", null);
+            return new PersistenceRestoreResult(true, 0, UiText.Pick("Temizlenecek WMI kaydı yok.", "No WMI subscriptions to clean."), null);
 
         var backupPath = WriteBackup("wmi-subscription-backup", entries);
         if (!OperatingSystem.IsWindows())
@@ -495,7 +495,7 @@ internal sealed class PersistenceAndHijackCleaner
         }
 
         return errors.Count == 0
-            ? new PersistenceRestoreResult(true, cleaned, $"Removed {cleaned} WMI subscription object(s).", backupPath)
+            ? new PersistenceRestoreResult(true, cleaned, UiText.Pick($"{cleaned} WMI kaydı silindi.", $"Removed {cleaned} WMI subscription object(s)."), backupPath)
             : new PersistenceRestoreResult(cleaned > 0, cleaned, $"Removed {cleaned}/{entries.Count}. Errors: {string.Join("; ", errors)}", backupPath);
     }
 
@@ -510,7 +510,7 @@ internal sealed class PersistenceAndHijackCleaner
                 "Shell",
                 shell.Trim(),
                 DefaultWinlogonShell,
-                "Winlogon Shell was modified from explorer.exe."));
+                UiText.Pick("Windows kabuğu (Shell) explorer.exe yerine başka bir değere ayarlı.", "Winlogon Shell was modified from explorer.exe.")));
         }
 
         var userinit = _registry.ReadString(true, WinlogonSubKey, "Userinit");
@@ -520,7 +520,7 @@ internal sealed class PersistenceAndHijackCleaner
                 "Userinit",
                 userinit.Trim(),
                 DefaultWinlogonUserinit,
-                "Winlogon Userinit contains extra or non-standard executables."));
+                UiText.Pick("Oturum açılışında (Userinit) fazladan program çalışıyor.", "Winlogon Userinit contains extra or non-standard executables.")));
         }
 
         return findings;

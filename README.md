@@ -5,12 +5,12 @@ Open-source, 100% local **Windows System Scanner, File Classifier, Security & Sy
 - **Zero Telemetry, Local-First** — Zero accounts and zero analytics; scan data is never uploaded. The only request made without a click is one HTTPS version check to GitHub at startup, which you can turn off. Every other network action is started by you.
 - **Clean Windows Installer & SHA-256 Verified Updater** — Downloads as a single `Fosheptic-Setup-<version>.exe` installer from GitHub Releases, installs self-contained runtime files into `C:\Program Files\Fosheptic\`, and has an in-app updater verified against `SHA256SUMS.txt`.
 - **Dark Metallic Studio (`EN / TR`)** — Opens directly into the full Dark Metallic Studio in English by default (with Turkish available via the header switcher), auto-loads the latest saved scan if available, and runs scans only on demand.
-- **160+ Automated Unit Tests** — Core collectors, parsers, file classifiers, security/repair engines, CLI, and updater logic are backed by 160+ automated xUnit v3 unit tests.
+- **460+ Automated Unit Tests** — Core collectors, parsers, file classifiers, security/repair engines, CLI, and updater logic are backed by 460+ automated xUnit v3 unit tests.
 
 ## Features
 
 ### 1. System Forensics & 5-Tier File Classification
-- **18 Built-In Local Collectors** — Inspects running processes & loaded modules, binary/DLL integrity, user-space executables, Prefetch, BAM/DAM, AppCompat/ShimCache, Amcache, SRUM, USN Journal, ShellBags, Recent/LNK targets, USB history & external drive activity, Windows Defender/security state, PowerShell history, autoruns, crash artifacts, and Windows Event logs.
+- **20 Built-In Local Collectors** — Inspects running processes & loaded modules, binary/DLL integrity, user-space executables, Prefetch, BAM/DAM, AppCompat/ShimCache, Amcache, SRUM, USN Journal, ShellBags, Recent/LNK targets, USB history & external drive activity, Windows Defender/security state, PowerShell history, autoruns, crash artifacts, and Windows Event logs.
 - **5-Tier File Classification** — Separates every artifact into **Verified Windows OS**, **Trusted 3rd-Party**, **Unsigned / Unverified**, **System / Admin Tool**, and **Suspicious / Anomalous** — keeping verified Windows/Microsoft binaries out of false-positive alerts and 3rd-party lists, with click-to-expand details on every row.
 - **PE Deep Profiler & File Inspector** — Drag-and-drop inspection computing SHA-256 & MD5, Authenticode trust, compiler/packer heuristics, maximum section entropy, `imphash`, imported DLL counts, disk tamper checks, offline reference matches, and optional browser-only VirusTotal lookup.
 - **Offline USB VID/PID Decoder & Reference Guide** — Decodes USB hardware vendors and provides offline verification commands without touching the network.
@@ -27,6 +27,8 @@ Open-source, 100% local **Windows System Scanner, File Classifier, Security & Sy
 - **BYOVD & Proxy DLL Remnant Cleaner** — Detects and safely removes leftover vulnerable driver artifacts and proxy DLL remnants (to the Windows Recycle Bin / Quarantine) without installing any kernel driver or injecting into any process.
 
 ### 4. Storage & System Repair
+- **Clean my PC** — One guided page previews temporary files, old update downloads, crash records, browser and app caches and the Recycle Bin, and deletes only the groups you leave ticked. Passwords, sign-ins and history are never touched.
+- **Undo Center** — Lists every Windows setting the app has changed with its old value, to put back one by one or all at once. The uninstaller offers the same.
 - **Disk & Duplicate Analyzer** — Maps large folders and identifies duplicate files locally by size and SHA-256 hash.
 - **Shader Cache & Windows Update Cleaner** — Safely clears GPU shader caches (NVIDIA/AMD/DirectX) and stale Windows Update download caches.
 - **SFC / DISM & Restore Points** — Guided 1-click System File Checker (`sfc /scannow`), DISM image health repair (`RestoreHealth`), and Windows System Restore Point creation.
@@ -48,7 +50,16 @@ Open-source, 100% local **Windows System Scanner, File Classifier, Security & Sy
 FOSHEPTIC.exe --help
 FOSHEPTIC.exe --scan --export-json report.json --redact
 FOSHEPTIC.exe --scan --diff-baseline --export-json diff-report.json
+FOSHEPTIC.exe --scan --export-html report.html --export-md report.md --redact
+FOSHEPTIC.exe --scan --save-baseline
 ```
+
+| Exit code | Meaning |
+| --- | --- |
+| 0 | Clean, or the command succeeded |
+| 2 | Suspicious findings, or something needs review (allowed files do not count) |
+| 3 | Error, invalid arguments, or a damaged baseline file |
+| 4 | Incomplete scan: core checks did not finish |
 
 ## Network Policy
 
@@ -127,7 +138,7 @@ Outputs:
 ## Project Structure
 
 ```text
-scanner/        WPF desktop app, 18 collectors, 5-tier classifier, Security/Anti-Cheat/Repair/Diagnostics & CLI
+scanner/        WPF desktop app, 20 collectors, 5-tier classifier, Security/Anti-Cheat/Repair/Diagnostics & CLI
 shared/         Shared scan report & evidence wire models (JSON export/import)
 tests/          160+ xUnit v3 unit tests for collectors, parsers, classification, security/repair tools, updater & CLI
 installer/      Inno Setup 6 Windows installer definition (Fosheptic.iss) & SETUP_README.md

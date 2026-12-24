@@ -61,7 +61,7 @@ public sealed class ExpandedArtifactReportTests
         var report = ExtendedReport(items);
 
         var analysis = EvidenceAnalysis.Create(report);
-        Assert.Equal(18, analysis.TotalSources);
+        Assert.Equal(20, analysis.TotalSources);
         Assert.Equal("1.2", analysis.RuleSetVersion);
         Assert.Equal("review_required", analysis.Overall);
         Assert.Contains(analysis.Indicators, i => i.Code == "log-cleaner-execution" && i.Severity == "notice");

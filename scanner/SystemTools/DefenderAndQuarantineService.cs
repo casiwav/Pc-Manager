@@ -219,7 +219,7 @@ internal sealed class DefenderAndQuarantineService
                 string.Empty,
                 string.Empty,
                 scanKind == DefenderScanKind.Custom && string.IsNullOrWhiteSpace(customTargetPath)
-                    ? "Custom scan requires a valid target file or directory path."
+                    ? UiText.Pick("Özel tarama için geçerli bir dosya ya da klasör seçin.", "Custom scan requires a valid target file or directory path.")
                     : "MpCmdRun.exe was not found on this system.");
         }
 
@@ -256,7 +256,7 @@ internal sealed class DefenderAndQuarantineService
             using var proc = Process.Start(psi);
             if (proc is null)
             {
-                return new DefenderCommandResult(false, -1, psi.FileName, string.Empty, string.Empty, "Failed to start MpCmdRun.exe.");
+                return new DefenderCommandResult(false, -1, psi.FileName, string.Empty, string.Empty, UiText.Pick("MpCmdRun.exe başlatılamadı.", "Failed to start MpCmdRun.exe."));
             }
 
             var stdoutTask = proc.StandardOutput.ReadToEndAsync(cancellationToken);
@@ -268,8 +268,8 @@ internal sealed class DefenderAndQuarantineService
             var ok = proc.ExitCode == 0 || proc.ExitCode == 2; // 2 = threat found by MpCmdRun
             var msg = proc.ExitCode switch
             {
-                0 => "Windows Defender command completed cleanly.",
-                2 => "Windows Defender scan completed and detected one or more threats.",
+                0 => UiText.Pick("Windows Defender işlemi tamamladı, tehdit bulunmadı.", "Windows Defender command completed cleanly."),
+                2 => UiText.Pick("Windows Defender taramayı bitirdi ve en az bir tehdit buldu.", "Windows Defender scan completed and detected one or more threats."),
                 _ => $"MpCmdRun.exe exited with code {proc.ExitCode}."
             };
 
@@ -277,7 +277,7 @@ internal sealed class DefenderAndQuarantineService
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            return new DefenderCommandResult(false, -1, psi.FileName, string.Empty, ex.Message, $"Failed to execute MpCmdRun.exe: {ex.Message}");
+            return new DefenderCommandResult(false, -1, psi.FileName, string.Empty, ex.Message, UiText.Pick($"MpCmdRun.exe çalıştırılamadı: {ex.Message}", $"Failed to execute MpCmdRun.exe: {ex.Message}"));
         }
     }
 
@@ -320,7 +320,7 @@ internal sealed class DefenderAndQuarantineService
         if (category.Equals("Paths", StringComparison.OrdinalIgnoreCase))
         {
             if (lower is @"c:\" or @"c:" or @"d:\" or @"*" or @"%systemdrive%\")
-                return new DefenderExclusionEntry(category, norm, true, "Broad root or wildcard path exclusion disables Defender across the entire volume.");
+                return new DefenderExclusionEntry(category, norm, true, UiText.Pick("Bu dışlama çok geniş: Defender bütün sürücüyü taramaz.", "Broad root or wildcard path exclusion disables Defender across the entire volume."));
 
             if (lower.Contains(@"\temp", StringComparison.Ordinal) ||
                 lower.Contains(@"\tmp", StringComparison.Ordinal) ||
@@ -330,7 +330,7 @@ internal sealed class DefenderAndQuarantineService
                 lower.Contains(@"\programdata\", StringComparison.Ordinal) ||
                 lower.Contains(@"\$recycle.bin", StringComparison.Ordinal))
             {
-                return new DefenderExclusionEntry(category, norm, true, "Exclusion targets a high-risk user/staging directory commonly abused by malware.");
+                return new DefenderExclusionEntry(category, norm, true, UiText.Pick("Zararlı yazılımların sık kullandığı bir klasör dışlanmış.", "Exclusion targets a high-risk user/staging directory commonly abused by malware."));
             }
         }
         else if (category.Equals("Extensions", StringComparison.OrdinalIgnoreCase))
@@ -338,7 +338,7 @@ internal sealed class DefenderAndQuarantineService
             var ext = lower.TrimStart('*');
             if (ext is ".exe" or ".dll" or ".sys" or ".ps1" or ".bat" or ".cmd" or ".vbs" or ".js" or ".hta" or ".scr" or ".*")
             {
-                return new DefenderExclusionEntry(category, norm, true, $"Executable or script extension exclusion ({norm}) blinds Defender to payload drops.");
+                return new DefenderExclusionEntry(category, norm, true, UiText.Pick($"Program ya da betik uzantısı ({norm}) dışlanmış: Defender bu dosyaları taramaz.", $"Executable or script extension exclusion ({norm}) blinds Defender to payload drops."));
             }
         }
         else if (category.Equals("Processes", StringComparison.OrdinalIgnoreCase))
@@ -350,7 +350,7 @@ internal sealed class DefenderAndQuarantineService
             }
         }
 
-        return new DefenderExclusionEntry(category, norm, false, "Custom Defender exclusion.");
+        return new DefenderExclusionEntry(category, norm, false, UiText.Pick("Elle eklenmiş dışlama.", "Custom Defender exclusion."));
     }
 
     internal (bool Success, string Message, string? BackupPath) RemoveDefenderExclusions(
@@ -358,7 +358,7 @@ internal sealed class DefenderAndQuarantineService
     {
         var items = exclusionsToRemove?.ToList() ?? [];
         if (items.Count == 0)
-            return (true, "No exclusions specified for removal.", null);
+            return (true, UiText.Pick("Kaldırılacak dışlama seçilmedi.", "No exclusions specified for removal."), null);
 
         string? backupPath = null;
         try
@@ -369,7 +369,7 @@ internal sealed class DefenderAndQuarantineService
         }
         catch (Exception ex)
         {
-            return (false, $"Failed to write exclusion backup before removal: {ex.Message}", null);
+            return (false, UiText.Pick($"Yedek yazılamadığı için dışlama kaldırılmadı: {ex.Message}", $"Failed to write exclusion backup before removal: {ex.Message}"), null);
         }
 
         if (!OperatingSystem.IsWindows())
@@ -381,7 +381,7 @@ internal sealed class DefenderAndQuarantineService
         {
             if (item.Value.Any(char.IsControl))
             {
-                errors.Add($"Skipped invalid exclusion value: {item.Value}");
+                errors.Add(UiText.Pick($"Geçersiz dışlama atlandı: {item.Value}", $"Skipped invalid exclusion value: {item.Value}"));
                 continue;
             }
 
@@ -396,7 +396,7 @@ internal sealed class DefenderAndQuarantineService
 
             if (paramName is null)
             {
-                errors.Add($"Unsupported exclusion category: {item.Category}");
+                errors.Add(UiText.Pick($"Desteklenmeyen dışlama türü: {item.Category}", $"Unsupported exclusion category: {item.Category}"));
                 continue;
             }
 
@@ -416,7 +416,7 @@ internal sealed class DefenderAndQuarantineService
             return (removed > 0, $"Removed {removed}/{items.Count} exclusions. Errors: {string.Join("; ", errors)}", backupPath);
         }
 
-        return (true, $"Removed {removed} Defender exclusion(s).", backupPath);
+        return (true, UiText.Pick($"{removed} Defender dışlaması kaldırıldı.", $"Removed {removed} Defender exclusion(s)."), backupPath);
     }
 
     private static bool TryRemoveExclusionViaMpPreference(string paramName, string value, out string? error)
@@ -453,7 +453,7 @@ internal sealed class DefenderAndQuarantineService
             using var proc = Process.Start(psi);
             if (proc is null)
             {
-                error = "Failed to launch PowerShell.";
+                error = UiText.Pick("PowerShell başlatılamadı.", "Failed to launch PowerShell.");
                 return false;
             }
 
@@ -494,7 +494,7 @@ internal sealed class DefenderAndQuarantineService
     internal QuarantineOperationResult QuarantineFile(string sourcePath, string? reason = null)
     {
         if (string.IsNullOrWhiteSpace(sourcePath) || sourcePath.Any(char.IsControl))
-            return new QuarantineOperationResult(false, "Invalid source file path.");
+            return new QuarantineOperationResult(false, UiText.Pick("Dosya yolu geçersiz.", "Invalid source file path."));
 
         string fullSource;
         try
@@ -503,21 +503,21 @@ internal sealed class DefenderAndQuarantineService
         }
         catch (Exception ex)
         {
-            return new QuarantineOperationResult(false, $"Invalid path: {ex.Message}");
+            return new QuarantineOperationResult(false, UiText.Pick($"Geçersiz yol: {ex.Message}", $"Invalid path: {ex.Message}"));
         }
 
         if (FileTrust.IsWindowsSystemDirectoryPath(fullSource))
-            return new QuarantineOperationResult(false, "Protected Windows OS files cannot be quarantined.");
+            return new QuarantineOperationResult(false, UiText.Pick("Windows dosyaları karantinaya alınamaz.", "Protected Windows OS files cannot be quarantined."));
 
         var appBase = Path.GetFullPath(AppContext.BaseDirectory).TrimEnd('\\');
         if (!string.IsNullOrEmpty(appBase) &&
             fullSource.StartsWith(appBase + "\\", StringComparison.OrdinalIgnoreCase))
         {
-            return new QuarantineOperationResult(false, "Fosheptic application files cannot be quarantined.");
+            return new QuarantineOperationResult(false, UiText.Pick("Fosheptic'in kendi dosyaları karantinaya alınamaz.", "Fosheptic application files cannot be quarantined."));
         }
 
         if (!File.Exists(fullSource))
-            return new QuarantineOperationResult(false, "Target file does not exist.");
+            return new QuarantineOperationResult(false, UiText.Pick("Dosya bulunamadı.", "Target file does not exist."));
 
         lock (_vaultLock)
         {
@@ -552,7 +552,7 @@ internal sealed class DefenderAndQuarantineService
                 unlistedPayload = null;
 
                 File.Delete(fullSource);
-                return new QuarantineOperationResult(true, $"Quarantined {entry.FileName} to vault.", entry);
+                return new QuarantineOperationResult(true, UiText.Pick($"{entry.FileName} karantinaya alındı.", $"Quarantined {entry.FileName} to vault."), entry);
             }
             catch (Exception ex)
             {
@@ -560,15 +560,30 @@ internal sealed class DefenderAndQuarantineService
                 {
                     try { File.Delete(unlistedPayload); } catch { }
                 }
-                return new QuarantineOperationResult(false, $"Quarantine failed: {ex.Message}");
+                return new QuarantineOperationResult(false, UiText.Pick($"Karantinaya alınamadı: {ex.Message}", $"Quarantine failed: {ex.Message}"));
             }
+        }
+    }
+
+    private static bool IsRestorable(QuarantineEntry entry)
+    {
+        try
+        {
+            return entry.VaultFileName == Path.GetFileName(entry.VaultFileName) &&
+                   Path.IsPathFullyQualified(entry.OriginalPath) &&
+                   !entry.OriginalPath.StartsWith(@"\\", StringComparison.Ordinal) &&
+                   !FileTrust.IsWindowsSystemDirectoryPath(Path.GetFullPath(entry.OriginalPath));
+        }
+        catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException)
+        {
+            return false;
         }
     }
 
     internal QuarantineOperationResult RestoreFile(string entryId, bool overwrite = false)
     {
         if (string.IsNullOrWhiteSpace(entryId))
-            return new QuarantineOperationResult(false, "Quarantine entry ID is required.");
+            return new QuarantineOperationResult(false, UiText.Pick("Karantina kaydı seçilmedi.", "Quarantine entry ID is required."));
 
         lock (_vaultLock)
         {
@@ -577,24 +592,31 @@ internal sealed class DefenderAndQuarantineService
 
             var entry = entries.FirstOrDefault(e => e.Id.Equals(entryId.Trim(), StringComparison.OrdinalIgnoreCase));
             if (entry is null)
-                return new QuarantineOperationResult(false, "Quarantine entry not found in manifest.");
+                return new QuarantineOperationResult(false, UiText.Pick("Karantina kaydı listede yok.", "Quarantine entry not found in manifest."));
+
+            // The list lives in the user's profile, where any program of the user can edit it, and this app runs
+            // as administrator. Nothing is ever quarantined from Windows, so nothing may be restored there.
+            if (!IsRestorable(entry))
+                return new QuarantineOperationResult(false, UiText.Pick(
+                    "Karantina kaydı beklenmeyen bir yeri gösteriyor; dosya geri yüklenmedi.",
+                    "The quarantine record points to an unexpected place; the file was not restored."), entry);
 
             var vaultPath = Path.Combine(_quarantineRoot, entry.VaultFileName);
             if (!File.Exists(vaultPath))
-                return new QuarantineOperationResult(false, "Quarantined vault payload file is missing.");
+                return new QuarantineOperationResult(false, UiText.Pick("Karantinadaki dosya bulunamadı.", "Quarantined vault payload file is missing."));
 
             if (File.Exists(entry.OriginalPath) && !overwrite)
-                return new QuarantineOperationResult(false, "A file already exists at the original path.", entry);
+                return new QuarantineOperationResult(false, UiText.Pick("Dosyanın eski yerinde aynı adda başka bir dosya var.", "A file already exists at the original path."), entry);
 
             try
             {
                 var encoded = File.ReadAllBytes(vaultPath);
                 if (!TryDecodePassiveXor(encoded, out var plainBytes))
-                    return new QuarantineOperationResult(false, "Vault payload header is corrupted or invalid.", entry);
+                    return new QuarantineOperationResult(false, UiText.Pick("Karantinadaki dosya bozuk.", "Vault payload header is corrupted or invalid."), entry);
 
                 var actualSha = Convert.ToHexString(SHA256.HashData(plainBytes)).ToLowerInvariant();
                 if (!actualSha.Equals(entry.Sha256, StringComparison.OrdinalIgnoreCase))
-                    return new QuarantineOperationResult(false, "Vault payload SHA-256 integrity check failed.", entry);
+                    return new QuarantineOperationResult(false, UiText.Pick("Karantinadaki dosya doğrulanamadı (SHA-256 uyuşmuyor).", "Vault payload SHA-256 integrity check failed."), entry);
 
                 var parentDir = Path.GetDirectoryName(entry.OriginalPath);
                 if (!string.IsNullOrEmpty(parentDir))
@@ -606,11 +628,11 @@ internal sealed class DefenderAndQuarantineService
                 SaveManifestUnlocked(entries);
                 File.Delete(vaultPath);
 
-                return new QuarantineOperationResult(true, $"Restored {entry.FileName} to {entry.OriginalPath}.", entry);
+                return new QuarantineOperationResult(true, UiText.Pick($"{entry.FileName} eski yerine döndü: {entry.OriginalPath}", $"Restored {entry.FileName} to {entry.OriginalPath}."), entry);
             }
             catch (Exception ex)
             {
-                return new QuarantineOperationResult(false, $"Restore failed: {ex.Message}", entry);
+                return new QuarantineOperationResult(false, UiText.Pick($"Geri yüklenemedi: {ex.Message}", $"Restore failed: {ex.Message}"), entry);
             }
         }
     }
@@ -618,7 +640,7 @@ internal sealed class DefenderAndQuarantineService
     internal QuarantineOperationResult DeleteQuarantined(string entryId)
     {
         if (string.IsNullOrWhiteSpace(entryId))
-            return new QuarantineOperationResult(false, "Quarantine entry ID is required.");
+            return new QuarantineOperationResult(false, UiText.Pick("Karantina kaydı seçilmedi.", "Quarantine entry ID is required."));
 
         lock (_vaultLock)
         {
@@ -627,22 +649,23 @@ internal sealed class DefenderAndQuarantineService
 
             var entry = entries.FirstOrDefault(e => e.Id.Equals(entryId.Trim(), StringComparison.OrdinalIgnoreCase));
             if (entry is null)
-                return new QuarantineOperationResult(false, "Quarantine entry not found in manifest.");
+                return new QuarantineOperationResult(false, UiText.Pick("Karantina kaydı listede yok.", "Quarantine entry not found in manifest."));
 
             try
             {
-                var vaultPath = Path.Combine(_quarantineRoot, entry.VaultFileName);
+                // A changed record must not make an administrator process delete some other file.
+            var vaultPath = Path.Combine(_quarantineRoot, Path.GetFileName(entry.VaultFileName));
                 entries.Remove(entry);
                 SaveManifestUnlocked(entries);
 
                 if (File.Exists(vaultPath))
                     File.Delete(vaultPath);
 
-                return new QuarantineOperationResult(true, $"Permanently deleted {entry.FileName} from quarantine.", entry);
+                return new QuarantineOperationResult(true, UiText.Pick($"{entry.FileName} karantinadan kalıcı olarak silindi.", $"Permanently deleted {entry.FileName} from quarantine."), entry);
             }
             catch (Exception ex)
             {
-                return new QuarantineOperationResult(false, $"Delete failed: {ex.Message}", entry);
+                return new QuarantineOperationResult(false, UiText.Pick($"Silinemedi: {ex.Message}", $"Delete failed: {ex.Message}"), entry);
             }
         }
     }
