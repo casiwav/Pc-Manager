@@ -2,6 +2,7 @@ using System.IO;
 using System.Windows;
 using Fosheptic.Scanner.Storage;
 using Fosheptic.Scanner.SystemTools;
+using Fosheptic.Scanner.UI;
 using Xunit;
 
 namespace Fosheptic.Tests;
@@ -46,6 +47,18 @@ public sealed class CommandDockTests
         var rightPos = TaskbarEdgeDetector.ComputeDockPosition(DockEdge.Right, work, 120, 300, margin: 4);
         Assert.Equal(1796, rightPos.X);
         Assert.Equal(366, rightPos.Y);
+    }
+
+    [Fact]
+    public void Hover_polls_fast_only_near_the_dock_edge_and_needs_a_dwell()
+    {
+        Assert.True(CommandDockWindow.IsNearDockEdge(DockEdge.Top, new Point(900, 100), 1920, 1080));
+        Assert.False(CommandDockWindow.IsNearDockEdge(DockEdge.Top, new Point(900, 500), 1920, 1080));
+        Assert.True(CommandDockWindow.IsNearDockEdge(DockEdge.Bottom, new Point(900, 1000), 1920, 1080));
+        Assert.False(CommandDockWindow.IsNearDockEdge(DockEdge.Top, new Point(2500, 0), 1920, 1080));
+
+        Assert.False(CommandDockWindow.DwellElapsed(1000, 1000 + CommandDockWindow.RevealDwellMilliseconds - 1));
+        Assert.True(CommandDockWindow.DwellElapsed(1000, 1000 + CommandDockWindow.RevealDwellMilliseconds));
     }
 
     [Fact]
