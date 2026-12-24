@@ -482,6 +482,25 @@ public sealed partial class GameModeAndPowerService : IDisposable
         }
     }
 
+    /// <summary>
+    /// Stops the watcher and, when a game is still running, puts the power plan and EcoQoS back at once.
+    /// Returns null when there was nothing to restore.
+    /// </summary>
+    public PowerOperationResult? StopWatcherAndRestore()
+    {
+        StopWatcher();
+        lock (_sync)
+        {
+            if (!_isGameModeActive && !_ownsSystemState)
+                return null;
+
+            var result = _ownsSystemState ? RestorePreviousPowerState() : null;
+            _isGameModeActive = false;
+            _activeTriggerExecutable = null;
+            return result;
+        }
+    }
+
     public PowerOperationResult RestorePreviousPowerState()
     {
         lock (_sync)

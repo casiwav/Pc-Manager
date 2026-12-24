@@ -310,6 +310,22 @@ public sealed class UpdaterAndRestoreTests : IDisposable
     }
 
     [Fact]
+    public void Switching_the_watcher_off_during_a_game_restores_the_plan_at_once()
+    {
+        var power = new FakePower();
+        using var service = GameMode(power);
+        service.EvaluateProcesses(GameRunning);
+
+        var restore = service.StopWatcherAndRestore();
+
+        Assert.True(restore?.Success);
+        Assert.Equal(Balanced, power.Active);
+        Assert.False(service.IsGameModeActive);
+        Assert.False(File.Exists(service.BackupPath));
+        Assert.Null(service.StopWatcherAndRestore());
+    }
+
+    [Fact]
     public void Closing_the_app_during_a_game_restores_the_plan()
     {
         var power = new FakePower();

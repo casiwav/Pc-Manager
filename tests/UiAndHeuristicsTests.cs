@@ -126,6 +126,29 @@ public sealed partial class UiAndHeuristicsTests
                 yield return text;
     }
 
+    [Theory]
+    [InlineData("en")]
+    [InlineData("tr")]
+    public void Top_bar_identity_fits_beside_the_buttons_at_minimum_width(string lang) => WithWindow(window =>
+    {
+        UiText.Lang = lang;
+        window.ApplyLanguage();
+        var root = (FrameworkElement)window.Content;
+        window.Content = null;
+        for (var pass = 0; pass < 2; pass++)
+        {
+            root.Measure(new Size(window.MinWidth, window.MinHeight));
+            root.Arrange(new Rect(0, 0, window.MinWidth, window.MinHeight));
+            root.UpdateLayout();
+        }
+
+        var column = Find<ColumnDefinition>(window, "TopBarIdentityColumn");
+        var grid = Find<Grid>(window, "TopBarGrid");
+        var pill = Find<Border>(window, "HeaderVerdictPill");
+        var right = pill.TranslatePoint(new Point(pill.ActualWidth, 0), grid).X;
+        Assert.True(right <= column.ActualWidth + 0.5, $"Pill ends at {right}, buttons start at {column.ActualWidth}.");
+    });
+
     [Fact]
     public void English_window_contains_no_Turkish_text_and_Turkish_mode_translates_it_back() => WithWindow(window =>
     {

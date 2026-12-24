@@ -4,6 +4,7 @@ using System.IO;
 using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Media;
+using Fosheptic.Scanner.Analysis;
 
 namespace Fosheptic.Scanner.UI;
 
@@ -169,12 +170,33 @@ internal static class ShellHelpers
     }
 
     /// <summary>Translates the canonical (stored) verdict titles for display.</summary>
-    public static string LocalizeVerdictTitle(string title) => title switch
+    public static string LocalizeVerdictTitle(string title) => LocalizeVerdictTitle(title, UiText.IsTurkish);
+
+    public static string LocalizeVerdictTitle(string title, bool turkish) => !turkish ? title : title switch
     {
-        "Clean" => UiText.Pick("Temiz", "Clean"),
-        "Review Recommended" => UiText.Pick("İnceleme Önerilir", "Review Recommended"),
-        "Action Needed" => UiText.Pick("İşlem Gerekli", "Action Needed"),
+        "Clean" => "Temiz",
+        "Review Recommended" => "İnceleme Önerilir",
+        "Action Needed" => "İşlem Gerekli",
         _ => title
+    };
+
+    /// <summary>The one-line verdict explanation; the stored summary is English only.</summary>
+    public static string LocalizeVerdictSummary(string summary, int evidenceCount, int suspiciousCount, bool turkish) =>
+        !turkish
+            ? summary
+            : $"{evidenceCount} telemetri kaydı ve {ForensicIntelDb.AllSignatures.Count} imza üzerinden değerlendirildi; {(suspiciousCount == 0 ? "şüpheli anomali tespit edilmedi" : $"{suspiciousCount} şüpheli bulgu incelenmeli")}.";
+
+    public static string LocalizeSignature(string? label) => !UiText.IsTurkish ? label ?? "—" : label switch
+    {
+        null or "" => "—",
+        "Unrecorded" => "Kaydedilmemiş",
+        "Unsigned" or "unsigned" => "İmzasız",
+        "Trusted Signature" or "trusted-offline" => "Güvenilir İmza",
+        "Untrusted Chain" or "untrusted-offline" => "Güvenilmeyen Zincir",
+        "Digest Mismatch" or "digest-mismatch" => "Özet Uyuşmazlığı",
+        "Unavailable" or "unavailable" => "Alınamadı",
+        "Signed" or "signed" => "İmzalı",
+        _ => label
     };
 
     public static (string Label, Brush Bg, Brush Border, Brush Fg) GetSeverityVisual(string? severity)

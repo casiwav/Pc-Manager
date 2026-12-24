@@ -303,7 +303,7 @@ public partial class ScanWindow
     {
         if (LiveNetGrid.SelectedItem is not LiveNetConnVm c) return;
         LiveNetDetailTitle.Text = $"{c.ProcessName} (PID {c.Pid})  ·  {c.Protocol} {c.LocalEndpoint} → {c.RemoteEndpoint} [{c.State}]";
-        LiveNetDetailBody.Text = $"Path: {(string.IsNullOrWhiteSpace(c.ExecutablePath) ? "—" : c.ExecutablePath)}\nPublisher: {c.Publisher} · Signature: {c.SignatureStatus} · Classification: {c.ClassificationLabel}";
+        LiveNetDetailBody.Text = $"{UiText.Pick("Yol", "Path")}: {(string.IsNullOrWhiteSpace(c.ExecutablePath) ? "—" : c.ExecutablePath)}\n{UiText.Pick("Yayıncı", "Publisher")}: {c.Publisher} · {UiText.Pick("İmza", "Signature")}: {ShellHelpers.LocalizeSignature(c.SignatureStatus)} · {UiText.Pick("Sınıflandırma", "Classification")}: {c.ClassificationLabel}";
     }
 
     private void OnCopyLiveNetPathClick(object sender, RoutedEventArgs args)
@@ -352,7 +352,7 @@ public partial class ScanWindow
     {
         if (DriversGrid.SelectedItem is not KernelDriverVm d) return;
         DriverDetailTitle.Text = $"{d.DriverName}  [{d.StatusLabel}]  ·  Base: {d.BaseAddressHex}";
-        DriverDetailBody.Text = $"Path: {d.NormalizedPath}\nSHA-256: {d.Sha256} · BYOVD: {d.ByovdReason}";
+        DriverDetailBody.Text = $"{UiText.Pick("Yol", "Path")}: {d.NormalizedPath}\nSHA-256: {d.Sha256} · BYOVD: {d.ByovdReason}";
     }
 
     private void OnCopyDriverPathClick(object sender, RoutedEventArgs args)
