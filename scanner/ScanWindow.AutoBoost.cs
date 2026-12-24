@@ -13,9 +13,13 @@ public partial class ScanWindow
     private TrayIconService? _trayIcon;
     private AutoOptimizerService? _autoOptimizer;
     private bool _forceExit;
+    private bool _shuttingDown;
+    private CheckBox? _chkMiniHudHotkey;
+    private Task _gameRecovery = Task.CompletedTask;
     private bool _suppressAutoOptEvents;
     private DispatcherTimer? _trayThermalTimer;
     private DateTimeOffset _lastTrayFailureUtc = DateTimeOffset.MinValue;
+    private DateTimeOffset _lastAutoRamBalloonUtc = DateTimeOffset.MinValue;
 
     internal static readonly TimeSpan TrayThermalInterval = TimeSpan.FromSeconds(60);
 
@@ -33,9 +37,14 @@ public partial class ScanWindow
                 AutoRamResultText.Text = msg;
                 OverviewRamStatusText.Text = msg;
                 if (IsVisible)
+                {
                     ShowToast(msg);
-                else
+                }
+                else if (AutoOptimizerService.ShouldShowBalloon(result.FreedBytes, DateTimeOffset.UtcNow, _lastAutoRamBalloonUtc))
+                {
+                    _lastAutoRamBalloonUtc = DateTimeOffset.UtcNow;
                     _trayIcon?.ShowBalloon("Fosheptic", msg);
+                }
             });
         };
         _autoOptimizer.StartBackgroundLoop();
@@ -67,6 +76,87 @@ public partial class ScanWindow
 
         InitializeAutoOptimizationUi(data);
         InitializeCommandDock(data);
+        InitializeSavedToggles(data);
+    }
+
+    // Toggles that live in other files of this window: restore them, then save every change.
+    private void InitializeSavedToggles(AppSettingsData data)
+    {
+        ChkThermalAlert.IsChecked = data.ThermalAlertEnabled;
+        RoutedEventHandler saveThermal = (_, _) =>
+            _settings.Update(s => s with { ThermalAlertEnabled = ChkThermalAlert.IsChecked == true });
+        ChkThermalAlert.Checked += saveThermal;
+        ChkThermalAlert.Unchecked += saveThermal;
+
+        _miniHud ??= new MiniHudWindow();
+        var hud = _miniHud;
+        hud.IsVisibleChanged += (_, _) =>
+        {
+            // Closing the app hides the HUD too; that is not the user's choice.
+            if (_shuttingDown || hud.IsClosingWindow) return;
+            _settings.Update(s => s with { ShowMiniHud = hud.IsVisible });
+        };
+        if (data.ShowMiniHud)
+            hud.Show();
+
+        AddMiniHudHotkeyCheckBox(data);
+        _ = RestoreGameWatcherAsync(data.GameWatcherEnabled);
+    }
+
+    private async Task RestoreGameWatcherAsync(bool enabled)
+    {
+        try
+        {
+            // First undo what an unfinished earlier run changed, or the watcher would back up the wrong power plan.
+            await _gameRecovery;
+        }
+        catch (Exception ex)
+        {
+            Entry.WriteCrashLog("GameModeRecovery.Exception", ex);
+        }
+        if (_shuttingDown) return;
+
+        if (enabled)
+            ChkGameWatcherEnabled.IsChecked = true;
+        RoutedEventHandler save = (_, _) =>
+            _settings.Update(s => s with { GameWatcherEnabled = ChkGameWatcherEnabled.IsChecked == true });
+        ChkGameWatcherEnabled.Checked += save;
+        ChkGameWatcherEnabled.Unchecked += save;
+    }
+
+    private void AddMiniHudHotkeyCheckBox(AppSettingsData data)
+    {
+        if (ChkStartWithWindowsTray.Parent is not Panel panel) return;
+
+        _chkMiniHudHotkey = new CheckBox
+        {
+            IsChecked = data.MiniHudHotkeyEnabled,
+            Foreground = ChkStartWithWindowsTray.Foreground,
+            FontWeight = ChkStartWithWindowsTray.FontWeight,
+            FontSize = ChkStartWithWindowsTray.FontSize,
+            Margin = new Thickness(0, 8, 0, 0)
+        };
+        RoutedEventHandler changed = (_, _) =>
+        {
+            var enabled = _chkMiniHudHotkey.IsChecked == true;
+            _settings.Update(s => s with { MiniHudHotkeyEnabled = enabled });
+            UpdateMiniHudHotkey(enabled);
+            UpdateMiniHudHotkeyText();
+        };
+        _chkMiniHudHotkey.Checked += changed;
+        _chkMiniHudHotkey.Unchecked += changed;
+        panel.Children.Add(_chkMiniHudHotkey);
+        UpdateMiniHudHotkeyText();
+    }
+
+    private void UpdateMiniHudHotkeyText()
+    {
+        var enabled = _chkMiniHudHotkey?.IsChecked ?? _settings.Load().MiniHudHotkeyEnabled;
+        if (_chkMiniHudHotkey is not null)
+            _chkMiniHudHotkey.Content = UiText.Pick("Ctrl+Shift+H her yerde Mini HUD'u açar", "Ctrl+Shift+H opens the Mini HUD anywhere");
+        BtnToggleMiniHud.ToolTip = enabled == true
+            ? UiText.Pick("Mini HUD Aç / Kapat (Ctrl+Shift+H)", "Toggle Mini HUD (Ctrl+Shift+H)")
+            : UiText.Pick("Mini HUD Aç / Kapat", "Toggle Mini HUD");
     }
 
     // Live sampling stops while the window is in the tray, so the thermal alert gets its own slow tick.
@@ -78,8 +168,8 @@ public partial class ScanWindow
             if (_liveSamplingActive || ChkThermalAlert.IsChecked != true) return;
             try
             {
-                var snap = await SystemHealthMonitor.CaptureAsync(forceSmartRefresh: false);
-                CheckThermalAlert(snap.CpuTempC, snap.GpuTempC);
+                var (cpuTempC, gpuTempC) = await SystemHealthMonitor.CaptureTemperaturesAsync();
+                CheckThermalAlert(cpuTempC, gpuTempC);
             }
             catch (Exception ex)
             {
@@ -123,18 +213,7 @@ public partial class ScanWindow
         ChkAutoTrimIdle.IsChecked = data.AutoTrimIdleProcesses;
         ChkAutoTempStartup.IsChecked = data.AutoTempCleanOnStartup;
         ChkMinimizeToTray.IsChecked = data.MinimizeToTray;
-        var taskEnabled = WindowsAutoStartService.IsEnabled();
-        if (data.StartWithWindowsInTray && !taskEnabled)
-        {
-            var repaired = WindowsAutoStartService.SetEnabledDetailed(true);
-            taskEnabled = repaired.IsEnabled;
-        }
-        else if (!data.StartWithWindowsInTray && taskEnabled)
-        {
-            data = data with { StartWithWindowsInTray = true };
-            _settings.Save(data);
-        }
-        ChkStartWithWindowsTray.IsChecked = taskEnabled;
+        data = SyncAutoStartTask(data);
 
         CmbAutoRamThreshold.SelectedItem = data.AutoRamThresholdPercent switch
         {
@@ -146,6 +225,34 @@ public partial class ScanWindow
 
         _suppressAutoOptEvents = false;
         UpdateOverviewQuickCards(data);
+    }
+
+    // settings.json decides; the scheduled task is created, repaired or removed to match it.
+    private AppSettingsData SyncAutoStartTask(AppSettingsData data)
+    {
+        var state = WindowsAutoStartService.ReadTaskState();
+        if (state is null)
+        {
+            ChkStartWithWindowsTray.IsChecked = data.StartWithWindowsInTray;
+            return data;
+        }
+
+        var plan = WindowsAutoStartService.Plan(
+            data.StartWithWindowsInTray, data.AutoStartChoiceRecorded, state, Environment.ProcessPath, System.IO.File.Exists);
+        var taskEnabled = state.Exists;
+        if (plan.Action == AutoStartAction.Register)
+            taskEnabled = WindowsAutoStartService.SetEnabledDetailed(true, plan.TargetPath).IsEnabled;
+        else if (plan.Action == AutoStartAction.Remove)
+            taskEnabled = WindowsAutoStartService.SetEnabledDetailed(false).IsEnabled;
+
+        if (data.StartWithWindowsInTray != plan.Setting || !data.AutoStartChoiceRecorded)
+        {
+            data = data with { StartWithWindowsInTray = plan.Setting, AutoStartChoiceRecorded = true };
+            _settings.Save(data);
+        }
+
+        ChkStartWithWindowsTray.IsChecked = plan.Setting && taskEnabled;
+        return data;
     }
 
     private void OnAutoOptSettingChanged(object sender, RoutedEventArgs args)
@@ -160,11 +267,12 @@ public partial class ScanWindow
             _ => 75
         };
 
+        // Only the startup checkbox touches the task and the saved choice.
+        var startupToggled = ReferenceEquals(sender, ChkStartWithWindowsTray);
         var startWithWindows = ChkStartWithWindowsTray.IsChecked == true;
-        var currentTaskEnabled = WindowsAutoStartService.IsEnabled();
-        var autoStartRes = ReferenceEquals(sender, ChkStartWithWindowsTray) || startWithWindows != currentTaskEnabled
+        var autoStartRes = startupToggled
             ? WindowsAutoStartService.SetEnabledDetailed(startWithWindows)
-            : new AutoStartOperationResult(true, currentTaskEnabled, string.Empty);
+            : new AutoStartOperationResult(true, startWithWindows, string.Empty);
         if (!autoStartRes.Success)
         {
             _suppressAutoOptEvents = true;
@@ -183,7 +291,8 @@ public partial class ScanWindow
             AutoTrimIdleProcesses = ChkAutoTrimIdle.IsChecked == true,
             AutoTempCleanOnStartup = ChkAutoTempStartup.IsChecked == true,
             MinimizeToTray = ChkMinimizeToTray.IsChecked == true,
-            StartWithWindowsInTray = startWithWindows
+            StartWithWindowsInTray = startupToggled ? startWithWindows : s.StartWithWindowsInTray,
+            AutoStartChoiceRecorded = startupToggled || s.AutoStartChoiceRecorded
         });
 
         _autoOptimizer?.UpdateSettings(updated);
@@ -309,6 +418,18 @@ public partial class ScanWindow
     {
         _forceExit = true;
         Close();
+        // A running scan is cancelled first and then closes the window itself.
+        if (!_running)
+            Application.Current?.Shutdown();
+    }
+
+    // Sign-out, shutdown or an installer closing the app: really exit, do not hide to the tray.
+    private void OnSessionEnding(object sender, SessionEndingCancelEventArgs args)
+    {
+        _forceExit = true;
+        _shuttingDown = true;
+        _gpuFanControl.RestoreAuto();
+        _gameMode.Dispose();
     }
 
     // =========================================================================

@@ -23,10 +23,20 @@ internal static class Entry
     [STAThread]
     private static int Main(string[] args)
     {
-        TaskScheduler.UnobservedTaskException += (_, eventArgs) => eventArgs.SetObserved();
+        TaskScheduler.UnobservedTaskException += (_, eventArgs) =>
+        {
+            WriteCrashLog("TaskScheduler.UnobservedTaskException", eventArgs.Exception);
+            eventArgs.SetObserved();
+        };
 
         if (args is { Length: > 0 })
         {
+            // Used by the installer and uninstaller.
+            if (HasSwitch(args, ExitSwitch))
+                return SystemTools.SingleInstanceGuard.RequestRunningInstanceExit(TimeSpan.FromSeconds(20)) ? 0 : 3;
+            if (HasSwitch(args, RegisterAutoStartSwitch))
+                return RegisterAutoStart(new AppSettings(), () => SystemTools.WindowsAutoStartService.SetEnabledDetailed(true).Success);
+
             if (SystemTools.WindowsAutoStartService.HasTrayArgument(args))
             {
                 StartInTray = true;
@@ -53,6 +63,8 @@ internal static class Entry
         {
             var ex = eventArgs.ExceptionObject as Exception;
             WriteCrashLog("AppDomain.UnhandledException", ex);
+            if (eventArgs.IsTerminating)
+                SystemTools.GpuFanControlService.RestoreAllOverrides();
 
             if (app is null || Interlocked.Exchange(ref _handlingFatal, 1) != 0)
                 return;
@@ -82,6 +94,7 @@ internal static class Entry
 
                 if (Interlocked.Exchange(ref _handlingFatal, 1) != 0)
                 {
+                    SystemTools.GpuFanControlService.RestoreAllOverrides();
                     eventArgs.Handled = true;
                     app.Shutdown(3);
                     return;
@@ -97,6 +110,7 @@ internal static class Entry
         catch (Exception ex)
         {
             WriteCrashLog("Startup.Exception", ex);
+            SystemTools.GpuFanControlService.RestoreAllOverrides();
             ShowFatalMessageBox(ex);
             return 3;
         }
@@ -323,6 +337,7 @@ internal static class Entry
             WriteCrashLog("ReportFatalFailure.Exception", reportEx);
         }
 
+        SystemTools.GpuFanControlService.RestoreAllOverrides();
         ShowFatalMessageBox(ex);
         try
         {
@@ -351,15 +366,47 @@ internal static class Entry
         }
     }
 
-    internal static void WriteCrashLog(string source, Exception? ex)
+    internal const string ExitSwitch = "--exit";
+    internal const string RegisterAutoStartSwitch = "--register-autostart";
+    internal const long MaxCrashLogBytes = 1024 * 1024;
+
+    internal static bool HasSwitch(string[] args, string name) =>
+        args.Any(a => string.Equals(a?.Trim(), name, StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>First install with "start with Windows" ticked: save the choice and create the task.</summary>
+    internal static int RegisterAutoStart(AppSettings settings, Func<bool> createTask)
     {
         try
         {
-            var path = CrashLogPath;
+            // Save first: if creating the task fails, the app tries again at its next start.
+            settings.Update(s => s with { StartWithWindowsInTray = true, AutoStartChoiceRecorded = true });
+            return createTask() ? 0 : 3;
+        }
+        catch (Exception ex)
+        {
+            WriteCrashLog("RegisterAutoStart.Exception", ex);
+            return 3;
+        }
+    }
+
+    internal static void WriteCrashLog(string source, Exception? ex) =>
+        AppendCrashLog(CrashLogPath, source, ex, MaxCrashLogBytes);
+
+    internal static void AppendCrashLog(string path, string source, Exception? ex, long maxBytes)
+    {
+        try
+        {
             var dir = Path.GetDirectoryName(path);
             if (!string.IsNullOrEmpty(dir))
                 Directory.CreateDirectory(dir);
-            var entry = $"[{DateTimeOffset.UtcNow.ToString("O", CultureInfo.InvariantCulture)}] [{source}]\n{ex}\n\n";
+
+            // Keep one previous log, so the file cannot grow without limit.
+            var info = new FileInfo(path);
+            if (info.Exists && info.Length >= maxBytes)
+                File.Move(path, path + ".old", overwrite: true);
+
+            var version = typeof(Entry).Assembly.GetName().Version?.ToString(3) ?? "?";
+            var entry = $"[{DateTimeOffset.UtcNow.ToString("O", CultureInfo.InvariantCulture)}] [{source}] [Fosheptic {version} · {Environment.OSVersion.VersionString}]\n{ex}\n\n";
             File.AppendAllText(path, entry);
         }
         catch

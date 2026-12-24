@@ -120,7 +120,7 @@ public partial class ScanWindow : Window
         if (handle != 0)
         {
             HwndSource.FromHwnd(handle)?.AddHook(OnWindowMessageHook);
-            _ = RegisterHotKey(handle, HotkeyIdMiniHud, ModControlShift, VkH);
+            UpdateMiniHudHotkey(_settings.Load().MiniHudHotkeyEnabled);
         }
 
         if (!OperatingSystem.IsWindowsVersionAtLeast(10, 0, 22000)) return;
@@ -128,6 +128,24 @@ public partial class ScanWindow : Window
         var roundedCorners = 2;
         _ = DwmSetWindowAttribute(handle, 20, ref darkFrame, sizeof(int));
         _ = DwmSetWindowAttribute(handle, 33, ref roundedCorners, sizeof(int));
+    }
+
+    private bool _miniHudHotkeyRegistered;
+
+    // Ctrl+Shift+H is taken system-wide only while the setting allows it.
+    private void UpdateMiniHudHotkey(bool enabled)
+    {
+        var handle = new WindowInteropHelper(this).Handle;
+        if (handle == 0 || enabled == _miniHudHotkeyRegistered) return;
+        if (enabled)
+        {
+            _miniHudHotkeyRegistered = RegisterHotKey(handle, HotkeyIdMiniHud, ModControlShift, VkH);
+        }
+        else
+        {
+            _ = UnregisterHotKey(handle, HotkeyIdMiniHud);
+            _miniHudHotkeyRegistered = false;
+        }
     }
 
     private nint OnWindowMessageHook(nint hwnd, int msg, nint wParam, nint lParam, ref bool handled)
@@ -248,14 +266,17 @@ public partial class ScanWindow : Window
             HideToTray(showBalloon: true);
             return;
         }
+        _shuttingDown = true;
+        UpdateMiniHudHotkey(false);
         _gpuFanControl.Dispose();
     }
 
     protected override void OnClosed(EventArgs args)
     {
-        var handle = new WindowInteropHelper(this).Handle;
-        if (handle != 0)
-            _ = UnregisterHotKey(handle, HotkeyIdMiniHud);
+        _shuttingDown = true;
+        UpdateMiniHudHotkey(false);
+        if (Application.Current is { } app)
+            app.SessionEnding -= OnSessionEnding;
         _miniHud?.Close();
         _commandDock?.Close();
         _gpuFanControl.Dispose();
@@ -288,9 +309,15 @@ public partial class ScanWindow : Window
 
         try
         {
-            Entry.ActiveSingleInstance?.StartListeningForActivation(() => Dispatcher.InvokeAsync(RestoreFromTray));
+            Entry.ActiveSingleInstance?.StartListeningForActivation(
+                () => Dispatcher.InvokeAsync(RestoreFromTray),
+                () => Dispatcher.InvokeAsync(ExitCompletely));
+            if (Application.Current is { } app)
+                app.SessionEnding += OnSessionEnding;
+            // A crash may have left the fan in manual mode.
+            _ = _gpuFanControl.RecoverFromUncleanExit();
             _ = _gpuFanControl.ApplySavedProfileIfEnabled();
-            _ = Task.Run(() => _gameMode.RecoverUnrestoredBackup());
+            _gameRecovery = Task.Run(() => _gameMode.RecoverUnrestoredBackup());
             InitializeLanguage();
             InitializeStaticStudioData();
             InitializeTrayAndAutoOptimizer();
@@ -301,21 +328,12 @@ public partial class ScanWindow : Window
                 WelcomeSplashOverlay.Opacity = 0;
                 ShowEmptyOverviewState();
                 HideToTray(showBalloon: false);
+                IsVisibleChanged += OnFirstRestoreFromTray;
                 InitializeUpdaterOnStartup();
                 return;
             }
 
-            var summaries = _store.ListSummaries();
-            RefreshHistoryList(selectId: summaries.Count > 0 ? summaries[0].Id : null);
-
-            StoredScanRecord? latest = null;
-            if (summaries.Count > 0)
-                latest = _store.Load(summaries[0].Id);
-
-            if (latest is not null)
-                BindScanRecord(latest);
-            else
-                ShowEmptyOverviewState();
+            await LoadLatestScanAsync();
         }
         catch (Exception ex)
         {
@@ -325,6 +343,40 @@ public partial class ScanWindow : Window
 
         await PlayWelcomeSplashAsync();
         InitializeUpdaterOnStartup();
+    }
+
+    // Reading saved scans can take a while; only the binding runs on the UI thread.
+    private async Task LoadLatestScanAsync()
+    {
+        var (summaries, latest) = await Task.Run(() =>
+        {
+            var list = _store.ListSummaries();
+            return (list, list.Count > 0 ? _store.Load(list[0].Id) : null);
+        });
+
+        // A scan started or finished meanwhile is newer than what was just read.
+        if (_running || _activeRecord is not null) return;
+
+        RefreshHistoryList(selectId: latest?.Id, summaries.Select(ScanHistoryItemVm.From).ToList());
+        if (latest is not null)
+            BindScanRecord(latest);
+        else
+            ShowEmptyOverviewState();
+    }
+
+    // With --tray nothing is loaded until the window is first opened.
+    private async void OnFirstRestoreFromTray(object sender, DependencyPropertyChangedEventArgs args)
+    {
+        if (!IsVisible) return;
+        IsVisibleChanged -= OnFirstRestoreFromTray;
+        try
+        {
+            await LoadLatestScanAsync();
+        }
+        catch (Exception ex)
+        {
+            ShowToast($"{UiText.Pick("Başlangıç yükleme uyarısı", "Startup warning")}: {ex.Message}");
+        }
     }
 
     private async Task PlayWelcomeSplashAsync()
@@ -1393,9 +1445,9 @@ public partial class ScanWindow : Window
     // TAB 7: SCAN HISTORY + CLICK-TO-EXPAND + EXPORT / IMPORT / SWITCHER
     // =========================================================================
 
-    private void RefreshHistoryList(string? selectId)
+    private void RefreshHistoryList(string? selectId, List<ScanHistoryItemVm>? loaded = null)
     {
-        var summaries = _store.ListSummaries().Select(ScanHistoryItemVm.From).ToList();
+        var summaries = loaded ?? _store.ListSummaries().Select(ScanHistoryItemVm.From).ToList();
         BadgeHistoryText.Text = summaries.Count.ToString(CultureInfo.InvariantCulture);
 
         _suppressSelectionEvents = true;
