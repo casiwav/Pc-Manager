@@ -74,4 +74,24 @@ public sealed class GridTextTests
             window.Close();
         });
     }
+
+    [Fact]
+    public void Buttons_for_chosen_rows_appear_together_with_the_rows()
+    {
+        WpfHost.Run(() =>
+        {
+            var window = new ScanWindow();
+            foreach (var (name, table) in ListActions.TableOfButton)
+            {
+                var button = Assert.IsType<Button>(window.FindName(name));
+                var grid = Assert.IsType<DataGrid>(window.FindName(table));
+                grid.ItemsSource = null;
+                Assert.True(button.Visibility == Visibility.Collapsed, name);
+                grid.ItemsSource = new[] { new object() };
+                Assert.True(button.Visibility == Visibility.Visible, name);
+                grid.ItemsSource = null;
+            }
+            window.Close();
+        });
+    }
 }
