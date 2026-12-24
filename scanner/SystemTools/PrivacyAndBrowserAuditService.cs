@@ -868,7 +868,7 @@ internal sealed partial class PrivacyAndBrowserAuditService
 
         return errors.Count == 0
             ? new PrivacyShieldActionResult(true, UiText.Pick("Gizlilik ayarları uygulandı.", "Applied Windows privacy shield settings."), _backupPath)
-            : new PrivacyShieldActionResult(false, $"Partial apply. Errors: {string.Join("; ", errors)}", _backupPath);
+            : new PrivacyShieldActionResult(false, UiText.Pick($"Ayarların bir kısmı uygulanamadı: {string.Join("; ", errors)}", $"Partial apply. Errors: {string.Join("; ", errors)}"), _backupPath);
     }
 
     internal PrivacyShieldBackup? ReadBackup()
@@ -935,7 +935,7 @@ internal sealed partial class PrivacyAndBrowserAuditService
 
         return errors.Count == 0
             ? new PrivacyShieldActionResult(true, UiText.Pick("Gizlilik ayarları yedekten geri yüklendi.", "Restored Windows privacy settings from backup."), _backupPath)
-            : new PrivacyShieldActionResult(false, $"Partial restore. Errors: {string.Join("; ", errors)}", _backupPath);
+            : new PrivacyShieldActionResult(false, UiText.Pick($"Ayarların bir kısmı geri alınamadı: {string.Join("; ", errors)}", $"Partial restore. Errors: {string.Join("; ", errors)}"), _backupPath);
     }
 
     internal static IReadOnlyList<UsbThreatFinding> ScanRemovableDrive(string rootPath)

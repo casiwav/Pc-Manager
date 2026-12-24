@@ -552,7 +552,7 @@ internal sealed class DefenderAndQuarantineService
                 unlistedPayload = null;
 
                 File.Delete(fullSource);
-                return new QuarantineOperationResult(true, $"Quarantined {entry.FileName} to vault.", entry);
+                return new QuarantineOperationResult(true, UiText.Pick($"{entry.FileName} karantinaya alındı.", $"Quarantined {entry.FileName} to vault."), entry);
             }
             catch (Exception ex)
             {
@@ -562,6 +562,21 @@ internal sealed class DefenderAndQuarantineService
                 }
                 return new QuarantineOperationResult(false, UiText.Pick($"Karantinaya alınamadı: {ex.Message}", $"Quarantine failed: {ex.Message}"));
             }
+        }
+    }
+
+    private static bool IsRestorable(QuarantineEntry entry)
+    {
+        try
+        {
+            return entry.VaultFileName == Path.GetFileName(entry.VaultFileName) &&
+                   Path.IsPathFullyQualified(entry.OriginalPath) &&
+                   !entry.OriginalPath.StartsWith(@"\\", StringComparison.Ordinal) &&
+                   !FileTrust.IsWindowsSystemDirectoryPath(Path.GetFullPath(entry.OriginalPath));
+        }
+        catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException)
+        {
+            return false;
         }
     }
 
@@ -579,12 +594,19 @@ internal sealed class DefenderAndQuarantineService
             if (entry is null)
                 return new QuarantineOperationResult(false, UiText.Pick("Karantina kaydı listede yok.", "Quarantine entry not found in manifest."));
 
+            // The list lives in the user's profile, where any program of the user can edit it, and this app runs
+            // as administrator. Nothing is ever quarantined from Windows, so nothing may be restored there.
+            if (!IsRestorable(entry))
+                return new QuarantineOperationResult(false, UiText.Pick(
+                    "Karantina kaydı beklenmeyen bir yeri gösteriyor; dosya geri yüklenmedi.",
+                    "The quarantine record points to an unexpected place; the file was not restored."), entry);
+
             var vaultPath = Path.Combine(_quarantineRoot, entry.VaultFileName);
             if (!File.Exists(vaultPath))
                 return new QuarantineOperationResult(false, UiText.Pick("Karantinadaki dosya bulunamadı.", "Quarantined vault payload file is missing."));
 
             if (File.Exists(entry.OriginalPath) && !overwrite)
-                return new QuarantineOperationResult(false, "A file already exists at the original path.", entry);
+                return new QuarantineOperationResult(false, UiText.Pick("Dosyanın eski yerinde aynı adda başka bir dosya var.", "A file already exists at the original path."), entry);
 
             try
             {
@@ -606,7 +628,7 @@ internal sealed class DefenderAndQuarantineService
                 SaveManifestUnlocked(entries);
                 File.Delete(vaultPath);
 
-                return new QuarantineOperationResult(true, $"Restored {entry.FileName} to {entry.OriginalPath}.", entry);
+                return new QuarantineOperationResult(true, UiText.Pick($"{entry.FileName} eski yerine döndü: {entry.OriginalPath}", $"Restored {entry.FileName} to {entry.OriginalPath}."), entry);
             }
             catch (Exception ex)
             {
@@ -631,7 +653,8 @@ internal sealed class DefenderAndQuarantineService
 
             try
             {
-                var vaultPath = Path.Combine(_quarantineRoot, entry.VaultFileName);
+                // A changed record must not make an administrator process delete some other file.
+            var vaultPath = Path.Combine(_quarantineRoot, Path.GetFileName(entry.VaultFileName));
                 entries.Remove(entry);
                 SaveManifestUnlocked(entries);
 
@@ -642,7 +665,7 @@ internal sealed class DefenderAndQuarantineService
             }
             catch (Exception ex)
             {
-                return new QuarantineOperationResult(false, $"Delete failed: {ex.Message}", entry);
+                return new QuarantineOperationResult(false, UiText.Pick($"Silinemedi: {ex.Message}", $"Delete failed: {ex.Message}"), entry);
             }
         }
     }

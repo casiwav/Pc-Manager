@@ -54,5 +54,11 @@ public sealed class InstallerPackagingTests
         Assert.Contains("artifacts/", gitignore, StringComparison.Ordinal);
         Assert.Contains("shellexec", iss, StringComparison.Ordinal);
         Assert.Contains("skipifnotsilent", iss, StringComparison.Ordinal);
+
+        // The script holds Turkish texts; without a BOM Inno Setup reads it in the ANSI code page.
+        Assert.Equal<byte>([0xEF, 0xBB, 0xBF], File.ReadAllBytes(issPath)[..3]);
+        Assert.Contains($"'{Fosheptic.Scanner.Entry.ExitSwitch}'", iss, StringComparison.Ordinal);
+        Assert.Contains($"'{Fosheptic.Scanner.Entry.UndoCountSwitch}'", iss, StringComparison.Ordinal);
+        Assert.Contains($"'{Fosheptic.Scanner.Entry.UndoSettingsSwitch}'", iss, StringComparison.Ordinal);
     }
 }

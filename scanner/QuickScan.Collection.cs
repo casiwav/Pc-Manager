@@ -171,7 +171,8 @@ internal sealed partial class QuickScan
         try
         {
             var result = await work.WaitAsync(budgetToken).ConfigureAwait(false);
-            if (context.StoppedEarly) return result with { Status = "limited", Limitation = "time_budget" };
+            // A collector may answer the cancellation by returning what it has; that is still a partial result.
+            if (context.StoppedEarly || budgetToken.IsCancellationRequested) return result with { Status = "limited", Limitation = "time_budget" };
             return result;
         }
         catch (OperationCanceledException) when (!token.IsCancellationRequested)

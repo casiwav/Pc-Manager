@@ -487,9 +487,10 @@ internal sealed class BloatwareAndTasksManager
 
             if (proc.ExitCode == 0)
             {
-                var verb = enable ? "enabled" : "disabled";
                 ForgetTaskBackup(task.FullName, enable);
-                return new ManagerActionResult(true, $"Scheduled task '{task.FullName}' {verb}.", _backupFilePath);
+                return new ManagerActionResult(true, enable
+                    ? UiText.Pick($"Zamanlanmış görev açıldı: {task.FullName}", $"Scheduled task turned on: {task.FullName}")
+                    : UiText.Pick($"Zamanlanmış görev kapatıldı: {task.FullName}", $"Scheduled task turned off: {task.FullName}"), _backupFilePath);
             }
 
             return new ManagerActionResult(

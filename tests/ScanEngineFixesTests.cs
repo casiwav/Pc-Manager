@@ -122,7 +122,7 @@ public sealed class ScanEngineFixesTests : IDisposable
                 ct.WaitHandle.WaitOne(TimeSpan.FromSeconds(20));
                 if (ct.IsCancellationRequested) sawCancel.Set();
                 return new("collected", records);
-            }, budgetMs: 500),
+            }, budgetMs: 1000),
             Step("soft", _ =>
             {
                 var records = QuickScan.NewRecords();

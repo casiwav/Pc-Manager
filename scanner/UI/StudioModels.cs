@@ -826,6 +826,23 @@ internal sealed record DeepTweakRowVm(
         _ => cat.ToString()
     };
 
+    // Tweak details mix a state word with the raw value; only the word is translated.
+    internal static string LocalizeDetail(string detail)
+    {
+        if (!UiText.IsTurkish) return detail;
+        foreach (var (en, tr) in new[]
+                 {
+                     ("Default Visuals", "Varsayılan görünüm"), ("Slimmed", "Sadeleştirildi"), ("Unknown", "Bilinmiyor"),
+                     ("Hibernation Enabled", "Hazırda bekletme açık"), ("Hibernation Off", "Hazırda bekletme kapalı"),
+                     ("System Managed", "Sistem yönetiyor"), ("Locked in RAM", "RAM'de tutuluyor"),
+                     ("Disabled on AC", "Prizdeyken kapalı"), ("Enabled on AC", "Prizdeyken açık"), ("AC Default", "Prizde varsayılan"),
+                     ("Allowed (Default)", "İzinli (varsayılan)"), ("Automatic", "Otomatik"), ("Manual", "Elle"),
+                     ("Disabled", "Kapalı"), ("Enabled", "Açık"), ("Default", "Varsayılan"), (" NIC(s)", " bağdaştırıcıda")
+                 })
+            detail = detail.Replace(en, tr, StringComparison.Ordinal);
+        return detail;
+    }
+
     public static DeepTweakRowVm From(DeepTweakState st)
     {
         var d = st.Definition;
@@ -845,7 +862,7 @@ internal sealed record DeepTweakRowVm(
             CategoryTitle(d.Category),
             UiText.IsTurkish ? d.TitleTr : d.TitleEn,
             UiText.IsTurkish ? d.NoteTr : d.NoteEn,
-            string.IsNullOrWhiteSpace(st.CurrentDetail) ? "—" : st.CurrentDetail,
+            string.IsNullOrWhiteSpace(st.CurrentDetail) ? "—" : LocalizeDetail(st.CurrentDetail),
             st.IsApplied,
             vis.Label, vis.Bg, vis.Border, vis.Fg,
             presetTag,

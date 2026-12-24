@@ -34,6 +34,10 @@ internal static class Entry
             // Used by the installer and uninstaller.
             if (HasSwitch(args, ExitSwitch))
                 return SystemTools.SingleInstanceGuard.RequestRunningInstanceExit(TimeSpan.FromSeconds(20)) ? 0 : 3;
+            if (HasSwitch(args, UndoCountSwitch))
+                return UndoCount(new SystemTools.UndoCenterService());
+            if (HasSwitch(args, UndoSettingsSwitch))
+                return UndoSettings(new SystemTools.UndoCenterService());
             if (HasSwitch(args, RegisterAutoStartSwitch))
                 return RegisterAutoStart(new AppSettings(), () => SystemTools.WindowsAutoStartService.SetEnabledDetailed(true).Success);
 
@@ -409,10 +413,40 @@ internal static class Entry
 
     internal const string ExitSwitch = "--exit";
     internal const string RegisterAutoStartSwitch = "--register-autostart";
+    internal const string UndoCountSwitch = "--undo-count";
+    internal const string UndoSettingsSwitch = "--undo-settings";
     internal const long MaxCrashLogBytes = 1024 * 1024;
 
     internal static bool HasSwitch(string[] args, string name) =>
         args.Any(a => string.Equals(a?.Trim(), name, StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>The number of Windows settings the uninstaller can put back, as the exit code (0 to 200).</summary>
+    internal static int UndoCount(SystemTools.UndoCenterService undo)
+    {
+        try { return Math.Min(undo.ListForUninstall().Count, 200); }
+        catch (Exception ex)
+        {
+            WriteCrashLog("UndoCount.Exception", ex);
+            return 0;
+        }
+    }
+
+    /// <summary>Puts the settings back before the app is removed. 0: all of them, 3: some are still changed.</summary>
+    internal static int UndoSettings(SystemTools.UndoCenterService undo)
+    {
+        try
+        {
+            var result = undo.UndoForUninstall();
+            if (result.Failed.Count == 0) return 0;
+            WriteCrashLog("UndoSettings.Failed: " + string.Join(" | ", result.Failed), null);
+            return 3;
+        }
+        catch (Exception ex)
+        {
+            WriteCrashLog("UndoSettings.Exception", ex);
+            return 3;
+        }
+    }
 
     /// <summary>First install with "start with Windows" ticked: save the choice and create the task.</summary>
     internal static int RegisterAutoStart(AppSettings settings, Func<bool> createTask)

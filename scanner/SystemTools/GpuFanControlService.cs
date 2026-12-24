@@ -350,7 +350,7 @@ internal sealed class GpuFanControlService : IDisposable
                     : _activeMode switch
                     {
                         FanControlMode.Manual => UiText.Pick($"Elle ayar etkin: %{_targetSpeedPercent}", $"Manual target {_targetSpeedPercent}% active"),
-                        FanControlMode.CustomCurve => $"Custom curve active (target {_targetSpeedPercent}%, >= {EmergencyTempC}°C emergency 100%)",
+                        FanControlMode.CustomCurve => UiText.Pick($"Özel eğri etkin (hedef %{_targetSpeedPercent}; {EmergencyTempC}°C ve üstünde %100)", $"Custom curve active (target {_targetSpeedPercent}%, >= {EmergencyTempC}°C emergency 100%)"),
                         _ => isManualPolicy ? UiText.Pick("Elle ayar etkin", "Manual VBIOS policy active") : UiText.Pick("Otomatik fan denetimi (VBIOS)", "VBIOS Automatic fan control")
                     };
 

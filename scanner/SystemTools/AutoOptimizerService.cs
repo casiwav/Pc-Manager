@@ -245,10 +245,14 @@ internal sealed class AutoOptimizerService : IDisposable
         var freedMb = Math.Round(freedBytes / (1024.0 * 1024.0), 1);
 
         var success = standbyPurged || trimmedCount > 0;
+        var trimmedPart = trimmedCount > 0
+            ? UiText.Pick($", {trimmedCount} boştaki programın belleği daraltıldı", $", {trimmedCount} idle programs trimmed")
+            : string.Empty;
+        var change = UiText.Pick($"{freedMb:0} MB açıldı (%{pctBefore:0} → %{pctAfter:0})", $"{freedMb:0} MB freed ({pctBefore:0}% → {pctAfter:0}%)");
         var summary = standbyPurged
-            ? $"Standby list purged{(trimmedCount > 0 ? $" & {trimmedCount} processes trimmed" : "")} — {freedMb:0.0} MB reclaimed ({pctBefore:0.0}% -> {pctAfter:0.0}%)."
+            ? UiText.Pick($"Bekleyen bellek boşaltıldı{trimmedPart}: {change}.", $"Standby memory cleared{trimmedPart}: {change}.")
             : trimmedCount > 0
-                ? $"Trimmed {trimmedCount} idle processes — {freedMb:0.0} MB reclaimed ({pctBefore:0.0}% -> {pctAfter:0.0}%)."
+                ? UiText.Pick($"Boştaki {trimmedCount} programın belleği daraltıldı: {change}.", $"{trimmedCount} idle programs trimmed: {change}.")
                 : UiText.Pick("Bekleme listesini boşaltmak yönetici izni ister; bellek boşaltılamadı.", "Standby list purge requires Administrator privileges; no user working sets freed.");
 
         return new(success, freedBytes, pctBefore, pctAfter, trimmedCount, summary);
