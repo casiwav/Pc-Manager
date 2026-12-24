@@ -79,7 +79,7 @@ public partial class ScanWindow
         SmartCareSummaryText.Text = UiText.Pick("Akıllı Bakım denetimi çalıştırılıyor...", "Running Smart Care audit...");
         try
         {
-            var report = await _smartCareService.RunSmartCareAuditAsync();
+            var report = await _smartCareService.RunSmartCareAuditAsync(_settings.Load().ExcludedCacheEntries);
             SmartCareScoreText.Text = $"{report.HealthScore}/100";
             SmartCareSummaryText.Text = report.Summary;
             ShowToast(UiText.Pick($"Akıllı Bakım Skoru: {report.HealthScore}/100", $"Smart Care Score: {report.HealthScore}/100"));
@@ -96,7 +96,7 @@ public partial class ScanWindow
         SmartCareSummaryText.Text = UiText.Pick("Akıllı Bakım temizliği uygulanıyor...", "Applying 1-Click Smart Care fix...");
         try
         {
-            var fix = await _smartCareService.RunSmartCareFixAsync();
+            var fix = await _smartCareService.RunSmartCareFixAsync(_settings.Load().ExcludedCacheEntries);
             SmartCareSummaryText.Text = fix.Summary;
             ShowToast(fix.Summary);
         }
@@ -914,13 +914,7 @@ public partial class ScanWindow
         BtnPcMgrBoost.IsEnabled = false;
         try
         {
-            var ramMsg = await CleanRamFromDockAsync();
-            var cfg = _settings.Load();
-            var cacheRes = await Task.Run(() => _perf.CleanCachesForBoost(cfg.ExcludedCacheEntries));
-            var msg = UiText.Pick(
-                $"{ramMsg} · Önbellek: {ShellHelpers.FormatBytes(cacheRes.FreedBytes)} temizlendi.",
-                $"{ramMsg} · Cache: {ShellHelpers.FormatBytes(cacheRes.FreedBytes)} cleaned.");
-            ShowToast(msg);
+            ShowToast(await CleanRamFromDockAsync());
         }
         finally
         {
@@ -988,6 +982,8 @@ public partial class ScanWindow
     {
         _allCommands =
         [
+            new(UiText.Pick("PC'mi Temizle", "Clean My PC"), () => OnHomeCleanClick(this, new RoutedEventArgs())),
+            new(UiText.Pick("Geri Al Merkezi", "Undo Center"), () => SwitchTab("undo")),
             new(UiText.Pick("Hızlı Tarama Başlat", "Quick Scan"), () => OnRequestRescanClick(this, new RoutedEventArgs())),
             new(UiText.Pick("Akıllı Bakım Denetimi", "Smart Care Audit"), () => { NavOverview.IsChecked = true; SwitchTab("overview"); OnSmartCareAuditClick(this, new RoutedEventArgs()); }),
             new(UiText.Pick("1-Tık Akıllı Bakım Uygula", "1-Click Smart Care Fix"), () => { NavOverview.IsChecked = true; SwitchTab("overview"); OnSmartCareFixClick(this, new RoutedEventArgs()); }),

@@ -40,6 +40,7 @@ public partial class ScanWindow : Window
         WindowAnimations.EnableHighRefreshRate();
         InitializeComponent();
         InitializeCustomThemeOnStartup();
+        InitializeGuidedPanels();
         AttachSmartMouseWheelForwarding();
 
         if (Entry.StartInTray)
@@ -829,7 +830,7 @@ public partial class ScanWindow : Window
         var resolvedTag = tag switch
         {
             "sechub" => "findings",
-            "cleanhub" => "clean-repair",
+            "cleanhub" => "clean-guided",
             "updateshub" => "updateshub",
             "syshub" => "health",
             "prosuite" => "pro-guard",
@@ -863,6 +864,8 @@ public partial class ScanWindow : Window
 
         tag = panelTag;
 
+        PanelGuidedClean.Visibility = tag == "clean-guided" ? Visibility.Visible : Visibility.Collapsed;
+        PanelUndoCenter.Visibility = tag == "undo" ? Visibility.Visible : Visibility.Collapsed;
         PanelOverview.Visibility = tag == "overview" ? Visibility.Visible : Visibility.Collapsed;
         PanelFindings.Visibility = tag == "findings" ? Visibility.Visible : Visibility.Collapsed;
         PanelEvidence.Visibility = tag == "evidence" ? Visibility.Visible : Visibility.Collapsed;
@@ -916,10 +919,13 @@ public partial class ScanWindow : Window
         if (tag == "storagerepair") OnStorageRepairOpened();
         if (tag == "netgamediag") OnNetGameDiagOpened();
         if (tag == "prosuite") OnProSuiteOpened();
+        if (tag == "undo") _ = UndoCenter.RefreshAsync();
 
         FrameworkElement? activePanel = tag switch
         {
             "overview" => PanelOverview,
+            "clean-guided" => PanelGuidedClean,
+            "undo" => PanelUndoCenter,
             "findings" => PanelFindings,
             "evidence" => PanelEvidence,
             "thirdparty" => PanelThirdParty,
@@ -1596,6 +1602,10 @@ public partial class ScanWindow : Window
     // FLOATING GLASS TOAST
     // =========================================================================
 
+    /// <summary>Long enough to read: about 15 characters a second, between 2.5 and 9 seconds.</summary>
+    internal static TimeSpan ToastDuration(string text) =>
+        TimeSpan.FromMilliseconds(Math.Clamp(1500 + text.Length * 65, 2500, 9000));
+
     private async void ShowToast(string text)
     {
         _toastCts?.Cancel();
@@ -1609,7 +1619,7 @@ public partial class ScanWindow : Window
 
         try
         {
-            await Task.Delay(TimeSpan.FromMilliseconds(2400), ct);
+            await Task.Delay(ToastDuration(text), ct);
             await WindowAnimations.FadeAsync(ToastBanner, 1, 0, 200);
             ToastBanner.Visibility = Visibility.Collapsed;
         }

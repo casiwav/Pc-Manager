@@ -90,6 +90,9 @@ public partial class ScanWindow
         UpdateMiniHudHotkeyText();
         SyncCommandDockToggleUi();
         UpdateOverviewQuickCards();
+        GuidedClean.ApplyLanguage();
+        UndoCenter.ApplyLanguage();
+        ApplyGuidedLanguage();
 
         LangToggleButton.Content = UiText.IsEn ? "EN / TR" : "TR / EN";
         WelcomeSubtitleText.Text = UiText.Pick("Hoş geldiniz", "Welcome");

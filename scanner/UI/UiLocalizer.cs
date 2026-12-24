@@ -512,7 +512,6 @@ internal static class UiLocalizer
         ("PC BOOST", "PC HIZLANDIRMA"),
         ("PROCESSOR (CPU)", "İŞLEMCİ (CPU)"),
         ("Free up memory and safely clean temporary system files (game caches are protected).", "Belleği boşaltın ve geçici sistem dosyalarını güvenle temizleyin (oyun önbellekleri korunur)."),
-        ("⚡ Quick Boost (RAM & Cache)", "⚡ Hızlı Boost (RAM & Önbellek)"),
         ("Security & Protection", "Güvenlik & Koruma"),
         ("Scan, Defender, firewall and file inspection", "Tarama, Defender, güvenlik duvarı ve dosya denetimi"),
         ("Caches, large files, app uninstaller", "Önbellek, büyük dosyalar, uygulama kaldırıcı"),
