@@ -250,7 +250,7 @@ public sealed class AntiCheatReadinessTests
             Assert.False(File.Exists(proxyDll));
             Assert.True(File.Exists(qRes.QuarantinePath));
 
-            var restoreRes = CheatRemnantCleaner.RestoreQuarantinedRemnant(qRes.RollbackId!, rollbackLog);
+            var restoreRes = CheatRemnantCleaner.RestoreQuarantinedRemnant(qRes.RollbackId!, rollbackLog, quarantineDir);
             Assert.True(restoreRes.Success);
             Assert.True(File.Exists(proxyDll));
             Assert.False(File.Exists(qRes.QuarantinePath));
