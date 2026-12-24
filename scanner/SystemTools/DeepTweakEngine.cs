@@ -1021,8 +1021,40 @@ internal sealed class DeepTweakEngine
         }
     }
 
+    /// <summary>
+    /// The backup file can be edited by any program of the user, so it may only name the values
+    /// the tweak itself changes. Otherwise a restore could write anywhere in the registry.
+    /// </summary>
+    private bool HasOnlyOwnValues(DeepTweakBackupItem item)
+    {
+        if (FindDefinition(item.TweakId) is not { } def || item.RegistryValues is null || item.CommandStates is null) return false;
+        var own = CaptureBackupForTweak(def);
+        return item.RegistryValues.All(r =>
+                   own.RegistryValues.Any(o => o.LocalMachine == r.LocalMachine && Same(o.SubKey, r.SubKey) && Same(o.ValueName, r.ValueName)) ||
+                   (def.Id == "net-nagle-off" && IsNagleValue(r))) &&
+               item.CommandStates.All(c => own.CommandStates.Any(o => o.Kind == c.Kind && Same(o.Key, c.Key)));
+
+        static bool Same(string? a, string? b) => string.Equals(a, b, StringComparison.OrdinalIgnoreCase);
+
+        // The adapter of the backup may be unplugged by now.
+        static bool IsNagleValue(RegistryBackupEntry r) =>
+            r.LocalMachine && r.SubKey is not null &&
+            r.SubKey.StartsWith(TcpInterfacesSubKey, StringComparison.OrdinalIgnoreCase) &&
+            Guid.TryParseExact(r.SubKey[TcpInterfacesSubKey.Length..], "B", out _) &&
+            (Same(r.ValueName, "TcpAckFrequency") || Same(r.ValueName, "TCPNoDelay"));
+    }
+
+    private const string TcpInterfacesSubKey = @"SYSTEM\CurrentControlSet\Services\Tcpip\Parameters\Interfaces\";
+
     private (bool Success, string Detail) RestoreBackupItem(DeepTweakBackupItem item)
     {
+        if (!HasOnlyOwnValues(item))
+        {
+            return (false, UiText.Pick(
+                "yedekte bu ayara ait olmayan bir kayıt var; hiçbir şey değiştirilmedi",
+                "the backup holds an entry that does not belong to this tweak; nothing was changed"));
+        }
+
         var okAll = true;
         var errors = new List<string>();
 

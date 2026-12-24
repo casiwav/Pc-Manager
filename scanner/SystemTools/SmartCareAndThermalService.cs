@@ -213,8 +213,8 @@ public sealed class SmartCareAndThermalService
             RamPercentBefore: ram.RamPercentBefore,
             RamPercentAfter: ram.RamPercentAfter,
             Summary: UiText.Pick(
-                $"Diskte {disk} açıldı ({clean.DeletedFiles:N0} dosya). RAM'de {ramText} boşaldı (%{ram.RamPercentBefore:0} → %{ram.RamPercentAfter:0}).",
-                $"Freed {disk} on disk ({clean.DeletedFiles:N0} files) and {ramText} of RAM ({ram.RamPercentBefore:0}% → {ram.RamPercentAfter:0}%)."));
+                $"Diskte {disk} açıldı ({UiText.Count(clean.DeletedFiles)} dosya). RAM'de {ramText} boşaldı (%{ram.RamPercentBefore:0} → %{ram.RamPercentAfter:0}).",
+                $"Freed {disk} on disk ({UiText.Count(clean.DeletedFiles)} files) and {ramText} of RAM ({ram.RamPercentBefore:0}% → {ram.RamPercentAfter:0}%)."));
     }
 
     public static int ComputeHealthScore(

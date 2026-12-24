@@ -825,17 +825,19 @@ internal sealed partial class PrivacyAndBrowserAuditService
             BingWebSearchDisabled: disableBing == 1);
     }
 
+    private static (bool LocalMachine, string SubKey, string ValueName, int DesiredValue)[] ShieldTargets(PrivacyToggleState desired) =>
+    [
+        (true, TelemetrySubKey, "AllowTelemetry", desired.TelemetryDisabled ? 0 : 1),
+        (false, AdvertisingSubKey, "Enabled", desired.AdvertisingIdDisabled ? 0 : 1),
+        (true, ActivitySubKey, "EnableActivityFeed", desired.ActivityHistoryDisabled ? 0 : 1),
+        (true, ActivitySubKey, "PublishUserActivities", desired.ActivityHistoryDisabled ? 0 : 1),
+        (false, TailoredSubKey, "TailoredExperiencesWithDiagnosticDataEnabled", desired.TailoredExperiencesDisabled ? 0 : 1),
+        (false, ExplorerPolicySubKey, "DisableSearchBoxSuggestions", desired.BingWebSearchDisabled ? 1 : 0)
+    ];
+
     internal PrivacyShieldActionResult ApplyPrivacyToggles(PrivacyToggleState desired)
     {
-        var targets = new (bool LocalMachine, string SubKey, string ValueName, int DesiredValue)[]
-        {
-            (true, TelemetrySubKey, "AllowTelemetry", desired.TelemetryDisabled ? 0 : 1),
-            (false, AdvertisingSubKey, "Enabled", desired.AdvertisingIdDisabled ? 0 : 1),
-            (true, ActivitySubKey, "EnableActivityFeed", desired.ActivityHistoryDisabled ? 0 : 1),
-            (true, ActivitySubKey, "PublishUserActivities", desired.ActivityHistoryDisabled ? 0 : 1),
-            (false, TailoredSubKey, "TailoredExperiencesWithDiagnosticDataEnabled", desired.TailoredExperiencesDisabled ? 0 : 1),
-            (false, ExplorerPolicySubKey, "DisableSearchBoxSuggestions", desired.BingWebSearchDisabled ? 1 : 0)
-        };
+        var targets = ShieldTargets(desired);
 
         if (!File.Exists(_backupPath))
         {
@@ -906,8 +908,19 @@ internal sealed partial class PrivacyAndBrowserAuditService
             return new PrivacyShieldActionResult(false, UiText.Pick($"Gizlilik yedeği okunamadı: {ex.Message}", $"Failed to read privacy backup: {ex.Message}"), _backupPath);
         }
 
-        if (backup is null)
+        if (backup?.Entries is null)
             return new PrivacyShieldActionResult(false, UiText.Pick("Gizlilik yedeği boş.", "Privacy backup file is empty."), _backupPath);
+
+        // The backup file can be edited by any program of the user; only the values this page changes are put back.
+        if (backup.Entries.Any(e => !ShieldTargets(new PrivacyToggleState(false, false, false, false, false))
+                .Any(t => t.LocalMachine == e.LocalMachine &&
+                          t.SubKey.Equals(e.SubKeyPath, StringComparison.OrdinalIgnoreCase) &&
+                          t.ValueName.Equals(e.ValueName, StringComparison.OrdinalIgnoreCase))))
+        {
+            return new PrivacyShieldActionResult(false, UiText.Pick(
+                "Gizlilik yedeğinde buraya ait olmayan bir kayıt var; hiçbir şey değiştirilmedi.",
+                "The privacy backup holds an entry that does not belong here; nothing was changed."), _backupPath);
+        }
 
         var errors = new List<string>();
         foreach (var item in backup.Entries)

@@ -12,7 +12,9 @@
 - **Honest tweaks**: three settings with no proven benefit left the presets, and their texts say so. Discord, OBS and Steam are not slowed down by Game Mode.
 - **Shareable reports**: HTML reports can be saved with names and paths hidden, and the command line gains `--export-html`, `--export-md` and `--save-baseline`.
 - **Turkish everywhere**: scan findings, tool results and the installer now speak Turkish too.
-- **Security**: an edited quarantine record can no longer make the app write to the Windows folder or delete another file.
+- **Easier with a keyboard or screen reader**: the control you are on now has a visible frame, and every button, field and table has a name.
+- **Tidier pages**: empty tables stay hidden until there is a result, long paths end in "…" and show in full on hover, and yellow only appears where something needs attention.
+- **Security**: edited quarantine records and setting backups can no longer make the app write to the Windows folder, delete another file or change unrelated registry values. A quarantined file that came from the Windows folder is given back on the desktop.
 
 ### Türkçe
 - **PC'mi Temizle**: tek sayfa; geçici dosyalara, eski güncellemelere, çökme kayıtlarına, tarayıcı ve uygulama önbelleklerine ve Geri Dönüşüm Kutusu'na bakıyor, her birinin ne kadar yer tuttuğunu gösteriyor ve sen onaylamadan hiçbir şey silmiyor. Sonunda gerçekten açılan alanı ve atlananları söylüyor. Parolalara, oturumlara ve geçmişe dokunmuyor. Ana sayfadaki düğme de aynı kurallarla çalışıyor.
@@ -24,7 +26,9 @@
 - **Dürüst ayarlar**: yararı kanıtlanmamış üç ayar hazır profillerden çıktı ve açıklamaları bunu söylüyor. Discord, OBS ve Steam, Oyun Modu'nda yavaşlatılmıyor.
 - **Paylaşılabilir raporlar**: HTML raporu adlar ve yollar gizlenerek kaydedilebiliyor; komut satırına `--export-html`, `--export-md` ve `--save-baseline` eklendi.
 - **Her yerde Türkçe**: tarama bulguları, araç sonuçları ve kurulum programı da artık Türkçe.
-- **Güvenlik**: değiştirilmiş bir karantina kaydı artık uygulamaya Windows klasörüne dosya yazdıramıyor ya da başka bir dosyayı sildiremiyor.
+- **Klavye ve ekran okuyucuyla daha kolay**: üzerinde olduğun düğme artık görünür bir çerçeveyle belli oluyor; her düğmenin, alanın ve tablonun bir adı var.
+- **Daha derli toplu sayfalar**: boş tablolar sonuç gelene kadar gizleniyor, uzun yollar "…" ile bitip üzerine gelince tam görünüyor, sarı renk yalnızca dikkat isteyen yerde çıkıyor.
+- **Güvenlik**: değiştirilmiş karantina kayıtları ve ayar yedekleri artık uygulamaya Windows klasörüne dosya yazdıramıyor, başka bir dosyayı sildiremiyor ve ilgisiz kayıt defteri değerlerini değiştirtemiyor. Windows klasöründen karantinaya alınmış bir dosya masaüstüne geri veriliyor.
 
 ## [v1.2.0] - 2026-12-25
 

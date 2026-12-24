@@ -172,6 +172,13 @@ public sealed class ProSecurityAndPrivacyTests
             Assert.True(state.TailoredExperiencesDisabled);
             Assert.True(state.BingWebSearchDisabled);
 
+            // An edited backup may not name anything but the values of this page.
+            var goodBackup = File.ReadAllText(backupPath);
+            File.WriteAllText(backupPath, goodBackup.Replace("AllowTelemetry", "SomethingElse", StringComparison.Ordinal));
+            Assert.False(audit.RestorePrivacyDefaults().Success);
+            Assert.True(audit.GetPrivacyToggles().AdvertisingIdDisabled);
+            File.WriteAllText(backupPath, goodBackup);
+
             var restoreRes = audit.RestorePrivacyDefaults();
             Assert.True(restoreRes.Success, restoreRes.Message);
             var restored = audit.GetPrivacyToggles();

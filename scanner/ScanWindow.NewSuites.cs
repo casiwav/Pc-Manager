@@ -877,7 +877,11 @@ public partial class ScanWindow
 
     private void OnRepairCancelClick(object sender, RoutedEventArgs args) => _repairCts?.Cancel();
 
-    private async void OnRefreshRestorePointsClick(object sender, RoutedEventArgs args) => await RefreshRestorePointsListAsync();
+    private async void OnRefreshRestorePointsClick(object sender, RoutedEventArgs args)
+    {
+        await RefreshRestorePointsListAsync();
+        if (!RestorePointsGrid.HasItems) RepairStatusText.Text = UiText.Pick("Kayıtlı geri yükleme noktası yok.", "There are no restore points.");
+    }
 
     private async Task RefreshRestorePointsListAsync()
     {
