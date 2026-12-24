@@ -85,6 +85,9 @@ public sealed partial class GameModeAndPowerService : IDisposable
     private bool _isGameModeActive;
     private string? _activeTriggerExecutable;
     private bool _disposed;
+    private bool _ownsSystemState; // this instance changed the plan / EcoQoS and has not restored it yet
+    private readonly Func<Guid?> _readActivePlan;
+    private readonly Func<Guid, PowerOperationResult> _activatePlan;
 
     public string ConfigPath { get; }
     public string BackupPath { get; }
@@ -107,7 +110,18 @@ public sealed partial class GameModeAndPowerService : IDisposable
     public event Action<GameModeEvaluationResult>? StateChanged;
 
     public GameModeAndPowerService(string? configPath = null, string? backupPath = null)
+        : this(configPath, backupPath, null, null)
     {
+    }
+
+    internal GameModeAndPowerService(
+        string? configPath,
+        string? backupPath,
+        Func<Guid?>? readActivePlan,
+        Func<Guid, PowerOperationResult>? activatePlan)
+    {
+        _readActivePlan = readActivePlan ?? (() => GetPowerSchemes().FirstOrDefault(p => p.IsActive)?.Guid);
+        _activatePlan = activatePlan ?? RunSetActivePlan;
         var localApp = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
         ConfigPath = string.IsNullOrWhiteSpace(configPath)
             ? Path.Combine(localApp, "FOSHEPTIC", "config", "game-mode-rules.json")
@@ -278,13 +292,24 @@ public sealed partial class GameModeAndPowerService : IDisposable
 
         lock (_sync)
         {
+            if (_disposed && applySystemChanges)
+                matchedGame = null;
+
             if (matchedGame is not null)
             {
                 if (!_isGameModeActive)
                 {
                     if (applySystemChanges)
                     {
-                        var currentActive = GetPowerSchemes().FirstOrDefault(p => p.IsActive)?.Guid;
+                        // An unrestored backup (crash, failed restore) still holds the user's real plan:
+                        // keep it instead of recording the game plan that may be active now.
+                        var pending = ReadBackup();
+                        var originalPlan = pending?.PreviousPowerPlanGuid ?? _readActivePlan()?.ToString("D");
+                        var savedAt = pending?.SavedAt ?? DateTimeOffset.UtcNow;
+                        var pendingPids = pending?.ThrottledProcessIds ?? [];
+                        SaveBackup(new GameModeBackupState(savedAt, originalPlan, pendingPids));
+                        _ownsSystemState = true;
+
                         var switchResult = SwitchPowerPlan(config.TargetPowerPlan);
                         if (switchResult.Success)
                         {
@@ -312,9 +337,9 @@ public sealed partial class GameModeAndPowerService : IDisposable
                         }
 
                         SaveBackup(new GameModeBackupState(
-                            DateTimeOffset.UtcNow,
-                            currentActive?.ToString("D"),
-                            throttledPids));
+                            savedAt,
+                            originalPlan,
+                            pendingPids.Concat(throttledPids).Distinct().ToList()));
                     }
                     else
                     {
@@ -459,28 +484,54 @@ public sealed partial class GameModeAndPowerService : IDisposable
 
     public PowerOperationResult RestorePreviousPowerState()
     {
-        var backup = ReadBackup();
-        if (backup is null)
-            return new PowerOperationResult(false, "No saved Game Mode backup found.");
-
-        foreach (var pid in backup.ThrottledProcessIds)
+        lock (_sync)
         {
-            TrySetEcoQos(pid, enabled: false);
-        }
+            var backup = ReadBackup();
+            if (backup is null)
+                return new PowerOperationResult(false, "No saved Game Mode backup found.");
 
-        var planRestored = true;
-        var msg = "Restored EcoQoS states.";
-        if (!string.IsNullOrWhiteSpace(backup.PreviousPowerPlanGuid) &&
-            Guid.TryParse(backup.PreviousPowerPlanGuid, out var prevGuid))
+            var pids = backup.ThrottledProcessIds ?? [];
+            foreach (var pid in pids)
+            {
+                TrySetEcoQos(pid, enabled: false);
+            }
+
+            var planRestored = true;
+            var msg = "Restored EcoQoS states.";
+            if (!string.IsNullOrWhiteSpace(backup.PreviousPowerPlanGuid) &&
+                Guid.TryParse(backup.PreviousPowerPlanGuid, out var prevGuid))
+            {
+                var res = SwitchPowerPlanByGuid(prevGuid);
+                planRestored = res.Success;
+                msg = res.Success
+                    ? $"Restored power plan ({prevGuid:D}) and cleared EcoQoS on {pids.Count} process(es)."
+                    : res.Message;
+            }
+
+            // Kept on failure so a later exit or launch can try again.
+            if (planRestored)
+            {
+                _ownsSystemState = false;
+                try { File.Delete(BackupPath); }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+            }
+
+            return new PowerOperationResult(planRestored, msg);
+        }
+    }
+
+    /// <summary>
+    /// Restores a backup left behind by an earlier run (crash, sign-out or power loss during a game).
+    /// Returns null when there is nothing to recover.
+    /// </summary>
+    public PowerOperationResult? RecoverUnrestoredBackup()
+    {
+        lock (_sync)
         {
-            var res = SwitchPowerPlanByGuid(prevGuid);
-            planRestored = res.Success;
-            msg = res.Success
-                ? $"Restored power plan ({prevGuid:D}) and cleared EcoQoS on {backup.ThrottledProcessIds.Count} process(es)."
-                : res.Message;
+            if (_disposed || _ownsSystemState || !File.Exists(BackupPath))
+                return null;
+            return RestorePreviousPowerState();
         }
-
-        return new PowerOperationResult(planRestored, msg);
     }
 
     public GameModeBackupState? ReadBackup()
@@ -561,7 +612,9 @@ public sealed partial class GameModeAndPowerService : IDisposable
         return SwitchPowerPlanByGuid(GetPresetGuid(preset));
     }
 
-    public PowerOperationResult SwitchPowerPlanByGuid(Guid schemeGuid)
+    public PowerOperationResult SwitchPowerPlanByGuid(Guid schemeGuid) => _activatePlan(schemeGuid);
+
+    private static PowerOperationResult RunSetActivePlan(Guid schemeGuid)
     {
         var (ok, _, err) = RunSystemTool("powercfg.exe", $"/setactive {schemeGuid:D}", 3000);
         return ok
@@ -663,9 +716,23 @@ public sealed partial class GameModeAndPowerService : IDisposable
 
     public void Dispose()
     {
-        if (_disposed) return;
-        _disposed = true;
+        lock (_sync)
+        {
+            if (_disposed) return;
+            _disposed = true;
+        }
+
         StopWatcher();
+
+        lock (_sync)
+        {
+            if (_ownsSystemState)
+            {
+                RestorePreviousPowerState();
+                _isGameModeActive = false;
+                _activeTriggerExecutable = null;
+            }
+        }
     }
 
     private static Guid GetPresetGuid(PowerPlanPreset preset) => preset switch

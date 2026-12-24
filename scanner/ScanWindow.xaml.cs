@@ -259,6 +259,7 @@ public partial class ScanWindow : Window
         _miniHud?.Close();
         _commandDock?.Close();
         _gpuFanControl.Dispose();
+        _gameMode.Dispose(); // puts the power plan back if a game is still running
         DisposeTrayAndAutoOptimizer();
         base.OnClosed(args);
     }
@@ -289,6 +290,7 @@ public partial class ScanWindow : Window
         {
             Entry.ActiveSingleInstance?.StartListeningForActivation(() => Dispatcher.InvokeAsync(RestoreFromTray));
             _ = _gpuFanControl.ApplySavedProfileIfEnabled();
+            _ = Task.Run(() => _gameMode.RecoverUnrestoredBackup());
             InitializeLanguage();
             InitializeStaticStudioData();
             InitializeTrayAndAutoOptimizer();

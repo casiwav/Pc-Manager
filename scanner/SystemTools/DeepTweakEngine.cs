@@ -52,7 +52,8 @@ internal sealed record RegistryBackupEntry(
 internal sealed record CommandBackupEntry(
     string Kind,
     string Key,
-    string PreviousValue);
+    string PreviousValue,
+    string? SchemeGuid = null); // power plan the value was read from; absent in older backups
 
 internal sealed record DeepTweakBackupItem(
     string TweakId,
@@ -73,6 +74,8 @@ internal interface IDeepTweakEnvironment
     IReadOnlyList<string> GetActiveTcpIpInterfaceSubKeys();
     int? ReadPowerAcIndex(Guid subgroupGuid, Guid settingGuid);
     (bool Success, string Detail) WritePowerAcIndex(Guid subgroupGuid, Guid settingGuid, int value);
+    (bool Success, string Detail) WritePowerAcIndex(Guid schemeGuid, Guid subgroupGuid, Guid settingGuid, int value);
+    Guid? GetActivePowerScheme();
     (bool Success, string StdOut, string StdErr) RunSystemExe(string exeName, IReadOnlyList<string> args, int timeoutMs = 6000);
     bool ApplyMouseAccelerationLive(int threshold1, int threshold2, int speed);
 }
@@ -275,33 +278,57 @@ internal sealed partial class WindowsDeepTweakEnvironment : IDeepTweakEnvironmen
         }
     }
 
-    public (bool Success, string Detail) WritePowerAcIndex(Guid subgroupGuid, Guid settingGuid, int value)
+    public Guid? GetActivePowerScheme()
+    {
+        if (!OperatingSystem.IsWindows())
+            return null;
+
+        try
+        {
+            if (PowerGetActiveScheme(IntPtr.Zero, out var schemePtr) != 0 || schemePtr == IntPtr.Zero)
+                return null;
+            try
+            {
+                return Marshal.PtrToStructure<Guid>(schemePtr);
+            }
+            finally
+            {
+                _ = LocalFree(schemePtr);
+            }
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    public (bool Success, string Detail) WritePowerAcIndex(Guid subgroupGuid, Guid settingGuid, int value) =>
+        GetActivePowerScheme() is { } active
+            ? WritePowerAcIndex(active, subgroupGuid, settingGuid, value)
+            : (false, "Unable to read active Windows power scheme.");
+
+    public (bool Success, string Detail) WritePowerAcIndex(Guid schemeGuid, Guid subgroupGuid, Guid settingGuid, int value)
     {
         if (!OperatingSystem.IsWindows())
             return (false, "Supported on Windows only.");
 
         try
         {
-            if (PowerGetActiveScheme(IntPtr.Zero, out var schemePtr) != 0 || schemePtr == IntPtr.Zero)
-                return (false, "Unable to read active Windows power scheme.");
-            try
-            {
-                var scheme = Marshal.PtrToStructure<Guid>(schemePtr);
-                var sub = subgroupGuid;
-                var setting = settingGuid;
-                var rc = PowerWriteACValueIndex(IntPtr.Zero, ref scheme, ref sub, ref setting, unchecked((uint)value));
-                if (rc != 0)
-                    return (false, $"PowerWriteACValueIndex failed (0x{rc:X}).");
+            var scheme = schemeGuid;
+            var sub = subgroupGuid;
+            var setting = settingGuid;
+            var rc = PowerWriteACValueIndex(IntPtr.Zero, ref scheme, ref sub, ref setting, unchecked((uint)value));
+            if (rc != 0)
+                return (false, $"PowerWriteACValueIndex failed (0x{rc:X}).");
 
-                var rcActive = PowerSetActiveScheme(IntPtr.Zero, ref scheme);
-                return rcActive == 0
-                    ? (true, $"AC index set to {value}")
-                    : (false, $"PowerSetActiveScheme failed (0x{rcActive:X}).");
-            }
-            finally
-            {
-                _ = LocalFree(schemePtr);
-            }
+            // Re-apply only the plan in use; activating another one would switch the user's power plan.
+            if (GetActivePowerScheme() != schemeGuid)
+                return (true, $"AC index set to {value}");
+
+            var rcActive = PowerSetActiveScheme(IntPtr.Zero, ref scheme);
+            return rcActive == 0
+                ? (true, $"AC index set to {value}")
+                : (false, $"PowerSetActiveScheme failed (0x{rcActive:X}).");
         }
         catch (Exception ex)
         {
@@ -704,11 +731,29 @@ internal sealed class DeepTweakEngine
     private void EnsureBackupCaptured(DeepTweakDefinition def)
     {
         var file = ReadBackupFile() ?? new DeepTweakBackupFile(DateTimeOffset.UtcNow, new(StringComparer.OrdinalIgnoreCase));
-        if (file.Items.ContainsKey(def.Id))
+        if (file.Items.TryGetValue(def.Id, out var existing))
+        {
+            CaptureAdditionalPowerScheme(def, file, existing);
             return;
+        }
 
         var item = CaptureBackupForTweak(def);
         file.Items[def.Id] = item;
+        WriteBackupFile(file);
+    }
+
+    // Re-applying after the user switched power plans changes that plan too, so remember its value as well.
+    private void CaptureAdditionalPowerScheme(DeepTweakDefinition def, DeepTweakBackupFile file, DeepTweakBackupItem existing)
+    {
+        var scheme = _env.GetActivePowerScheme()?.ToString("D");
+        var recorded = existing.CommandStates.Where(c => c.Kind == "powercfg-ac" && c.SchemeGuid is not null).ToList();
+        if (scheme is null || recorded.Count == 0 ||
+            recorded.Any(c => string.Equals(c.SchemeGuid, scheme, StringComparison.OrdinalIgnoreCase)))
+        {
+            return;
+        }
+
+        existing.CommandStates.AddRange(CaptureBackupForTweak(def).CommandStates.Where(c => c.Kind == "powercfg-ac"));
         WriteBackupFile(file);
     }
 
@@ -736,7 +781,8 @@ internal sealed class DeepTweakEngine
                 break;
             case "cpu-core-parking":
                 cmdEntries.Add(new("powercfg-ac", $"{SubProcessorGuid}|{CoreParkingGuid}",
-                    (QueryPowerCfgAcIndex(SubProcessorGuid, CoreParkingGuid) ?? 10).ToString(CultureInfo.InvariantCulture)));
+                    (QueryPowerCfgAcIndex(SubProcessorGuid, CoreParkingGuid) ?? 10).ToString(CultureInfo.InvariantCulture),
+                    _env.GetActivePowerScheme()?.ToString("D")));
                 break;
             case "cpu-mmcss-games":
                 SnapshotReg(true, @"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Multimedia\SystemProfile", "SystemResponsiveness");
@@ -797,7 +843,8 @@ internal sealed class DeepTweakEngine
                 break;
             case "input-usb-suspend-off":
                 cmdEntries.Add(new("powercfg-ac", $"{UsbSubgroupGuid}|{UsbSuspendGuid}",
-                    (QueryPowerCfgAcIndex(UsbSubgroupGuid, UsbSuspendGuid) ?? 1).ToString(CultureInfo.InvariantCulture)));
+                    (QueryPowerCfgAcIndex(UsbSubgroupGuid, UsbSuspendGuid) ?? 1).ToString(CultureInfo.InvariantCulture),
+                    _env.GetActivePowerScheme()?.ToString("D")));
                 break;
             case "input-raw-mouse":
                 SnapshotReg(false, @"Control Panel\Mouse", "MouseSpeed");
@@ -1020,7 +1067,9 @@ internal sealed class DeepTweakEngine
                 var parts = cmd.Key.Split('|');
                 if (parts.Length == 2 && int.TryParse(cmd.PreviousValue, NumberStyles.Integer, CultureInfo.InvariantCulture, out var idx))
                 {
-                    var (cmdOk, cmdMsg) = SetPowerCfgAcIndex(parts[0], parts[1], idx);
+                    var (cmdOk, cmdMsg) = Guid.TryParse(cmd.SchemeGuid, out var scheme)
+                        ? SetPowerCfgAcIndex(scheme, parts[0], parts[1], idx)
+                        : SetPowerCfgAcIndex(parts[0], parts[1], idx);
                     if (!cmdOk) { okAll = false; errors.Add(cmdMsg); }
                 }
             }
@@ -1259,6 +1308,28 @@ internal sealed class DeepTweakEngine
             return (false, string.IsNullOrWhiteSpace(err1) ? "Failed to update AC power index." : err1.Trim());
 
         var (ok2, _, err2) = _env.RunSystemExe("powercfg.exe", ["-setactive", "SCHEME_CURRENT"]);
+        return ok2
+            ? (true, $"AC index set to {value}")
+            : (false, string.IsNullOrWhiteSpace(err2) ? "Failed to activate power scheme." : err2.Trim());
+    }
+
+    private (bool Success, string Detail) SetPowerCfgAcIndex(Guid scheme, string subgroupGuid, string settingGuid, int value)
+    {
+        if (Guid.TryParse(subgroupGuid, out var sub) && Guid.TryParse(settingGuid, out var setting))
+        {
+            var (ok, detail) = _env.WritePowerAcIndex(scheme, sub, setting, value);
+            if (ok) return (true, detail);
+        }
+
+        var target = scheme.ToString("D");
+        var (ok1, _, err1) = _env.RunSystemExe("powercfg.exe", ["-setacvalueindex", target, subgroupGuid, settingGuid, value.ToString(CultureInfo.InvariantCulture)]);
+        if (!ok1)
+            return (false, string.IsNullOrWhiteSpace(err1) ? "Failed to update AC power index." : err1.Trim());
+
+        if (_env.GetActivePowerScheme() != scheme)
+            return (true, $"AC index set to {value}");
+
+        var (ok2, _, err2) = _env.RunSystemExe("powercfg.exe", ["-setactive", target]);
         return ok2
             ? (true, $"AC index set to {value}")
             : (false, string.IsNullOrWhiteSpace(err2) ? "Failed to activate power scheme." : err2.Trim());
