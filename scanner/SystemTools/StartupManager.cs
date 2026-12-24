@@ -1,7 +1,20 @@
+using System.Diagnostics;
 using System.IO;
+using System.Xml;
+using System.Xml.Linq;
 using Microsoft.Win32;
 
 namespace Fosheptic.Scanner.SystemTools;
+
+internal enum StartupSourceKind
+{
+    UserRun,
+    MachineRun,
+    MachineRun32,
+    UserFolder,
+    CommonFolder,
+    LogonTask
+}
 
 internal sealed record StartupEntry(
     string Id,
@@ -11,41 +24,69 @@ internal sealed record StartupEntry(
     string RegistryRoot,
     string RegistrySubKey,
     bool Enabled,
-    string SignatureStatus);
+    string SignatureStatus,
+    StartupSourceKind Source);
+
+internal sealed record StartupTaskInfo(string FullName, string Command, string Arguments, bool Enabled);
+
+/// <summary>Where startup entries are read from and switched on or off. Nothing here deletes anything.</summary>
+internal interface IStartupSources
+{
+    IReadOnlyList<(string Name, string Command)> ReadRunValues(StartupSourceKind source);
+    IReadOnlyList<(string Name, string Target)> ReadFolderItems(StartupSourceKind source);
+    IReadOnlyList<StartupTaskInfo> ReadLogonTasks();
+    byte[]? ReadApproved(StartupSourceKind source, string name);
+    bool WriteApproved(StartupSourceKind source, string name, byte[] value);
+    bool SetTaskEnabled(string fullName, bool enabled);
+}
 
 internal static class StartupManager
 {
-    private const string RunSubKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
-    private const string ApprovedRunSubKey = @"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run";
-
-    internal static IReadOnlyList<StartupEntry> ListEntries()
+    internal static IReadOnlyList<StartupEntry> ListEntries(IStartupSources? sources = null)
     {
-        if (!OperatingSystem.IsWindows()) return [];
+        if (sources is null && !OperatingSystem.IsWindows()) return [];
+        sources ??= new WindowsStartupSources();
         var list = new List<StartupEntry>();
-        ReadHive(Registry.CurrentUser, "HKCU", list);
-        ReadHive(Registry.LocalMachine, "HKLM", list);
-        return list.OrderBy(e => e.RegistryRoot, StringComparer.Ordinal).ThenBy(e => e.Name, StringComparer.OrdinalIgnoreCase).ToList();
+
+        foreach (var source in new[] { StartupSourceKind.UserRun, StartupSourceKind.MachineRun, StartupSourceKind.MachineRun32 })
+        {
+            foreach (var (name, command) in sources.ReadRunValues(source))
+            {
+                if (string.IsNullOrWhiteSpace(name) || string.IsNullOrWhiteSpace(command)) continue;
+                list.Add(Create(source, name, command, ExtractExecutablePath(command), WindowsStartupSources.RunSubKey(source),
+                    ParseStartupApprovedEnabled(sources.ReadApproved(source, name))));
+            }
+        }
+
+        foreach (var source in new[] { StartupSourceKind.UserFolder, StartupSourceKind.CommonFolder })
+        {
+            foreach (var (name, target) in sources.ReadFolderItems(source))
+            {
+                list.Add(Create(source, name, target, target, "Startup",
+                    ParseStartupApprovedEnabled(sources.ReadApproved(source, name))));
+            }
+        }
+
+        foreach (var task in sources.ReadLogonTasks())
+        {
+            var command = string.IsNullOrWhiteSpace(task.Arguments) ? task.Command : $"{task.Command} {task.Arguments}";
+            var exe = Environment.ExpandEnvironmentVariables(task.Command).Trim('"', ' ');
+            list.Add(Create(StartupSourceKind.LogonTask, task.FullName.TrimStart('\\'), command, exe, task.FullName, task.Enabled));
+        }
+
+        return list.OrderBy(e => e.Source).ThenBy(e => e.Name, StringComparer.OrdinalIgnoreCase).ToList();
     }
 
-    internal static bool SetEnabled(StartupEntry entry, bool enabled)
+    internal static bool SetEnabled(StartupEntry entry, bool enabled, IStartupSources? sources = null)
     {
         ArgumentNullException.ThrowIfNull(entry);
-        if (!OperatingSystem.IsWindows() || string.IsNullOrWhiteSpace(entry.Name)) return false;
+        if (string.IsNullOrWhiteSpace(entry.Name)) return false;
+        if (sources is null && !OperatingSystem.IsWindows()) return false;
+        sources ??= new WindowsStartupSources();
 
-        var hive = string.Equals(entry.RegistryRoot, "HKLM", StringComparison.OrdinalIgnoreCase)
-            ? Registry.LocalMachine
-            : Registry.CurrentUser;
-
-        try
-        {
-            using var approved = hive.CreateSubKey(ApprovedRunSubKey, writable: true);
-            approved.SetValue(entry.Name, BuildStartupApprovedBytes(enabled), RegistryValueKind.Binary);
-            return true;
-        }
-        catch (Exception ex) when (ex is UnauthorizedAccessException or System.Security.SecurityException or IOException)
-        {
-            return false;
-        }
+        return entry.Source == StartupSourceKind.LogonTask
+            ? sources.SetTaskEnabled(entry.RegistrySubKey, enabled)
+            : sources.WriteApproved(entry.Source, entry.Name, BuildStartupApprovedBytes(enabled));
     }
 
     internal static bool ParseStartupApprovedEnabled(byte[]? bytes)
@@ -78,26 +119,183 @@ internal static class StartupManager
         return (space > 0 ? expanded[..space] : expanded).Trim('"', ' ');
     }
 
-    private static void ReadHive(RegistryKey root, string rootName, List<StartupEntry> output)
+    private static StartupEntry Create(
+        StartupSourceKind source,
+        string name,
+        string command,
+        string exe,
+        string location,
+        bool enabled)
+    {
+        var root = source switch
+        {
+            StartupSourceKind.MachineRun or StartupSourceKind.MachineRun32 or StartupSourceKind.CommonFolder => "HKLM",
+            StartupSourceKind.LogonTask => "TASK",
+            _ => "HKCU"
+        };
+        var signature = File.Exists(exe) ? FileTrust.Check(exe) : "unavailable";
+        return new($"{source}:{name}", name, command, exe, root, location, enabled, signature, source);
+    }
+}
+
+internal sealed class WindowsStartupSources(
+    string? userStartupFolder = null,
+    string? commonStartupFolder = null,
+    string? tasksDirectory = null) : IStartupSources
+{
+    private const string Run = @"Software\Microsoft\Windows\CurrentVersion\Run";
+    private const string Run32 = @"Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Run";
+    private const string Approved = @"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved";
+
+    internal static string RunSubKey(StartupSourceKind source) => source == StartupSourceKind.MachineRun32 ? Run32 : Run;
+
+    /// <summary>The StartupApproved key Task Manager uses for this source.</summary>
+    internal static string ApprovedSubKey(StartupSourceKind source) => source switch
+    {
+        StartupSourceKind.UserRun or StartupSourceKind.MachineRun => Approved + @"\Run",
+        StartupSourceKind.MachineRun32 => Approved + @"\Run32",
+        StartupSourceKind.UserFolder or StartupSourceKind.CommonFolder => Approved + @"\StartupFolder",
+        _ => throw new ArgumentOutOfRangeException(nameof(source), source, null)
+    };
+
+    private static RegistryKey Hive(StartupSourceKind source) =>
+        source is StartupSourceKind.UserRun or StartupSourceKind.UserFolder ? Registry.CurrentUser : Registry.LocalMachine;
+
+    public IReadOnlyList<(string Name, string Command)> ReadRunValues(StartupSourceKind source)
+    {
+        var list = new List<(string, string)>();
+        try
+        {
+            using var key = Hive(source).OpenSubKey(RunSubKey(source));
+            if (key is null) return list;
+            foreach (var name in key.GetValueNames())
+                list.Add((name, key.GetValue(name)?.ToString() ?? string.Empty));
+        }
+        catch (Exception ex) when (ex is UnauthorizedAccessException or System.Security.SecurityException or IOException) { }
+        return list;
+    }
+
+    public IReadOnlyList<(string Name, string Target)> ReadFolderItems(StartupSourceKind source)
+    {
+        var folder = source == StartupSourceKind.UserFolder
+            ? userStartupFolder ?? Environment.GetFolderPath(Environment.SpecialFolder.Startup)
+            : commonStartupFolder ?? Environment.GetFolderPath(Environment.SpecialFolder.CommonStartup);
+        var list = new List<(string, string)>();
+        if (string.IsNullOrWhiteSpace(folder) || !Directory.Exists(folder)) return list;
+
+        try
+        {
+            foreach (var path in Directory.EnumerateFiles(folder))
+            {
+                var name = Path.GetFileName(path);
+                if (name.Equals("desktop.ini", StringComparison.OrdinalIgnoreCase)) continue;
+                list.Add((name, ResolveTarget(path)));
+            }
+        }
+        catch (Exception ex) when (ex is UnauthorizedAccessException or IOException) { }
+        return list;
+    }
+
+    public IReadOnlyList<StartupTaskInfo> ReadLogonTasks()
+    {
+        var root = tasksDirectory ?? Path.Combine(Environment.SystemDirectory, "Tasks");
+        var list = new List<StartupTaskInfo>();
+        if (!Directory.Exists(root)) return list;
+
+        var options = new EnumerationOptions { RecurseSubdirectories = true, IgnoreInaccessible = true };
+        foreach (var path in Directory.EnumerateFiles(root, "*", options))
+        {
+            var fullName = "\\" + Path.GetRelativePath(root, path);
+            if (fullName.StartsWith(@"\Microsoft\", StringComparison.OrdinalIgnoreCase)) continue;
+            try
+            {
+                if (ParseLogonTask(fullName, XDocument.Load(path)) is { } task)
+                    list.Add(task);
+            }
+            catch (Exception ex) when (ex is UnauthorizedAccessException or IOException or XmlException) { }
+        }
+        return list;
+    }
+
+    /// <summary>Null unless the task definition has a logon trigger.</summary>
+    internal static StartupTaskInfo? ParseLogonTask(string fullName, XDocument document)
+    {
+        var task = document.Root;
+        if (task is null) return null;
+        var ns = task.Name.Namespace;
+        if (task.Element(ns + "Triggers")?.Element(ns + "LogonTrigger") is null) return null;
+
+        var exec = task.Element(ns + "Actions")?.Element(ns + "Exec");
+        var enabled = !string.Equals(
+            task.Element(ns + "Settings")?.Element(ns + "Enabled")?.Value.Trim(), "false", StringComparison.OrdinalIgnoreCase);
+        return new StartupTaskInfo(
+            fullName,
+            exec?.Element(ns + "Command")?.Value.Trim() ?? "(COM)",
+            exec?.Element(ns + "Arguments")?.Value.Trim() ?? string.Empty,
+            enabled);
+    }
+
+    public byte[]? ReadApproved(StartupSourceKind source, string name)
     {
         try
         {
-            using var runKey = root.OpenSubKey(RunSubKey);
-            if (runKey is null) return;
-            using var approvedKey = root.OpenSubKey(ApprovedRunSubKey);
-
-            foreach (var name in runKey.GetValueNames())
-            {
-                if (string.IsNullOrWhiteSpace(name)) continue;
-                var cmd = runKey.GetValue(name)?.ToString();
-                if (string.IsNullOrWhiteSpace(cmd)) continue;
-                var exe = ExtractExecutablePath(cmd);
-                var approvedBytes = approvedKey?.GetValue(name) as byte[];
-                var enabled = ParseStartupApprovedEnabled(approvedBytes);
-                var sig = File.Exists(exe) ? FileTrust.Check(exe) : "unavailable";
-                output.Add(new($"{rootName}:{name}", name, cmd, exe, rootName, RunSubKey, enabled, sig));
-            }
+            using var key = Hive(source).OpenSubKey(ApprovedSubKey(source));
+            return key?.GetValue(name) as byte[];
         }
-        catch (Exception ex) when (ex is UnauthorizedAccessException or System.Security.SecurityException or IOException) { }
+        catch (Exception ex) when (ex is UnauthorizedAccessException or System.Security.SecurityException or IOException)
+        {
+            return null;
+        }
+    }
+
+    public bool WriteApproved(StartupSourceKind source, string name, byte[] value)
+    {
+        try
+        {
+            using var key = Hive(source).CreateSubKey(ApprovedSubKey(source), writable: true);
+            key.SetValue(name, value, RegistryValueKind.Binary);
+            return true;
+        }
+        catch (Exception ex) when (ex is UnauthorizedAccessException or System.Security.SecurityException or IOException)
+        {
+            return false;
+        }
+    }
+
+    public bool SetTaskEnabled(string fullName, bool enabled)
+    {
+        var info = new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "schtasks.exe"))
+        {
+            UseShellExecute = false,
+            CreateNoWindow = true
+        };
+        info.ArgumentList.Add("/Change");
+        info.ArgumentList.Add("/TN");
+        info.ArgumentList.Add(fullName);
+        info.ArgumentList.Add(enabled ? "/ENABLE" : "/DISABLE");
+
+        try
+        {
+            using var process = Process.Start(info);
+            return process is not null && process.WaitForExit(15000) && process.ExitCode == 0;
+        }
+        catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or IOException)
+        {
+            return false;
+        }
+    }
+
+    private static string ResolveTarget(string path)
+    {
+        if (!path.EndsWith(".lnk", StringComparison.OrdinalIgnoreCase)) return path;
+        try
+        {
+            var target = LnkTargetParser.Parse(File.ReadAllBytes(path)).TargetPath;
+            return string.IsNullOrWhiteSpace(target) ? path : target;
+        }
+        catch (Exception ex) when (ex is UnauthorizedAccessException or IOException)
+        {
+            return path;
+        }
     }
 }
