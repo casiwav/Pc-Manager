@@ -2047,7 +2047,7 @@
                                     </DataGridTemplateColumn.CellTemplate>
                                 </DataGridTemplateColumn>
                                 <DataGridTextColumn Header="APPLICATION" Binding="{Binding Name}" Width="200" FontWeight="SemiBold" />
-                                <DataGridTextColumn Header="SCOPE" Binding="{Binding Scope}" Width="75" FontFamily="Consolas" Foreground="#A3A3A3" />
+                                <DataGridTextColumn Header="SCOPE" Binding="{Binding Scope}" Width="120" FontFamily="Consolas" Foreground="#A3A3A3" />
                                 <DataGridTemplateColumn Header="SIGNATURE" Width="130">
                                     <DataGridTemplateColumn.CellTemplate>
                                         <DataTemplate>
@@ -2838,6 +2838,8 @@
                                         <Button x:Name="BtnStorageAnalyze" Content="Analyze Disk" Style="{StaticResource PrimaryButton}" Height="30" Margin="0,0,8,6" Click="OnStorageAnalyzeClick" />
                                         <Button x:Name="BtnStorageFindDupes" Content="Find Duplicates" Style="{StaticResource GhostButton}" Height="30" Margin="0,0,8,6" Click="OnStorageFindDuplicatesClick" />
                                         <Button x:Name="BtnStorageCancel" Content="Cancel" Style="{StaticResource GhostButton}" Height="30" Margin="0,0,8,6" Click="OnStorageCancelClick" />
+                                        <Button x:Name="BtnStorageSelectExtras" Content="Select extra copies" Style="{StaticResource GhostButton}" Height="30" Margin="0,0,8,6" Click="OnStorageSelectExtrasClick" />
+                                        <Button x:Name="BtnStorageClearSelection" Content="Clear selection" Style="{StaticResource GhostButton}" Height="30" Margin="0,0,8,6" Click="OnStorageClearSelectionClick" />
                                         <Button x:Name="BtnStorageTrashDupes" Content="Move Selected Duplicates to Recycle Bin" Style="{StaticResource DangerButton}" Height="30" Margin="0,0,0,6" Click="OnStorageTrashDuplicatesClick" />
                                     </WrapPanel>
                                     <TextBlock x:Name="StorageAnalysisStatusText" Text="Ready." FontSize="11.5" Foreground="#D4D4D4" TextWrapping="Wrap" Margin="0,0,0,8" />
@@ -2862,9 +2864,15 @@
                                             </DataGrid.Columns>
                                         </DataGrid>
                                     </Grid>
-                                    <DataGrid x:Name="StorageDuplicatesGrid" Style="{StaticResource DarkDataGrid}" AutoGenerateColumns="False" MaxHeight="170">
+                                    <DataGrid x:Name="StorageDuplicatesGrid" Style="{StaticResource DarkDataGrid}" AutoGenerateColumns="False" IsReadOnly="False" MaxHeight="170">
                                         <DataGrid.Columns>
-                                            <DataGridCheckBoxColumn Header="SEL" Binding="{Binding IsSelected}" Width="48" />
+                                            <DataGridTemplateColumn Header="SEL" Width="48">
+                                                <DataGridTemplateColumn.CellTemplate>
+                                                    <DataTemplate>
+                                                        <CheckBox IsChecked="{Binding IsSelected, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                                    </DataTemplate>
+                                                </DataGridTemplateColumn.CellTemplate>
+                                            </DataGridTemplateColumn>
                                             <DataGridTextColumn Header="FILE" Binding="{Binding FileName}" IsReadOnly="True" Width="160" />
                                             <DataGridTextColumn Header="KEEP" Binding="{Binding KeepBadge}" IsReadOnly="True" Width="80" />
                                             <DataGridTextColumn Header="SIZE" Binding="{Binding SizeText}" IsReadOnly="True" Width="90" />
@@ -2886,15 +2894,22 @@
                                         <Button x:Name="BtnRepairDism" Content="DISM /RestoreHealth" Style="{StaticResource GhostButton}" Height="30" Margin="0,0,8,6" Click="OnRepairDismRestoreClick" />
                                         <Button x:Name="BtnRepairDismAnalyze" Content="DISM /AnalyzeComponentStore" Style="{StaticResource GhostButton}" Height="30" Margin="0,0,8,6" Click="OnRepairDismAnalyzeClick"
                                                 ToolTip="Analyzes Windows WinSxS component store only (read-only; does not touch game caches)." />
-                                        <Button x:Name="BtnRepairIconCache" Content="Rebuild Icon &amp; Font Cache" Style="{StaticResource GhostButton}" Height="30" Margin="0,0,0,6" Click="OnRepairIconCacheClick" />
+                                        <Button x:Name="BtnRepairIconCache" Content="Rebuild Icon &amp; Font Cache" Style="{StaticResource GhostButton}" Height="30" Margin="0,0,8,6" Click="OnRepairIconCacheClick" />
+                                        <Button x:Name="BtnRepairCancel" Content="Cancel" Style="{StaticResource GhostButton}" Height="30" Margin="0,0,0,6" IsEnabled="False" Click="OnRepairCancelClick" />
                                     </WrapPanel>
                                     <CheckBox x:Name="ChkDeepProtectGameCaches" IsChecked="True"
                                               Content="Protect Game &amp; GPU Shader Caches (auto-uncheck protected &amp; excluded apps)"
                                               Foreground="#D4D4D4" FontSize="11.5" Margin="0,0,0,8"
                                               Checked="OnCacheProtectionChanged" Unchecked="OnCacheProtectionChanged" />
-                                    <DataGrid x:Name="DeepCleanTargetsGrid" Style="{StaticResource DarkDataGrid}" AutoGenerateColumns="False" MaxHeight="160" Margin="0,0,0,8">
+                                    <DataGrid x:Name="DeepCleanTargetsGrid" Style="{StaticResource DarkDataGrid}" AutoGenerateColumns="False" IsReadOnly="False" MaxHeight="160" Margin="0,0,0,8">
                                         <DataGrid.Columns>
-                                            <DataGridCheckBoxColumn Header="SEL" Binding="{Binding IsSelected}" Width="48" />
+                                            <DataGridTemplateColumn Header="SEL" Width="48">
+                                                <DataGridTemplateColumn.CellTemplate>
+                                                    <DataTemplate>
+                                                        <CheckBox IsChecked="{Binding IsSelected, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding CanSelect}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                                    </DataTemplate>
+                                                </DataGridTemplateColumn.CellTemplate>
+                                            </DataGridTemplateColumn>
                                             <DataGridTextColumn Header="TARGET" Binding="{Binding Name}" IsReadOnly="True" Width="210" />
                                             <DataGridTextColumn Header="CATEGORY" Binding="{Binding Category}" IsReadOnly="True" Width="130" />
                                             <DataGridTextColumn Header="SIZE" Binding="{Binding SizeText}" IsReadOnly="True" Width="90" />
@@ -3110,6 +3125,7 @@
                                         <Button x:Name="BtnRemoveExtension" Content="Remove Selected Extension" Style="{StaticResource DangerButton}" Margin="0,0,8,6" Click="OnRemoveExtensionClick" />
                                         <Button Content="Select All" Style="{StaticResource GhostButton}" Margin="0,0,0,6" Click="OnSelectAllExtensionsClick" />
                                     </WrapPanel>
+                                    <TextBlock x:Name="ExtensionsStatusText" FontSize="11.5" Foreground="#D4D4D4" TextWrapping="Wrap" Margin="0,0,0,6" />
                                     <DataGrid x:Name="CamMicGrid" Style="{StaticResource DarkDataGrid}" AutoGenerateColumns="False" IsReadOnly="True" MaxHeight="140" Margin="0,0,0,8">
                                         <DataGrid.RowStyle>
                                             <Style TargetType="DataGridRow">
@@ -3191,6 +3207,7 @@
                                         <Button x:Name="BtnCleanLeftovers" Content="Clean Selected Leftovers" Style="{StaticResource DangerButton}" Margin="0,0,8,6" Click="OnCleanAppLeftoversClick" />
                                         <Button Content="Select All" Style="{StaticResource GhostButton}" Margin="0,0,0,6" Click="OnSelectAllLeftoversClick" />
                                     </WrapPanel>
+                                    <TextBlock x:Name="UninstallerStatusText" FontSize="11.5" Foreground="#D4D4D4" TextWrapping="Wrap" Margin="0,0,0,6" />
                                     <DataGrid x:Name="InstalledAppsGrid" Style="{StaticResource DarkDataGrid}" AutoGenerateColumns="False" IsReadOnly="True" MaxHeight="150" Margin="0,0,0,8">
                                         <DataGrid.Columns>
                                             <DataGridTextColumn Header="NAME" Binding="{Binding DisplayName}" Width="220" />

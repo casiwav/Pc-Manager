@@ -4,6 +4,8 @@ using System.IO;
 using System.Management;
 using System.Text.RegularExpressions;
 using Fosheptic.Scanner.Analysis;
+using Fosheptic.Scanner.UI;
+using System.Text;
 
 namespace Fosheptic.Scanner.SystemTools;
 
@@ -395,7 +397,67 @@ internal sealed partial class DeepSystemCleanerAndRepair
         return new RepairExecutionResult(RepairCommandKind.RebuildIconAndFontCache, true, 0, summary, output);
     }
 
-    private static async Task<RepairExecutionResult> RunStreamingProcessAsync(
+    internal static ProcessStartInfo BuildRepairStartInfo(RepairCommandKind kind, string fileName, string arguments)
+    {
+        var psi = new ProcessStartInfo
+        {
+            FileName = fileName,
+            Arguments = arguments,
+            UseShellExecute = false,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            CreateNoWindow = true
+        };
+        // sfc.exe writes UTF-16 when its output is redirected.
+        if (kind == RepairCommandKind.SfcScanNow)
+        {
+            psi.StandardOutputEncoding = Encoding.Unicode;
+            psi.StandardErrorEncoding = Encoding.Unicode;
+        }
+        return psi;
+    }
+
+    /// <summary>
+    /// Exit code 0 from SFC does not mean the files are fine, so its own closing message is shown:
+    /// the lines after the last progress line, whatever the Windows language is.
+    /// </summary>
+    internal static (bool Success, string Summary) SummarizeRepair(
+        RepairCommandKind kind,
+        int exitCode,
+        IReadOnlyList<string> output)
+    {
+        if (kind != RepairCommandKind.SfcScanNow)
+        {
+            return exitCode == 0
+                ? (true, UiText.Pick($"{kind} tamamlandı (çıkış kodu 0).", $"{kind} completed successfully (exit code 0)."))
+                : (false, UiText.Pick($"{kind} {exitCode} koduyla çıktı.", $"{kind} exited with code {exitCode}."));
+        }
+
+        var lastProgress = -1;
+        for (var i = 0; i < output.Count; i++)
+        {
+            if (TryParsePercent(output[i]) is not null)
+                lastProgress = i;
+        }
+        var closing = lastProgress >= 0
+            ? output.Skip(lastProgress + 1).ToList()
+            : output.TakeLast(3).ToList();
+        var message = string.Join(" ", closing);
+
+        // Only the known English and Turkish wordings; other languages still show the message itself.
+        var unrepaired = message.Contains("unable to", StringComparison.OrdinalIgnoreCase) ||
+                         message.Contains("could not", StringComparison.OrdinalIgnoreCase) ||
+                         message.Contains("onaramadı", StringComparison.OrdinalIgnoreCase) ||
+                         message.Contains("gerçekleştiremedi", StringComparison.OrdinalIgnoreCase);
+        var shown = message.Length > 0
+            ? message
+            : UiText.Pick("(mesaj yok)", "(no message)");
+        return (exitCode == 0 && !unrepaired, UiText.Pick(
+            $"SFC bitti (çıkış kodu {exitCode}). Windows'un mesajı: {shown}",
+            $"SFC finished (exit code {exitCode}). Windows says: {shown}"));
+    }
+
+    internal static async Task<RepairExecutionResult> RunStreamingProcessAsync(
         RepairCommandKind kind,
         string fileName,
         string arguments,
@@ -406,15 +468,7 @@ internal sealed partial class DeepSystemCleanerAndRepair
             return new RepairExecutionResult(kind, false, -1, "Supported on Windows only.", ["Supported on Windows only."]);
 
         var output = new List<string>();
-        var psi = new ProcessStartInfo
-        {
-            FileName = fileName,
-            Arguments = arguments,
-            UseShellExecute = false,
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-            CreateNoWindow = true
-        };
+        var psi = BuildRepairStartInfo(kind, fileName, arguments);
 
         using var process = new Process { StartInfo = psi, EnableRaisingEvents = true };
         try
@@ -445,14 +499,22 @@ internal sealed partial class DeepSystemCleanerAndRepair
         var stdoutTask = ReadStreamAsync(process.StandardOutput, isError: false, output, progress, cancellationToken);
         var stderrTask = ReadStreamAsync(process.StandardError, isError: true, output, progress, cancellationToken);
 
-        await Task.WhenAll(stdoutTask, stderrTask).ConfigureAwait(false);
-        await process.WaitForExitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            await Task.WhenAll(stdoutTask, stderrTask).ConfigureAwait(false);
+            await process.WaitForExitAsync(cancellationToken).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException)
+        {
+            // The registration above has killed the process tree.
+        }
 
-        var ok = process.ExitCode == 0;
-        var summary = ok
-            ? $"{kind} completed successfully (exit code 0)."
-            : $"{kind} exited with code {process.ExitCode}.";
+        if (cancellationToken.IsCancellationRequested)
+        {
+            return new RepairExecutionResult(kind, false, -1, UiText.Pick($"{kind} iptal edildi.", $"{kind} cancelled."), output);
+        }
 
+        var (ok, summary) = SummarizeRepair(kind, process.ExitCode, output);
         return new RepairExecutionResult(kind, ok, process.ExitCode, summary, output);
     }
 
@@ -542,34 +604,43 @@ internal sealed partial class DeepSystemCleanerAndRepair
         if (!OperatingSystem.IsWindows())
             return new RestorePointOperationResult(false, "Windows System Restore is supported on Windows only.");
 
+        return CreateRestorePoint(description, ListRestorePoints, text => InvokeCreateRestorePoint(text, restorePointType, eventType));
+    }
+
+    /// <summary>
+    /// Windows returns success even when it skips the point (one per 24 hours by default), so the newest
+    /// sequence number is compared before and after.
+    /// </summary>
+    internal static RestorePointOperationResult CreateRestorePoint(
+        string description,
+        Func<IReadOnlyList<RestorePointInfo>> list,
+        Func<string, uint> create)
+    {
         if (string.IsNullOrWhiteSpace(description))
-            return new RestorePointOperationResult(false, "Restore point description is required.");
+            return new RestorePointOperationResult(false, UiText.Pick("Geri yükleme noktası için bir açıklama girin.", "Restore point description is required."));
 
         try
         {
-            var scope = new ManagementScope(@"\\.\root\default");
-            scope.Connect();
+            var before = list().Select(r => r.SequenceNumber).DefaultIfEmpty().Max();
+            var returnVal = create(description.Trim());
+            if (returnVal != 0)
+                return new RestorePointOperationResult(false, UiText.Pick($"Geri yükleme noktası oluşturulamadı (WMI kodu {returnVal}).", $"CreateRestorePoint failed with WMI return code {returnVal}."));
 
-            using var systemRestoreClass = new ManagementClass(scope, new ManagementPath("SystemRestore"), null);
-            using var inParams = systemRestoreClass.GetMethodParameters("CreateRestorePoint");
-            inParams["Description"] = description.Trim();
-            inParams["RestorePointType"] = restorePointType;
-            inParams["EventType"] = eventType;
+            var after = list().Select(r => r.SequenceNumber).DefaultIfEmpty().Max();
+            if (after > before)
+                return new RestorePointOperationResult(true, UiText.Pick("Geri yükleme noktası oluşturuldu.", "Restore point created."), after);
 
-            using var outParams = systemRestoreClass.InvokeMethod("CreateRestorePoint", inParams, null);
-            var returnVal = Convert.ToUInt32(outParams?["ReturnValue"] ?? 1u, CultureInfo.InvariantCulture);
-
-            if (returnVal == 0)
-            {
-                var latest = ListRestorePoints().FirstOrDefault();
-                return new RestorePointOperationResult(true, "Restore point created successfully.", latest?.SequenceNumber);
-            }
-
-            return new RestorePointOperationResult(false, $"CreateRestorePoint failed with WMI return code {returnVal}.");
+            return after == 0
+                ? new RestorePointOperationResult(false, UiText.Pick(
+                    "Windows başarılı dedi ama nokta listede görünmüyor. Sistem Korumasının açık olduğunu kontrol edin.",
+                    "Windows reported success but no restore point is listed. Check that System Protection is on."))
+                : new RestorePointOperationResult(false, UiText.Pick(
+                    "Yeni geri yükleme noktası oluşturulmadı. Windows, son 24 saatte bir nokta yapıldıysa yenisini atlar.",
+                    "No new restore point was made. Windows skips it when one was already made in the last 24 hours."));
         }
         catch (UnauthorizedAccessException)
         {
-            return new RestorePointOperationResult(false, "Administrator privileges are required to create a Windows Restore Point.");
+            return new RestorePointOperationResult(false, UiText.Pick("Geri yükleme noktası için yönetici izni gerekir.", "Administrator privileges are required to create a Windows Restore Point."));
         }
         catch (ManagementException mex)
         {
@@ -579,6 +650,21 @@ internal sealed partial class DeepSystemCleanerAndRepair
         {
             return new RestorePointOperationResult(false, $"Failed to create restore point: {ex.Message}");
         }
+    }
+
+    private static uint InvokeCreateRestorePoint(string description, uint restorePointType, uint eventType)
+    {
+        var scope = new ManagementScope(@"\\.\root\default");
+        scope.Connect();
+
+        using var systemRestoreClass = new ManagementClass(scope, new ManagementPath("SystemRestore"), null);
+        using var inParams = systemRestoreClass.GetMethodParameters("CreateRestorePoint");
+        inParams["Description"] = description;
+        inParams["RestorePointType"] = restorePointType;
+        inParams["EventType"] = eventType;
+
+        using var outParams = systemRestoreClass.InvokeMethod("CreateRestorePoint", inParams, null);
+        return Convert.ToUInt32(outParams?["ReturnValue"] ?? 1u, CultureInfo.InvariantCulture);
     }
 
     private static (int FileCount, long SizeBytes) MeasureDirectory(string dirPath)
