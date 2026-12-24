@@ -12,6 +12,20 @@ namespace Fosheptic.Scanner.SystemTools;
 
 internal sealed record AutoStartOperationResult(bool Success, bool IsEnabled, string Message);
 
+internal sealed record AutoStartTaskState(
+    bool Exists,
+    bool Enabled = true,
+    string? CommandPath = null,
+    string? Arguments = null,
+    bool DisallowStartOnBattery = false,
+    bool StopOnBattery = false,
+    string? ExecutionTimeLimit = "PT0S");
+
+internal enum AutoStartAction { None, Register, Remove }
+
+/// <summary>What app start should do: the setting to keep, the task action, and the exe the task should run.</summary>
+internal sealed record AutoStartPlan(bool Setting, AutoStartAction Action, string? TargetPath = null);
+
 internal static class WindowsAutoStartService
 {
     internal const string TaskName = "FoshepticAutoStart";
@@ -57,6 +71,90 @@ internal static class WindowsAutoStartService
                 hasTray = true;
         }
         return hasTray;
+    }
+
+    /// <summary>
+    /// settings.json is the source of truth. Only when the choice was never recorded (an upgrade from 1.2.0)
+    /// does an existing task turn the setting on. A task the user disabled in Task Scheduler is left alone.
+    /// </summary>
+    internal static AutoStartPlan Plan(
+        bool setting,
+        bool choiceRecorded,
+        AutoStartTaskState task,
+        string? currentExe,
+        Func<string, bool> fileExists)
+    {
+        if (!task.Exists)
+            return setting ? new(true, AutoStartAction.Register, currentExe) : new(false, AutoStartAction.None);
+
+        if (!setting && choiceRecorded)
+            return new(false, AutoStartAction.Remove);
+
+        var registered = task.CommandPath?.Trim().Trim('"');
+        var targetMissing = string.IsNullOrWhiteSpace(registered) || !fileExists(registered);
+        var wrong = targetMissing ||
+                    task.DisallowStartOnBattery ||
+                    task.StopOnBattery ||
+                    !string.Equals(task.ExecutionTimeLimit, "PT0S", StringComparison.OrdinalIgnoreCase) ||
+                    !string.Equals(task.Arguments?.Trim(), "--tray", StringComparison.OrdinalIgnoreCase);
+
+        return task.Enabled && wrong
+            ? new(true, AutoStartAction.Register, targetMissing ? currentExe : registered)
+            : new(true, AutoStartAction.None);
+    }
+
+    /// <summary>Reads the registered task. Returns null when Task Scheduler cannot be queried.</summary>
+    internal static AutoStartTaskState? ReadTaskState()
+    {
+        if (!OperatingSystem.IsWindows())
+            return null;
+
+        object? service = null, rootFolder = null, task = null, def = null, settings = null, actions = null, action = null;
+        try
+        {
+            if (!TryConnectScheduleService(out service, out rootFolder))
+                return null;
+
+            try
+            {
+                task = InvokeComMethod(rootFolder!, "GetTask", TaskName);
+            }
+            catch (Exception ex) when (IsComNotFound(ex))
+            {
+                return new AutoStartTaskState(Exists: false);
+            }
+
+            if (task is null)
+                return new AutoStartTaskState(Exists: false);
+
+            def = GetComProperty(task, "Definition")!;
+            settings = GetComProperty(def, "Settings")!;
+            actions = GetComProperty(def, "Actions")!;
+            action = actions.GetType().InvokeMember("Item", BindingFlags.GetProperty, null, actions, [1])!;
+
+            return new AutoStartTaskState(
+                Exists: true,
+                Enabled: GetComProperty(settings, "Enabled") is true,
+                CommandPath: GetComProperty(action, "Path")?.ToString(),
+                Arguments: GetComProperty(action, "Arguments")?.ToString(),
+                DisallowStartOnBattery: GetComProperty(settings, "DisallowStartIfOnBatteries") is true,
+                StopOnBattery: GetComProperty(settings, "StopIfGoingOnBatteries") is true,
+                ExecutionTimeLimit: GetComProperty(settings, "ExecutionTimeLimit")?.ToString());
+        }
+        catch
+        {
+            return null;
+        }
+        finally
+        {
+            ReleaseCom(action);
+            ReleaseCom(actions);
+            ReleaseCom(settings);
+            ReleaseCom(def);
+            ReleaseCom(task);
+            ReleaseCom(rootFolder);
+            ReleaseCom(service);
+        }
     }
 
     public static string BuildTaskXml(string exePath, string? userId = null)
