@@ -200,8 +200,8 @@ public partial class ScanWindow : Window
 
         if (WindowState == WindowState.Minimized)
             StopHealthAutoRefresh();
-        else if (IsVisible && (PanelOverview.Visibility == Visibility.Visible || PanelHealth.Visibility == Visibility.Visible))
-            StartHealthAutoRefresh();
+        else
+            ResumeSamplingForVisiblePanel();
     }
 
     private void OnSurfaceMouseMove(object sender, MouseEventArgs args)
@@ -259,6 +259,7 @@ public partial class ScanWindow : Window
         _miniHud?.Close();
         _commandDock?.Close();
         _gpuFanControl.Dispose();
+        _gameMode.Dispose(); // puts the power plan back if a game is still running
         DisposeTrayAndAutoOptimizer();
         base.OnClosed(args);
     }
@@ -289,6 +290,7 @@ public partial class ScanWindow : Window
         {
             Entry.ActiveSingleInstance?.StartListeningForActivation(() => Dispatcher.InvokeAsync(RestoreFromTray));
             _ = _gpuFanControl.ApplySavedProfileIfEnabled();
+            _ = Task.Run(() => _gameMode.RecoverUnrestoredBackup());
             InitializeLanguage();
             InitializeStaticStudioData();
             InitializeTrayAndAutoOptimizer();
@@ -364,6 +366,18 @@ public partial class ScanWindow : Window
         WelcomeSplashOverlay.Visibility = Visibility.Collapsed;
     }
 
+    /// <summary>Drops the product name, then the scan line, when the top bar buttons leave no room for them.</summary>
+    private void OnTopBarLayoutChanged(object sender, SizeChangedEventArgs args)
+    {
+        const double LogoWidth = 28, TitleWidth = 165, PillMargin = 10, MinMetaWidth = 60;
+        var room = TopBarIdentityColumn.ActualWidth - LogoWidth - HeaderVerdictPill.ActualWidth - PillMargin;
+        var showTitle = room >= TitleWidth;
+        TopBarTitle.Visibility = showTitle ? Visibility.Visible : Visibility.Collapsed;
+        if (showTitle) room -= TitleWidth;
+        HeaderScanMeta.Visibility = room >= MinMetaWidth ? Visibility.Visible : Visibility.Collapsed;
+        HeaderScanMeta.MaxWidth = Math.Max(0, room);
+    }
+
     private void ShowEmptyOverviewState()
     {
         _activeRecord = null;
@@ -376,7 +390,8 @@ public partial class ScanWindow : Window
         var neutral = ShellHelpers.GetSeverityVisual("info");
         HeaderVerdictPill.Background = neutral.Bg;
         HeaderVerdictPill.BorderBrush = neutral.Border;
-        HeaderVerdictText.Text = UiText.Pick("v1.1.7 · YEREL", "v1.1.7 · LOCAL");
+        var version = typeof(ScanWindow).Assembly.GetName().Version?.ToString(3) ?? "?";
+        HeaderVerdictText.Text = UiText.Pick($"v{version} · YEREL", $"v{version} · LOCAL");
         HeaderVerdictText.Foreground = neutral.Fg;
         HeaderRiskScoreText.Text = string.Empty;
         HeaderScanMeta.Text = UiText.Pick("Hazır · Yerel teşhis", "Ready · Local diagnostics");
@@ -427,12 +442,21 @@ public partial class ScanWindow : Window
         {
             _running = false;
             StopShine();
-            Close();
+            await LeaveCancelledScanAsync();
         }
         catch (Exception ex)
         {
             ReportFatalFailure($"[S999] {UiText.Pick("Tarama tamamlanamadı", "Scan failed")}: {ex.Message}");
         }
+    }
+
+    private async Task LeaveCancelledScanAsync()
+    {
+        // Never leave the window in compact mode: with "minimise to tray", Close() only hides it.
+        if (!_forceExit && (_activeRecord is not null || _settings.Load().MinimizeToTray))
+            await ExpandToStudioAsync();
+        if (_forceExit || _activeRecord is null)
+            Close();
     }
 
     internal void ReportFatalFailure(string message)
@@ -506,6 +530,7 @@ public partial class ScanWindow : Window
         StudioView.Opacity = 0;
         StudioView.Visibility = Visibility.Visible;
         await WindowAnimations.FadeAsync(StudioView, 0, 1, 180);
+        ResumeSamplingForVisiblePanel();
         SystemTools.AppFootprintOptimizer.TrimSelfMemory(fullGc: false);
     }
 
@@ -583,8 +608,6 @@ public partial class ScanWindow : Window
         BtnExportRedacted.IsEnabled = true;
 
         var verdictVisual = ShellHelpers.GetVerdictVisual(_activeTriage.VerdictKey);
-        var verdictLabel = string.IsNullOrWhiteSpace(_activeTriage.VerdictLabel) ? verdictVisual.Label : _activeTriage.VerdictLabel;
-
         // Calm, non-alarmist top-bar pill (never screaming CRITICAL · 92/100)
         if (_activeTriage.SuspiciousCount == 0)
         {
@@ -612,7 +635,7 @@ public partial class ScanWindow : Window
         BadgeUsbText.Text = _activeUsb.Devices.Count.ToString(CultureInfo.InvariantCulture);
 
         KpiTotalEvidence.Text = record.EvidenceCount.ToString(CultureInfo.InvariantCulture);
-        KpiOsNoiseNote.Text = $"{UiText.Pick("Doğrulanmış Windows OS", "Verified Windows OS")}: {_activeTriage.WindowsOsCount}";
+        KpiOsNoiseNote.Text = $"{UiText.Pick("Windows dosyası", "Windows files")}: {_activeTriage.WindowsOsCount}";
         KpiIndicators.Text = record.IndicatorCount.ToString(CultureInfo.InvariantCulture);
         KpiDirectMatchesNote.Text = $"{UiText.Pick("Şüpheli", "Suspicious")}: {_activeTriage.SuspiciousCount}";
         KpiCollectors.Text = $"{record.AssessedCollectors}/{record.TotalCollectors}";
@@ -621,7 +644,7 @@ public partial class ScanWindow : Window
 
         OverviewVerdictTitle.Text = verdictVisual.Label;
         OverviewVerdictSummary.Text = !UiText.IsEn
-            ? $"{record.EvidenceCount} telemetri kaydı ve 95 imza üzerinden değerlendirildi; {(_activeTriage.SuspiciousCount == 0 ? "şüpheli anomali tespit edilmedi" : $"{_activeTriage.SuspiciousCount} şüpheli bulgu incelenmeli")}."
+            ? ShellHelpers.LocalizeVerdictSummary(_activeTriage.VerdictSummary, record.EvidenceCount, _activeTriage.SuspiciousCount, turkish: true)
             : (string.IsNullOrWhiteSpace(_activeTriage.VerdictSummary) ? record.Summary : _activeTriage.VerdictSummary);
         OverviewRiskBadge.Background = verdictVisual.Bg;
         OverviewRiskBadge.BorderBrush = verdictVisual.Border;
@@ -683,7 +706,7 @@ public partial class ScanWindow : Window
             new("ALL", $"{UiText.Pick("Tüm Toplayıcılar", "All Collectors")} ({record.Analysis.Coverage.Length})")
         };
         foreach (var cov in record.Analysis.Coverage)
-            collectorOptions.Add(new CollectorOptionVm(cov.Id, $"{cov.Title} ({cov.Count})"));
+            collectorOptions.Add(new CollectorOptionVm(cov.Id, $"{ShellHelpers.LocalizeSource(cov.Title)} ({cov.Count})"));
         CollectorFilterCombo.ItemsSource = collectorOptions;
         CollectorFilterCombo.SelectedIndex = 0;
         _suppressSelectionEvents = false;
@@ -738,13 +761,13 @@ public partial class ScanWindow : Window
 
     private void OnNavChecked(object sender, RoutedEventArgs args)
     {
-        if (!IsLoaded || sender is not RadioButton rb || rb.Tag is not string tag) return;
+        if (_syncingNavigation || !IsLoaded || sender is not RadioButton rb || rb.Tag is not string tag) return;
         SwitchTab(tag);
     }
 
     private void OnSubNavChecked(object sender, RoutedEventArgs args)
     {
-        if (!IsLoaded || sender is not RadioButton rb || rb.Tag is not string tag) return;
+        if (_syncingNavigation || !IsLoaded || sender is not RadioButton rb || rb.Tag is not string tag) return;
         SwitchTab(tag);
     }
 
@@ -762,35 +785,7 @@ public partial class ScanWindow : Window
             _ => tag
         };
 
-        // Show appropriate section sub-tab pill bar
-        SubNavSecurity.Visibility = resolvedTag is "findings" or "securitycenter" or "pro-guard" or "pro-privacy" or "anticheat" or "inspector" or "evidence" or "thirdparty" or "usb"
-            ? Visibility.Visible : Visibility.Collapsed;
-        SubNavClean.Visibility = resolvedTag is "clean-repair" or "clean-disk" or "clean-apps" or "clean-unlock" or "performance" or "startup" or "deeptweaks"
-            ? Visibility.Visible : Visibility.Collapsed;
-        SubNavUpdates.Visibility = resolvedTag == "updateshub"
-            ? Visibility.Visible : Visibility.Collapsed;
-        SubNavSystem.Visibility = resolvedTag is "health" or "fancontrol" or "pro-net" or "pro-boot" or "netgamediag" or "diff" or "history" or "deepinspect" or "intel"
-            ? Visibility.Visible : Visibility.Collapsed;
-
-        // Sync sub-tab pill checked states cleanly
-        if (resolvedTag == "findings") SubSecFindings.IsChecked = true;
-        else if (resolvedTag == "securitycenter") SubSecDefender.IsChecked = true;
-        else if (resolvedTag == "pro-guard") SubSecGuard.IsChecked = true;
-        else if (resolvedTag == "pro-privacy") SubSecPrivacy.IsChecked = true;
-        else if (resolvedTag == "anticheat") SubSecIntegrity.IsChecked = true;
-        else if (resolvedTag == "inspector") SubSecInspector.IsChecked = true;
-        else if (resolvedTag == "clean-repair") SubCleanRepair.IsChecked = true;
-        else if (resolvedTag == "clean-disk") SubCleanDisk.IsChecked = true;
-        else if (resolvedTag == "clean-apps") SubCleanApps.IsChecked = true;
-        else if (resolvedTag == "clean-unlock") SubCleanUnlock.IsChecked = true;
-        else if (resolvedTag == "performance") SubCleanPerf.IsChecked = true;
-        else if (resolvedTag == "health") SubSysHealth.IsChecked = true;
-        else if (resolvedTag == "fancontrol") SubSysFanControl.IsChecked = true;
-        else if (resolvedTag == "pro-net") SubSysNet.IsChecked = true;
-        else if (resolvedTag == "pro-boot") SubSysBoot.IsChecked = true;
-        else if (resolvedTag == "netgamediag") SubSysNetDiag.IsChecked = true;
-        else if (resolvedTag == "diff") SubSysDiff.IsChecked = true;
-        else if (resolvedTag == "themestudio") NavThemeStudio.IsChecked = true;
+        SyncNavigation(resolvedTag);
 
         var panelTag = resolvedTag switch
         {
@@ -812,7 +807,7 @@ public partial class ScanWindow : Window
         CardStorageUpdateRemnants.Visibility = resolvedTag == "clean-repair" ? Visibility.Visible : Visibility.Collapsed;
         CardStorageDeepRepair.Visibility = resolvedTag == "clean-repair" ? Visibility.Visible : Visibility.Collapsed;
         CardStorageDisk.Visibility = resolvedTag == "clean-disk" ? Visibility.Visible : Visibility.Collapsed;
-        CardStorageBloatware.Visibility = Visibility.Collapsed;
+        CardStorageBloatware.Visibility = resolvedTag == "clean-apps" ? Visibility.Visible : Visibility.Collapsed;
 
         tag = panelTag;
 
@@ -1052,7 +1047,7 @@ public partial class ScanWindow : Window
         FindingDetailReason.Text = guidance.PlainExplanation;
         FindingDetailWhy.Text = item.WhyDangerous;
         FindingDetailAction.Text = string.IsNullOrWhiteSpace(item.ActionHint) ? string.Empty : $"{UiText.Pick("Öneri", "Action")}: {item.ActionHint}";
-        FindingDetailMeta.Text = $"Publisher: {item.Publisher} · Signature: {item.SignatureStatus} · Provenance: {item.Provenance}\nPath: {(item.HasPath ? item.Path : "—")} · SHA-256: {item.Sha256}";
+        FindingDetailMeta.Text = $"{UiText.Pick("Yayıncı", "Publisher")}: {item.Publisher} · {UiText.Pick("İmza", "Signature")}: {ShellHelpers.LocalizeSignature(item.SignatureStatus)} · {UiText.Pick("Köken", "Provenance")}: {item.Provenance}\n{UiText.Pick("Yol", "Path")}: {(item.HasPath ? item.Path : "—")} · SHA-256: {item.Sha256}";
         FindingDetailVerify.Text = string.IsNullOrWhiteSpace(item.VerifySteps) ? item.DetectionMethod : item.VerifySteps;
         CopyPsVerifyBtn.Visibility = string.IsNullOrWhiteSpace(item.VerifyPsCmd) ? Visibility.Collapsed : Visibility.Visible;
         CopyUsnVerifyBtn.Visibility = string.IsNullOrWhiteSpace(item.VerifyUsnCmd) ? Visibility.Collapsed : Visibility.Visible;
@@ -1144,9 +1139,10 @@ public partial class ScanWindow : Window
         EvDetailClassText.Text = guidance.SafetyBadge;
         EvDetailClassText.Foreground = row.ClassFg;
         EvDetailClassPill.Visibility = Visibility.Visible;
-        EvDetailReason.Text = $"{guidance.PlainExplanation}  ·  {row.ClassificationReason}";
+        // The classifier's reason is English only; the guidance sentence already covers it in Turkish.
+        EvDetailReason.Text = UiText.IsTurkish ? guidance.PlainExplanation : $"{guidance.PlainExplanation}  ·  {row.ClassificationReason}";
         EvDetailPath.Text = $"{UiText.Pick("Yol", "Path")}: {(row.HasPath ? row.FullPath : "—")}";
-        EvDetailMeta.Text = $"Publisher: {row.Publisher} · Signature: {row.SignatureLabel} · Provenance: {row.ProvenanceLabel} · Time: {row.ObservedAtText} · SHA-256: {row.Sha256}";
+        EvDetailMeta.Text = $"{UiText.Pick("Yayıncı", "Publisher")}: {row.Publisher} · {UiText.Pick("İmza", "Signature")}: {ShellHelpers.LocalizeSignature(row.SignatureLabel)} · {UiText.Pick("Köken", "Provenance")}: {row.ProvenanceLabel} · {UiText.Pick("Zaman", "Time")}: {row.ObservedAtText} · SHA-256: {row.Sha256}";
     }
 
     private void OnCopySelectedEvidencePathClick(object sender, RoutedEventArgs args)
@@ -1212,7 +1208,7 @@ public partial class ScanWindow : Window
         TpDetailClassPill.Visibility = Visibility.Visible;
         TpDetailReason.Text = $"{UiText.Pick("Neden", "Reason")}: {app.ClassificationReason}";
         TpDetailPath.Text = $"{UiText.Pick("Yol", "Path")}: {(app.HasPath ? app.BestPath : "—")}";
-        TpDetailMeta.Text = $"Publisher: {app.Publisher} · Signature: {app.Signature} · Sources: {app.SourcesText} · Runs: {app.RunCountText} · Last Seen: {app.LastObservedText} · SHA-256: {app.Sha256}";
+        TpDetailMeta.Text = $"{UiText.Pick("Yayıncı", "Publisher")}: {app.Publisher} · {UiText.Pick("İmza", "Signature")}: {ShellHelpers.LocalizeSignature(app.Signature)} · {UiText.Pick("Kaynaklar", "Sources")}: {app.SourcesText} · {UiText.Pick("Çalıştırma", "Runs")}: {app.RunCountText} · {UiText.Pick("Son Görülme", "Last Seen")}: {app.LastObservedText} · SHA-256: {app.Sha256}";
     }
 
     private void OnCopyThirdPartyPathClick(object sender, RoutedEventArgs args)
@@ -1303,14 +1299,14 @@ public partial class ScanWindow : Window
     {
         if (UsbDevicesGrid.SelectedItem is not UsbDeviceVm d) return;
         UsbDetailTitle.Text = $"{d.Name}  —  {d.Vendor}  [{d.RiskBadgeText}]";
-        UsbDetailBody.Text = $"VID/PID: {d.VidPidDisplay} · First Seen: {d.FirstSeen} · Last Seen: {d.LastSeen}\nProvenance: {d.Provenance} · Summary: {d.Summary}";
+        UsbDetailBody.Text = $"VID/PID: {d.VidPidDisplay} · {UiText.Pick("İlk Görülme", "First Seen")}: {d.FirstSeen} · {UiText.Pick("Son Görülme", "Last Seen")}: {d.LastSeen}\n{UiText.Pick("Köken", "Provenance")}: {d.Provenance} · {UiText.Pick("Özet", "Summary")}: {d.Summary}";
     }
 
     private void OnExternalActivitySelectionChanged(object sender, SelectionChangedEventArgs args)
     {
         if (ExternalActivityGrid.SelectedItem is not ExternalActivityVm a) return;
         UsbDetailTitle.Text = $"{a.NameOrDrive}  [{a.TypeLabel}]";
-        UsbDetailBody.Text = $"Path: {(a.HasPath ? a.FullPath : "—")} · Ext: {a.Extension} · Time: {a.ObservedAtText}";
+        UsbDetailBody.Text = $"{UiText.Pick("Yol", "Path")}: {(a.HasPath ? a.FullPath : "—")} · {UiText.Pick("Uzantı", "Ext")}: {a.Extension} · {UiText.Pick("Zaman", "Time")}: {a.ObservedAtText}";
     }
 
     private void OnCopyUsbActivityPathClick(object sender, RoutedEventArgs args)
@@ -1418,9 +1414,9 @@ public partial class ScanWindow : Window
     private void OnHistorySelectionChanged(object sender, SelectionChangedEventArgs args)
     {
         if (HistoryGrid.SelectedItem is not ScanHistoryItemVm item) return;
-        HistoryDetailTitle.Text = $"{item.CreatedAtText}  ·  {item.VerdictLabel} (Score: {item.RiskScore}/100)  ·  {item.MachineName}";
+        HistoryDetailTitle.Text = $"{item.CreatedAtText}  ·  {item.VerdictLabel} ({UiText.Pick("Skor", "Score")}: {item.RiskScore}/100)  ·  {item.MachineName}";
         HistoryDetailSummary.Text = item.Summary;
-        HistoryDetailMeta.Text = $"Evidence: {item.EvidenceCount} · Indicators: {item.IndicatorCount} · Collectors: {item.CollectorsText} · Duration: {item.DurationText}\nFile: {item.FilePath}";
+        HistoryDetailMeta.Text = $"{UiText.Pick("Kanıt", "Evidence")}: {item.EvidenceCount} · {UiText.Pick("Gösterge", "Indicators")}: {item.IndicatorCount} · {UiText.Pick("Toplayıcılar", "Collectors")}: {item.CollectorsText} · {UiText.Pick("Süre", "Duration")}: {item.DurationText}\n{UiText.Pick("Dosya", "File")}: {item.FilePath}";
     }
 
     private void OnCompareSelectedHistoryClick(object sender, RoutedEventArgs args)

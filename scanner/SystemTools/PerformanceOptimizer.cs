@@ -42,12 +42,16 @@ internal sealed partial class PerformanceOptimizer
 
     private readonly IReadOnlyList<(string Id, string Label, string Description, string Path)>? _cacheTargetsOverride;
 
+    private readonly IPrivacyRegistryStore _registry;
+
     internal string BackupPath { get; }
 
     internal PerformanceOptimizer(
         string? backupPath = null,
-        IReadOnlyList<(string Id, string Label, string Path)>? cacheTargetsOverride = null)
+        IReadOnlyList<(string Id, string Label, string Path)>? cacheTargetsOverride = null,
+        IPrivacyRegistryStore? registryStore = null)
     {
+        _registry = registryStore ?? WindowsPrivacyRegistryStore.Instance;
         BackupPath = string.IsNullOrWhiteSpace(backupPath)
             ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "FOSHEPTIC", "backups", "perf-backup.json")
             : backupPath;
@@ -420,29 +424,20 @@ internal sealed partial class PerformanceOptimizer
 
         if (OperatingSystem.IsWindows())
         {
-            if (backup.PreviousAutoGameMode is int gm)
-            {
-                try
-                {
-                    using var k = Registry.CurrentUser.CreateSubKey(GameBarSubKey);
-                    k.SetValue(GameBarValue, gm, RegistryValueKind.DWord);
-                    notes.Add("Game Mode");
-                }
-                catch { okAll = false; }
-            }
-            if (backup.PreviousHwSchMode is int hg)
-            {
-                try
-                {
-                    using var k = Registry.LocalMachine.OpenSubKey(HagsSubKey, writable: true);
-                    k?.SetValue(HagsValue, hg, RegistryValueKind.DWord);
-                    notes.Add("HAGS");
-                }
-                catch { okAll = false; }
-            }
+            // null means the value did not exist when the backup was taken, so ours has to go.
+            if (RestoreDword(localMachine: false, GameBarSubKey, GameBarValue, backup.PreviousAutoGameMode))
+                notes.Add("Game Mode");
+            else
+                okAll = false;
+
+            if (RestoreDword(localMachine: true, HagsSubKey, HagsValue, backup.PreviousHwSchMode))
+                notes.Add("HAGS");
+            else
+                okAll = false;
+
             if (backup.PrivacyBackup is not null)
             {
-                var (privOk, privNotes) = PrivacyAndHostsManager.RestorePrivacyState(backup.PrivacyBackup);
+                var (privOk, privNotes) = PrivacyAndHostsManager.RestorePrivacyState(backup.PrivacyBackup, _registry);
                 if (!privOk) okAll = false;
                 notes.AddRange(privNotes);
             }
@@ -451,6 +446,15 @@ internal sealed partial class PerformanceOptimizer
         return new(okAll, notes.Count > 0
             ? $"Previous baseline restored ({string.Join(", ", notes)})."
             : "Could not restore previous settings.");
+    }
+
+    private bool RestoreDword(bool localMachine, string subKey, string valueName, int? previous)
+    {
+        if (previous is int value)
+            return _registry.TryWriteDword(localMachine, subKey, valueName, value, out _);
+
+        return !_registry.ReadDword(localMachine, subKey, valueName).Exists
+               || _registry.TryDeleteValue(localMachine, subKey, valueName, out _);
     }
 
     internal PerfStatusSnapshot GetStatus()

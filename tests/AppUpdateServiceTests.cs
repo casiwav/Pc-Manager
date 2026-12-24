@@ -64,17 +64,17 @@ public sealed class AppUpdateServiceTests
     }
 
     [Theory]
-    [InlineData("https://api.github.com/repos/casicxn/fosheptic/releases/latest", true)]
-    [InlineData("https://github.com/casicxn/fosheptic/releases/download/v1.0.1/Fosheptic-Setup-1.0.1.exe", true)]
+    [InlineData("https://api.github.com/repos/casiwav/Pc-Manager/releases/latest", true)]
+    [InlineData("https://github.com/casiwav/Pc-Manager/releases/download/v1.0.1/Fosheptic-Setup-1.0.1.exe", true)]
     [InlineData("https://objects.githubusercontent.com/github-production-release-asset-2e65be/123", true)]
     [InlineData("https://release-assets.githubusercontent.com/github-production-release-asset/123/SHA256SUMS.txt", true)]
     [InlineData("https://github-releases.githubusercontent.com/123/Fosheptic-Setup-1.0.3.exe", true)]
-    [InlineData("http://api.github.com/repos/casicxn/fosheptic/releases/latest", false)]
-    [InlineData("http://github.com/casicxn/fosheptic/releases/latest", false)]
+    [InlineData("http://api.github.com/repos/casiwav/Pc-Manager/releases/latest", false)]
+    [InlineData("http://github.com/casiwav/Pc-Manager/releases/latest", false)]
     [InlineData("https://evil.com/Fosheptic-Setup-1.0.1.exe", false)]
     [InlineData("https://evil.github.com/Fosheptic-Setup-1.0.1.exe", false)]
-    [InlineData("https://github.com:8443/casicxn/fosheptic", false)]
-    [InlineData("https://user:pass@github.com/casicxn/fosheptic", false)]
+    [InlineData("https://github.com:8443/casiwav/Pc-Manager", false)]
+    [InlineData("https://user:pass@github.com/casiwav/Pc-Manager", false)]
     [InlineData("file:///C:/temp/Fosheptic-Setup-1.0.1.exe", false)]
     [InlineData("", false)]
     [InlineData(null, false)]
@@ -123,7 +123,7 @@ public sealed class AppUpdateServiceTests
             {
               "tag_name": "v1.0.1",
               "name": "Fosheptic 1.0.1",
-              "html_url": "https://github.com/casicxn/fosheptic/releases/tag/v1.0.1",
+              "html_url": "https://github.com/casiwav/Pc-Manager/releases/tag/v1.0.1",
               "body": "Bug fixes",
               "draft": false,
               "prerelease": false,
@@ -132,12 +132,12 @@ public sealed class AppUpdateServiceTests
                 {
                   "name": "Fosheptic-Setup-1.0.1.exe",
                   "size": 12345678,
-                  "browser_download_url": "https://github.com/casicxn/fosheptic/releases/download/v1.0.1/Fosheptic-Setup-1.0.1.exe"
+                  "browser_download_url": "https://github.com/casiwav/Pc-Manager/releases/download/v1.0.1/Fosheptic-Setup-1.0.1.exe"
                 },
                 {
                   "name": "SHA256SUMS.txt",
                   "size": 128,
-                  "browser_download_url": "https://github.com/casicxn/fosheptic/releases/download/v1.0.1/SHA256SUMS.txt"
+                  "browser_download_url": "https://github.com/casiwav/Pc-Manager/releases/download/v1.0.1/SHA256SUMS.txt"
                 }
               ]
             }
@@ -170,7 +170,7 @@ public sealed class AppUpdateServiceTests
                 {
                   "name": "SHA256SUMS.txt",
                   "size": 100,
-                  "browser_download_url": "https://github.com/casicxn/fosheptic/releases/download/v1.0.1/SHA256SUMS.txt"
+                  "browser_download_url": "https://github.com/casiwav/Pc-Manager/releases/download/v1.0.1/SHA256SUMS.txt"
                 }
               ]
             }
@@ -209,12 +209,12 @@ public sealed class AppUpdateServiceTests
                 {
                   "name": "Fosheptic-Setup-1.0.1.exe",
                   "size": 34,
-                  "browser_download_url": "https://github.com/casicxn/fosheptic/releases/download/v1.0.1/Fosheptic-Setup-1.0.1.exe"
+                  "browser_download_url": "https://github.com/casiwav/Pc-Manager/releases/download/v1.0.1/Fosheptic-Setup-1.0.1.exe"
                 },
                 {
                   "name": "SHA256SUMS.txt",
                   "size": 96,
-                  "browser_download_url": "https://github.com/casicxn/fosheptic/releases/download/v1.0.1/SHA256SUMS.txt"
+                  "browser_download_url": "https://github.com/casiwav/Pc-Manager/releases/download/v1.0.1/SHA256SUMS.txt"
                 }
               ]
             }
@@ -234,7 +234,7 @@ public sealed class AppUpdateServiceTests
                 };
             }
 
-            if (url == "https://github.com/casicxn/fosheptic/releases/download/v1.0.1/SHA256SUMS.txt")
+            if (url == "https://github.com/casiwav/Pc-Manager/releases/download/v1.0.1/SHA256SUMS.txt")
             {
                 return new HttpResponseMessage(HttpStatusCode.OK)
                 {
@@ -242,7 +242,7 @@ public sealed class AppUpdateServiceTests
                 };
             }
 
-            if (url == "https://github.com/casicxn/fosheptic/releases/download/v1.0.1/Fosheptic-Setup-1.0.1.exe")
+            if (url == "https://github.com/casiwav/Pc-Manager/releases/download/v1.0.1/Fosheptic-Setup-1.0.1.exe")
             {
                 var redirect = new HttpResponseMessage(HttpStatusCode.Found);
                 redirect.Headers.Location = new Uri("https://objects.githubusercontent.com/assets/Fosheptic-Setup-1.0.1.exe");
@@ -306,16 +306,16 @@ public sealed class AppUpdateServiceTests
             TagName: "v1.0.1",
             Version: "1.0.1",
             ReleaseName: "Fosheptic 1.0.1",
-            HtmlUrl: "https://github.com/casicxn/fosheptic/releases/tag/v1.0.1",
+            HtmlUrl: "https://github.com/casiwav/Pc-Manager/releases/tag/v1.0.1",
             Body: null,
             PublishedAt: null,
             InstallerAsset: new UpdateAssetInfo(
                 "Fosheptic-Setup-1.0.1.exe",
-                "https://github.com/casicxn/fosheptic/releases/download/v1.0.1/Fosheptic-Setup-1.0.1.exe",
+                "https://github.com/casiwav/Pc-Manager/releases/download/v1.0.1/Fosheptic-Setup-1.0.1.exe",
                 16),
             ChecksumAsset: new UpdateAssetInfo(
                 "SHA256SUMS.txt",
-                "https://github.com/casicxn/fosheptic/releases/download/v1.0.1/SHA256SUMS.txt",
+                "https://github.com/casiwav/Pc-Manager/releases/download/v1.0.1/SHA256SUMS.txt",
                 90));
 
         var handler = new StubHttpMessageHandler(req =>

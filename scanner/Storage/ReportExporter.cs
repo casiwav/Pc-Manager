@@ -5,6 +5,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using Fosheptic.Scanner.Analysis;
+using Fosheptic.Scanner.UI;
 using Fosheptic.Wire;
 
 namespace Fosheptic.Scanner.Storage;
@@ -110,9 +111,9 @@ internal static class ReportExporter
         sb.AppendLine("<div style=\"display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap\">");
         sb.AppendLine($"<div><h1>FOSHEPTIC — {(tr ? "Sistem Tarama ve Sınıflandırma Raporu" : "Windows System Scan & Classification Report")}</h1>");
         sb.AppendLine($"<div class=\"muted\">{E(record.MachineName)} · {E(record.CreatedAt.ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture))} · {Math.Round(record.DurationMs / 1000.0, 2).ToString(CultureInfo.InvariantCulture)}s · ID: <span class=\"mono\">{E(record.Id)}</span></div></div>");
-        sb.AppendLine($"<span class=\"pill {verdictClass}\">{E(triage.VerdictLabel)} · {triage.RiskScore}/100</span>");
+        sb.AppendLine($"<span class=\"pill {verdictClass}\">{E(ShellHelpers.LocalizeVerdictTitle(triage.VerdictLabel, tr))} · {triage.RiskScore}/100</span>");
         sb.AppendLine("</div>");
-        sb.AppendLine($"<p style=\"margin:12px 0 0 0\">{E(triage.VerdictSummary)}</p>");
+        sb.AppendLine($"<p style=\"margin:12px 0 0 0\">{E(ShellHelpers.LocalizeVerdictSummary(triage.VerdictSummary, record.EvidenceCount, triage.SuspiciousCount, tr))}</p>");
         sb.AppendLine("</div>");
 
         sb.AppendLine("<div class=\"grid\">");
@@ -202,9 +203,9 @@ internal static class ReportExporter
         sb.AppendLine($"- **{(tr ? "Bilgisayar" : "Machine")}:** `{record.MachineName}`");
         sb.AppendLine($"- **{(tr ? "Tarih" : "Timestamp")}:** {record.CreatedAt.ToLocalTime():yyyy-MM-dd HH:mm:ss}");
         sb.AppendLine($"- **{(tr ? "Süre" : "Duration")}:** {Math.Round(record.DurationMs / 1000.0, 2).ToString(CultureInfo.InvariantCulture)}s");
-        sb.AppendLine($"- **{(tr ? "Karar" : "Verdict")}:** **{triage.VerdictLabel}** (`{triage.RiskScore}/100`)");
-        sb.AppendLine($"- **{(tr ? "Sınıflandırma" : "Classification Breakdown")}:** {triage.WindowsOsCount} OS | {triage.TrustedThirdPartyCount} Trusted 3rd-Party | {triage.UnsignedSoftwareCount} Unsigned | {triage.SystemUtilityCount} Utilities | {triage.SuspiciousCount} Suspicious");
-        sb.AppendLine($"- **{(tr ? "Özet" : "Summary")}:** {triage.VerdictSummary}");
+        sb.AppendLine($"- **{(tr ? "Karar" : "Verdict")}:** **{ShellHelpers.LocalizeVerdictTitle(triage.VerdictLabel, tr)}** (`{triage.RiskScore}/100`)");
+        sb.AppendLine($"- **{(tr ? "Sınıflandırma" : "Classification Breakdown")}:** {triage.WindowsOsCount} OS | {triage.TrustedThirdPartyCount} {(tr ? "Güvenilir 3. Parti" : "Trusted 3rd-Party")} | {triage.UnsignedSoftwareCount} {(tr ? "İmzasız" : "Unsigned")} | {triage.SystemUtilityCount} {(tr ? "Araç" : "Utilities")} | {triage.SuspiciousCount} {(tr ? "Şüpheli" : "Suspicious")}");
+        sb.AppendLine($"- **{(tr ? "Özet" : "Summary")}:** {ShellHelpers.LocalizeVerdictSummary(triage.VerdictSummary, record.EvidenceCount, triage.SuspiciousCount, tr)}");
         sb.AppendLine();
 
         sb.AppendLine($"## {(tr ? "Şüpheli & Anomali Bulguları" : "Suspicious & Anomalous Findings")} ({triage.SuspiciousFindings.Count})");

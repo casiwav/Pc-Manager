@@ -1,5 +1,27 @@
 # Changelog
 
+## [v1.2.0] - 2026-12-25
+
+### English
+- **Hidden screens are back**: Scanned Items, 3rd-Party Software, USB & External Drives, Deep Inspect, Signature Guide, Startup Manager, Deep PC Tweaks, Scan History and Appx/scheduled task removal could not be opened since the v1.1 redesign. Each now has its own tab and a Ctrl+K entry.
+- **Safer cleaning**: the leftover finder matched on the first word of a name, so choosing "Google Drive" could list the whole Chrome profile. It now needs an exact match, shows full paths and asks before moving anything. Items that would not fit in the Recycle Bin, or sit on a drive without one, are left alone.
+- **Undo works as promised**: DNS returns to your own servers instead of always DHCP, Game Mode gives back your power plan even after a crash, power tweaks revert on the plan they changed, and a damaged quarantine list is recovered from a backup. Saving HOSTS keeps your comments.
+- **Turkish Windows**: blocked apps now show in the firewall list and can be unblocked, and winget updates are found.
+- **Correct numbers**: ping, DNS and update sizes were shown wrongly (23 ms as 231 ms). Live CPU, RAM and GPU values no longer freeze after returning from the tray or a rescan.
+- **Fewer false alarms**: ordinary unsigned graphics programs are no longer reported as critical.
+- **Updates**: only releases from this project's own repository are accepted, and the installer is locked between verification and launch.
+- **Also fixed**: the dock opening from other monitors and on scaled displays, a cancelled rescan leaving a stuck window, the window freezing during Deep Clean, errors in the tray closing the app, missing temperature alerts in the tray, and mixed English and Turkish texts.
+
+### Türkçe
+- **Kaybolan ekranlar geri geldi**: Taranan Öğeler, 3. Parti Yazılımlar, USB & Harici Sürücüler, Derin İnceleme, İmza Kılavuzu, Başlangıç Yöneticisi, Derin PC Ayarları, Tarama Geçmişi ve Appx/zamanlanmış görev kaldırma v1.1 tasarımından beri açılamıyordu. Artık her birinin kendi sekmesi ve Ctrl+K kaydı var.
+- **Daha güvenli temizlik**: artık bulucu, adın ilk kelimesiyle eşleştirdiği için "Google Drive" seçilince bütün Chrome profilini listeleyebiliyordu. Artık tam eşleşme arıyor, tam yolları gösteriyor ve taşımadan önce soruyor. Geri Dönüşüm Kutusu'na sığmayan ya da kutusu olmayan sürücüdeki öğelere dokunmuyor.
+- **Geri alma söz verdiği gibi çalışıyor**: DNS her zaman DHCP'ye değil kendi sunucularına dönüyor, Oyun Modu çökmeden sonra bile güç planını geri veriyor, güç ayarları değiştirildikleri planda geri alınıyor, hasar gören karantina listesi yedekten kurtarılıyor. HOSTS kaydedilirken yorumların korunuyor.
+- **Türkçe Windows**: engellenen uygulamalar güvenlik duvarı listesinde görünüyor ve engeli kaldırılabiliyor, winget güncellemeleri bulunuyor.
+- **Doğru sayılar**: ping, DNS ve güncelleme boyutları yanlış gösteriliyordu (23 ms yerine 231 ms). Canlı CPU, RAM ve GPU değerleri tepsiden dönünce ya da yeniden taramadan sonra donmuyor.
+- **Daha az yanlış alarm**: sıradan imzasız grafik programları artık kritik olarak bildirilmiyor.
+- **Güncellemeler**: yalnızca bu projenin kendi deposundaki sürümler kabul ediliyor, kurulum dosyası doğrulama ile başlatma arasında kilitleniyor.
+- **Ayrıca düzeltildi**: çubuğun başka monitörlerden ve ölçekli ekranlarda yanlış açılması, iptal edilen taramanın pencereyi takılı bırakması, Derin Temizlik sırasında donma, tepsideki hataların uygulamayı kapatması, tepsideyken gelmeyen sıcaklık uyarısı ve karışık Türkçe-İngilizce metinler.
+
 ## [v1.1.7] - Hotfix
 
 ### English

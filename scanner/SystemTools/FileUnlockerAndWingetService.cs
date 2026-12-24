@@ -1,7 +1,9 @@
 using System.Diagnostics;
+using System.Globalization;
 using System.IO;
 using System.Runtime.InteropServices;
 using System.Runtime.InteropServices.ComTypes;
+using System.Text;
 
 namespace Fosheptic.Scanner.SystemTools;
 
@@ -224,79 +226,69 @@ internal sealed class FileUnlockerAndWingetService
                 : detail);
     }
 
+    /// <summary>
+    /// Parses the table of `winget upgrade`. Column titles and footer are translated, so nothing here
+    /// depends on words: the header is the line above the dashed separator, and each column starts
+    /// where a title starts (measured in console cells, the unit winget pads with).
+    /// </summary>
     internal static IReadOnlyList<WingetUpgradeEntry> ParseWingetUpgradeOutput(string? output)
     {
         if (string.IsNullOrWhiteSpace(output))
             return [];
 
+        // Progress spinners redraw with a bare '\r'; treating it as a line break isolates the header.
         var lines = output
             .Replace("\r\n", "\n", StringComparison.Ordinal)
             .Replace('\r', '\n')
             .Split('\n');
 
-        var headerIdx = -1;
-        var idCol = -1;
-        var verCol = -1;
-        var availCol = -1;
-        var srcCol = -1;
-
-        for (var i = 0; i < lines.Length; i++)
-        {
-            var line = lines[i];
-            var idxId = line.IndexOf("Id", StringComparison.Ordinal);
-            var idxVer = line.IndexOf("Version", StringComparison.Ordinal);
-            var idxAvail = line.IndexOf("Available", StringComparison.Ordinal);
-            if (line.Contains("Name", StringComparison.Ordinal) &&
-                idxId > 0 && idxVer > idxId && idxAvail > idxVer)
-            {
-                headerIdx = i;
-                idCol = idxId;
-                verCol = idxVer;
-                availCol = idxAvail;
-                srcCol = line.IndexOf("Source", StringComparison.Ordinal);
-                break;
-            }
-        }
-
-        if (headerIdx < 0)
+        var separatorIdx = Array.FindIndex(lines, 1, static l => IsSeparatorLine(l));
+        if (separatorIdx < 1)
             return [];
 
-        var results = new List<WingetUpgradeEntry>();
-        var startIdx = headerIdx + 1;
-
-        // Skip separator line (---)
-        if (startIdx < lines.Length && lines[startIdx].TrimStart().StartsWith("---", StringComparison.Ordinal))
-            startIdx++;
-
-        for (var i = startIdx; i < lines.Length; i++)
+        var header = ToCells(lines[separatorIdx - 1].TrimStart(' ', '\t', '\b', '-', '\\', '|', '/', '█', '▒'));
+        var starts = new List<int>(5);
+        for (var c = 0; c < header.Count; c++)
         {
-            var line = lines[i];
-            if (string.IsNullOrWhiteSpace(line))
+            if (header[c] != " " && (c == 0 || header[c - 1] == " "))
+                starts.Add(c);
+        }
+
+        // Name, Id, Version, Available and (unless a single source was requested) Source.
+        if (starts.Count is < 4 or > 5)
+            return [];
+
+        var idCol = starts[1];
+        var verCol = starts[2];
+        var availCol = starts[3];
+        var srcCol = starts.Count == 5 ? starts[4] : -1;
+
+        var results = new List<WingetUpgradeEntry>();
+        for (var i = separatorIdx + 1; i < lines.Length; i++)
+        {
+            if (string.IsNullOrWhiteSpace(lines[i]))
                 continue;
 
-            var trimmed = line.Trim();
-            if (trimmed.StartsWith("---", StringComparison.Ordinal) ||
-                trimmed.Contains("upgrades available", StringComparison.OrdinalIgnoreCase) ||
-                trimmed.Contains("explicit targeting", StringComparison.OrdinalIgnoreCase))
+            // The first line that does not fit the columns is the footer; later tables are not read.
+            var cells = ToCells(lines[i]);
+            if (cells.Count <= availCol ||
+                cells[idCol - 1] != " " || cells[verCol - 1] != " " || cells[availCol - 1] != " " ||
+                (srcCol > 0 && cells.Count > srcCol && cells[srcCol - 1] != " "))
             {
                 break;
             }
 
-            if (line.Length <= availCol)
-                continue;
+            var name = Slice(cells, 0, idCol);
+            var id = Slice(cells, idCol, verCol);
+            var current = Slice(cells, verCol, availCol);
+            var available = Slice(cells, availCol, srcCol > 0 ? srcCol : cells.Count);
+            var source = srcCol > 0 ? Slice(cells, srcCol, cells.Count) : string.Empty;
 
-            var name = SafeSlice(line, 0, idCol).Trim();
-            var id = SafeSlice(line, idCol, verCol).Trim();
-            var current = SafeSlice(line, verCol, availCol).Trim();
-            var available = srcCol > availCol
-                ? SafeSlice(line, availCol, srcCol).Trim()
-                : line[availCol..].Trim();
-            var source = srcCol > availCol && line.Length > srcCol
-                ? line[srcCol..].Trim()
-                : string.Empty;
-
-            if (string.IsNullOrWhiteSpace(name) || string.IsNullOrWhiteSpace(id) || string.IsNullOrWhiteSpace(available))
-                continue;
+            if (name.Length == 0 || id.Length == 0 || available.Length == 0 ||
+                id.Contains(' ', StringComparison.Ordinal) || source.Contains(' ', StringComparison.Ordinal))
+            {
+                break;
+            }
 
             results.Add(new WingetUpgradeEntry(name, id, current, available, source));
         }
@@ -304,12 +296,55 @@ internal sealed class FileUnlockerAndWingetService
         return results;
     }
 
-    private static string SafeSlice(string line, int start, int end)
+    private static bool IsSeparatorLine(string line)
     {
-        if (start >= line.Length)
-            return string.Empty;
-        var clampedEnd = Math.Min(end, line.Length);
-        return clampedEnd > start ? line[start..clampedEnd] : string.Empty;
+        var trimmed = line.Trim();
+        return trimmed.Length >= 8 && trimmed.All(static ch => ch == '-');
+    }
+
+    /// <summary>One element per console cell; a double-width character is followed by an empty cell.</summary>
+    private static List<string> ToCells(string line)
+    {
+        var cells = new List<string>(line.Length);
+        foreach (var rune in line.EnumerateRunes())
+        {
+            var category = Rune.GetUnicodeCategory(rune);
+            if (cells.Count > 0 && category is UnicodeCategory.NonSpacingMark or UnicodeCategory.EnclosingMark or UnicodeCategory.Format)
+            {
+                cells[^1] += rune.ToString();
+                continue;
+            }
+
+            cells.Add(rune.ToString());
+            if (IsWide(rune.Value))
+                cells.Add(string.Empty);
+        }
+
+        return cells;
+    }
+
+    private static bool IsWide(int c) =>
+        c is >= 0x1100 and <= 0x115F
+            or >= 0x2E80 and <= 0x303E
+            or >= 0x3041 and <= 0x33FF
+            or >= 0x3400 and <= 0x4DBF
+            or >= 0x4E00 and <= 0x9FFF
+            or >= 0xA000 and <= 0xA4CF
+            or >= 0xAC00 and <= 0xD7A3
+            or >= 0xF900 and <= 0xFAFF
+            or >= 0xFE30 and <= 0xFE6F
+            or >= 0xFF00 and <= 0xFF60
+            or >= 0xFFE0 and <= 0xFFE6
+            or >= 0x1F300 and <= 0x1F64F
+            or >= 0x1F900 and <= 0x1F9FF
+            or >= 0x20000 and <= 0x3FFFD;
+
+    private static string Slice(List<string> cells, int start, int end)
+    {
+        var clampedEnd = Math.Min(end, cells.Count);
+        return clampedEnd > start
+            ? string.Concat(cells.GetRange(start, clampedEnd - start)).Trim()
+            : string.Empty;
     }
 
     private static async Task<(int ExitCode, string StdOut, string StdErr)> RunWingetAsync(
@@ -330,7 +365,10 @@ internal sealed class FileUnlockerAndWingetService
             UseShellExecute = false,
             RedirectStandardOutput = true,
             RedirectStandardError = true,
-            CreateNoWindow = true
+            CreateNoWindow = true,
+            // winget writes UTF-8; the OEM code page would turn "…" into three characters and shift columns.
+            StandardOutputEncoding = Encoding.UTF8,
+            StandardErrorEncoding = Encoding.UTF8
         };
         foreach (var arg in args)
             psi.ArgumentList.Add(arg);

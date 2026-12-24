@@ -1,0 +1,56 @@
+{
+	storage file_system C:/fosheptic/data
+	log {
+		output file C:/fosheptic/logs/caddy.log {
+			roll_size 10MiB
+			roll_keep 5
+		}
+	}
+}
+
+fosheptic.xyz {
+	root * C:/fosheptic/www
+	encode zstd gzip
+
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		Content-Security-Policy "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+		X-Content-Type-Options nosniff
+		Referrer-Policy strict-origin-when-cross-origin
+		Permissions-Policy "camera=(), microphone=(), geolocation=()"
+		-Server
+	}
+
+	# Turkish browsers land on /tr/. Coming from our own pages means the visitor chose English.
+	@turkish {
+		path /
+		header_regexp Accept-Language ^tr
+		not header Referer https://fosheptic.xyz/*
+	}
+	header / Vary "Accept-Language, Referer"
+	redir @turkish /tr/ 302
+
+	@hashed path_regexp \.[0-9a-f]{10}\.(css|js)$
+	header @hashed Cache-Control "public, max-age=31536000, immutable"
+	@images path *.webp *.png *.jpg *.ico
+	header @images Cache-Control "public, max-age=86400"
+	@pages path / /tr/ /*/ /release.json
+	header @pages Cache-Control "no-cache"
+
+	# Refreshed hourly by Update-Release.ps1, outside the folder a deploy replaces
+	handle /release.json {
+		root * C:/fosheptic/live
+		file_server
+	}
+	handle {
+		file_server
+	}
+	handle_errors {
+		rewrite * /404.html
+		file_server
+	}
+}
+
+www.fosheptic.xyz {
+	redir https://fosheptic.xyz{uri} permanent
+}

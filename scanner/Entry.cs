@@ -4,6 +4,7 @@ using System.Runtime.InteropServices;
 using System.Windows;
 using Fosheptic.Scanner.Analysis;
 using Fosheptic.Scanner.Storage;
+using Fosheptic.Scanner.UI;
 
 namespace Fosheptic.Scanner;
 
@@ -298,11 +299,23 @@ internal static class Entry
     {
         try
         {
-            if (app.MainWindow is ScanWindow window && window.IsVisible)
+            if (app.MainWindow is ScanWindow window)
             {
-                Interlocked.Exchange(ref _handlingFatal, 0);
-                window.ReportFatalFailure("Beklenmeyen bir hata oluştu. Lütfen yeniden deneyin.");
-                return;
+                var message = UiText.Pick(
+                    "Beklenmeyen bir hata oluştu. Lütfen yeniden deneyin.",
+                    "An unexpected error occurred. Please try again.");
+                if (window.IsVisible)
+                {
+                    Interlocked.Exchange(ref _handlingFatal, 0);
+                    window.ReportFatalFailure(message);
+                    return;
+                }
+                // Hidden in the tray: the error is already logged, notify and keep running.
+                if (window.TryReportTrayFailure(message))
+                {
+                    Interlocked.Exchange(ref _handlingFatal, 0);
+                    return;
+                }
             }
         }
         catch (Exception reportEx)
