@@ -180,15 +180,11 @@ public partial class ScanWindow
         var dlg = new OpenFolderDialog { Title = UiText.Pick("IOC Taraması İçin Klasör Seçin", "Select Folder for Offline IOC Scan") };
         if (dlg.ShowDialog(this) != true) return;
         IocStatusText.Text = UiText.Pick("Klasördeki dosyalar taranıyor...", "Scanning files in folder...");
-        var files = await Task.Run(() =>
-        {
-            try { return Directory.EnumerateFiles(dlg.FolderName, "*", SearchOption.AllDirectories).Take(400).ToList(); }
-            catch { return new List<string>(); }
-        });
-        await RunIocScanAsync(files);
+        var (files, capReached) = await Task.Run(() => OfflineIocScanner.CollectFolderTargets(dlg.FolderName));
+        await RunIocScanAsync(files, capReached);
     }
 
-    private async Task RunIocScanAsync(IReadOnlyList<string> paths)
+    private async Task RunIocScanAsync(IReadOnlyList<string> paths, bool capReached = false)
     {
         IocStatusText.Text = UiText.Pick($"{paths.Count} dosya çevrimdışı IOC kurallarıyla taranıyor...", $"Scanning {paths.Count} file(s) with offline IOC rules...");
         var rows = await Task.Run(() =>
@@ -221,6 +217,13 @@ public partial class ScanWindow
         IocStatusText.Text = UiText.Pick(
             $"IOC taraması tamamlandı: {paths.Count} dosya incelendi, {rows.Count} eşleşme bulundu.",
             $"IOC scan finished: {paths.Count} file(s) scanned, {rows.Count} match(es) found.");
+        if (capReached)
+        {
+            IocStatusText.Text += UiText.Pick(
+                $" Sınıra ulaşıldı: yalnızca ilk {paths.Count} dosya tarandı. Kalanlar için alt klasörleri ayrı ayrı tarayın.",
+                $" Limit reached: only the first {paths.Count} files were scanned. Scan subfolders separately to cover the rest.");
+            ShowToast(IocStatusText.Text);
+        }
     }
 
     private void OnIocQuarantineSelectedClick(object sender, RoutedEventArgs args)
@@ -592,7 +595,7 @@ public partial class ScanWindow
             $"Previewed {_lastDeepCleanTargets.Count} cleanable target(s) ({FormatSize(_lastDeepCleanTargets.Sum(t => t.SizeBytes))}). Protected game caches are unchecked.");
     }
 
-    private void OnDeepCleanRunClick(object sender, RoutedEventArgs args)
+    private async void OnDeepCleanRunClick(object sender, RoutedEventArgs args)
     {
         if (DeepCleanTargetsGrid.ItemsSource is not IEnumerable<DeepCleanTargetRowVm> rows) return;
         var ids = rows.Where(r => r.IsSelected).Select(r => r.Id).ToList();
@@ -602,10 +605,24 @@ public partial class ScanWindow
             return;
         }
         var cfg = _settings.Load();
-        var res = _deepRepair.CleanTargets(ids, cfg.ProtectGameShaderCaches, cfg.ExcludedCacheEntries);
-        RepairStatusText.Text = UiText.Pick(
-            $"Temizlendi: {res.DeletedFiles} dosya ({FormatSize(res.FreedBytes)}), kilitli atlanan: {res.SkippedLockedFiles}.",
-            $"Cleaned {res.DeletedFiles} file(s) ({FormatSize(res.FreedBytes)}), skipped locked: {res.SkippedLockedFiles}.");
+        BtnDeepCleanRun.IsEnabled = false;
+        RepairStatusText.Text = UiText.Pick("Seçili hedefler temizleniyor...", "Cleaning selected targets...");
+        try
+        {
+            var res = await Task.Run(() => _deepRepair.CleanTargets(ids, cfg.ProtectGameShaderCaches, cfg.ExcludedCacheEntries));
+            RepairStatusText.Text = UiText.Pick(
+                $"Temizlendi: {res.DeletedFiles} dosya ({FormatSize(res.FreedBytes)}), kilitli atlanan: {res.SkippedLockedFiles}.",
+                $"Cleaned {res.DeletedFiles} file(s) ({FormatSize(res.FreedBytes)}), skipped locked: {res.SkippedLockedFiles}.");
+        }
+        catch (Exception ex)
+        {
+            Entry.WriteCrashLog("DeepClean.Exception", ex);
+            RepairStatusText.Text = UiText.Pick($"Temizlik tamamlanamadı: {ex.Message}", $"Cleaning failed: {ex.Message}");
+        }
+        finally
+        {
+            BtnDeepCleanRun.IsEnabled = true;
+        }
         ShowToast(RepairStatusText.Text);
     }
 
@@ -856,8 +873,8 @@ public partial class ScanWindow
             r.Provider.Name,
             r.Provider.PrimaryIpv4,
             r.Provider.SecondaryIpv4,
-            r.AverageLatencyMs.HasValue ? $"{r.AverageLatencyMs:0.1} ms" : "—",
-            r.JitterMs.HasValue ? $"{r.JitterMs:0.1} ms" : "—",
+            r.AverageLatencyMs.HasValue ? $"{r.AverageLatencyMs:0.0} ms" : "—",
+            r.JitterMs.HasValue ? $"{r.JitterMs:0.0} ms" : "—",
             $"{r.PacketLossPercent:0}%",
             r.IsReachable ? UiText.Pick("Evet", "Yes") : UiText.Pick("Hayır", "No"),
             r.Provider)).ToList();

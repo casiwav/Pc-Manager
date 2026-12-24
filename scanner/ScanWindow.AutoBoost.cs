@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Threading;
 using Fosheptic.Scanner.Storage;
 using Fosheptic.Scanner.SystemTools;
 using Fosheptic.Scanner.UI;
@@ -13,6 +14,10 @@ public partial class ScanWindow
     private AutoOptimizerService? _autoOptimizer;
     private bool _forceExit;
     private bool _suppressAutoOptEvents;
+    private DispatcherTimer? _trayThermalTimer;
+    private DateTimeOffset _lastTrayFailureUtc = DateTimeOffset.MinValue;
+
+    internal static readonly TimeSpan TrayThermalInterval = TimeSpan.FromSeconds(60);
 
     private void InitializeTrayAndAutoOptimizer()
     {
@@ -34,6 +39,7 @@ public partial class ScanWindow
             });
         };
         _autoOptimizer.StartBackgroundLoop();
+        StartTrayThermalWatch();
 
         _trayIcon = new TrayIconService(
             onOpen: () => Dispatcher.InvokeAsync(RestoreFromTray),
@@ -63,8 +69,43 @@ public partial class ScanWindow
         InitializeCommandDock(data);
     }
 
+    // Live sampling stops while the window is in the tray, so the thermal alert gets its own slow tick.
+    private void StartTrayThermalWatch()
+    {
+        _trayThermalTimer = new DispatcherTimer { Interval = TrayThermalInterval };
+        _trayThermalTimer.Tick += async (_, _) =>
+        {
+            if (_liveSamplingActive || ChkThermalAlert.IsChecked != true) return;
+            try
+            {
+                var snap = await SystemHealthMonitor.CaptureAsync(forceSmartRefresh: false);
+                CheckThermalAlert(snap.CpuTempC, snap.GpuTempC);
+            }
+            catch (Exception ex)
+            {
+                Entry.WriteCrashLog("TrayThermalWatch.Exception", ex);
+            }
+        };
+        _trayThermalTimer.Start();
+    }
+
+    /// <summary>Shows a tray notification for an error raised while the window is hidden.</summary>
+    internal bool TryReportTrayFailure(string message)
+    {
+        if (_trayIcon is null) return false;
+        var now = DateTimeOffset.UtcNow;
+        if (now - _lastTrayFailureUtc >= TimeSpan.FromMinutes(1))
+        {
+            _lastTrayFailureUtc = now;
+            _trayIcon.ShowBalloon("Fosheptic", message);
+        }
+        return true;
+    }
+
     private void DisposeTrayAndAutoOptimizer()
     {
+        _trayThermalTimer?.Stop();
+        _trayThermalTimer = null;
         _autoOptimizer?.StopBackgroundLoop();
         _autoOptimizer?.Dispose();
         _autoOptimizer = null;
@@ -261,8 +302,7 @@ public partial class ScanWindow
         if (WindowState == WindowState.Minimized)
             WindowState = WindowState.Normal;
         Activate();
-        if (PanelHealth.Visibility == Visibility.Visible)
-            StartHealthAutoRefresh();
+        ResumeSamplingForVisiblePanel();
     }
 
     private void ExitCompletely()

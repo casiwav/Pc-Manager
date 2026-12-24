@@ -200,8 +200,8 @@ public partial class ScanWindow : Window
 
         if (WindowState == WindowState.Minimized)
             StopHealthAutoRefresh();
-        else if (IsVisible && (PanelOverview.Visibility == Visibility.Visible || PanelHealth.Visibility == Visibility.Visible))
-            StartHealthAutoRefresh();
+        else
+            ResumeSamplingForVisiblePanel();
     }
 
     private void OnSurfaceMouseMove(object sender, MouseEventArgs args)
@@ -427,12 +427,21 @@ public partial class ScanWindow : Window
         {
             _running = false;
             StopShine();
-            Close();
+            await LeaveCancelledScanAsync();
         }
         catch (Exception ex)
         {
             ReportFatalFailure($"[S999] {UiText.Pick("Tarama tamamlanamadı", "Scan failed")}: {ex.Message}");
         }
+    }
+
+    private async Task LeaveCancelledScanAsync()
+    {
+        // Never leave the window in compact mode: with "minimise to tray", Close() only hides it.
+        if (!_forceExit && (_activeRecord is not null || _settings.Load().MinimizeToTray))
+            await ExpandToStudioAsync();
+        if (_forceExit || _activeRecord is null)
+            Close();
     }
 
     internal void ReportFatalFailure(string message)
@@ -506,6 +515,7 @@ public partial class ScanWindow : Window
         StudioView.Opacity = 0;
         StudioView.Visibility = Visibility.Visible;
         await WindowAnimations.FadeAsync(StudioView, 0, 1, 180);
+        ResumeSamplingForVisiblePanel();
         SystemTools.AppFootprintOptimizer.TrimSelfMemory(fullGc: false);
     }
 
@@ -583,8 +593,6 @@ public partial class ScanWindow : Window
         BtnExportRedacted.IsEnabled = true;
 
         var verdictVisual = ShellHelpers.GetVerdictVisual(_activeTriage.VerdictKey);
-        var verdictLabel = string.IsNullOrWhiteSpace(_activeTriage.VerdictLabel) ? verdictVisual.Label : _activeTriage.VerdictLabel;
-
         // Calm, non-alarmist top-bar pill (never screaming CRITICAL · 92/100)
         if (_activeTriage.SuspiciousCount == 0)
         {
@@ -738,13 +746,13 @@ public partial class ScanWindow : Window
 
     private void OnNavChecked(object sender, RoutedEventArgs args)
     {
-        if (!IsLoaded || sender is not RadioButton rb || rb.Tag is not string tag) return;
+        if (_syncingNavigation || !IsLoaded || sender is not RadioButton rb || rb.Tag is not string tag) return;
         SwitchTab(tag);
     }
 
     private void OnSubNavChecked(object sender, RoutedEventArgs args)
     {
-        if (!IsLoaded || sender is not RadioButton rb || rb.Tag is not string tag) return;
+        if (_syncingNavigation || !IsLoaded || sender is not RadioButton rb || rb.Tag is not string tag) return;
         SwitchTab(tag);
     }
 
@@ -762,35 +770,7 @@ public partial class ScanWindow : Window
             _ => tag
         };
 
-        // Show appropriate section sub-tab pill bar
-        SubNavSecurity.Visibility = resolvedTag is "findings" or "securitycenter" or "pro-guard" or "pro-privacy" or "anticheat" or "inspector" or "evidence" or "thirdparty" or "usb"
-            ? Visibility.Visible : Visibility.Collapsed;
-        SubNavClean.Visibility = resolvedTag is "clean-repair" or "clean-disk" or "clean-apps" or "clean-unlock" or "performance" or "startup" or "deeptweaks"
-            ? Visibility.Visible : Visibility.Collapsed;
-        SubNavUpdates.Visibility = resolvedTag == "updateshub"
-            ? Visibility.Visible : Visibility.Collapsed;
-        SubNavSystem.Visibility = resolvedTag is "health" or "fancontrol" or "pro-net" or "pro-boot" or "netgamediag" or "diff" or "history" or "deepinspect" or "intel"
-            ? Visibility.Visible : Visibility.Collapsed;
-
-        // Sync sub-tab pill checked states cleanly
-        if (resolvedTag == "findings") SubSecFindings.IsChecked = true;
-        else if (resolvedTag == "securitycenter") SubSecDefender.IsChecked = true;
-        else if (resolvedTag == "pro-guard") SubSecGuard.IsChecked = true;
-        else if (resolvedTag == "pro-privacy") SubSecPrivacy.IsChecked = true;
-        else if (resolvedTag == "anticheat") SubSecIntegrity.IsChecked = true;
-        else if (resolvedTag == "inspector") SubSecInspector.IsChecked = true;
-        else if (resolvedTag == "clean-repair") SubCleanRepair.IsChecked = true;
-        else if (resolvedTag == "clean-disk") SubCleanDisk.IsChecked = true;
-        else if (resolvedTag == "clean-apps") SubCleanApps.IsChecked = true;
-        else if (resolvedTag == "clean-unlock") SubCleanUnlock.IsChecked = true;
-        else if (resolvedTag == "performance") SubCleanPerf.IsChecked = true;
-        else if (resolvedTag == "health") SubSysHealth.IsChecked = true;
-        else if (resolvedTag == "fancontrol") SubSysFanControl.IsChecked = true;
-        else if (resolvedTag == "pro-net") SubSysNet.IsChecked = true;
-        else if (resolvedTag == "pro-boot") SubSysBoot.IsChecked = true;
-        else if (resolvedTag == "netgamediag") SubSysNetDiag.IsChecked = true;
-        else if (resolvedTag == "diff") SubSysDiff.IsChecked = true;
-        else if (resolvedTag == "themestudio") NavThemeStudio.IsChecked = true;
+        SyncNavigation(resolvedTag);
 
         var panelTag = resolvedTag switch
         {
@@ -812,7 +792,7 @@ public partial class ScanWindow : Window
         CardStorageUpdateRemnants.Visibility = resolvedTag == "clean-repair" ? Visibility.Visible : Visibility.Collapsed;
         CardStorageDeepRepair.Visibility = resolvedTag == "clean-repair" ? Visibility.Visible : Visibility.Collapsed;
         CardStorageDisk.Visibility = resolvedTag == "clean-disk" ? Visibility.Visible : Visibility.Collapsed;
-        CardStorageBloatware.Visibility = Visibility.Collapsed;
+        CardStorageBloatware.Visibility = resolvedTag == "clean-apps" ? Visibility.Visible : Visibility.Collapsed;
 
         tag = panelTag;
 
@@ -1418,7 +1398,7 @@ public partial class ScanWindow : Window
     private void OnHistorySelectionChanged(object sender, SelectionChangedEventArgs args)
     {
         if (HistoryGrid.SelectedItem is not ScanHistoryItemVm item) return;
-        HistoryDetailTitle.Text = $"{item.CreatedAtText}  ·  {item.VerdictLabel} (Score: {item.RiskScore}/100)  ·  {item.MachineName}";
+        HistoryDetailTitle.Text = $"{item.CreatedAtText}  ·  {item.VerdictLabel} ({UiText.Pick("Skor", "Score")}: {item.RiskScore}/100)  ·  {item.MachineName}";
         HistoryDetailSummary.Text = item.Summary;
         HistoryDetailMeta.Text = $"Evidence: {item.EvidenceCount} · Indicators: {item.IndicatorCount} · Collectors: {item.CollectorsText} · Duration: {item.DurationText}\nFile: {item.FilePath}";
     }

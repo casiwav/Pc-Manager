@@ -43,6 +43,12 @@ internal static class FileHeuristics
         "NoRecoil", "MagicBullet", "GodMode", "Wallhack", "BoxESP", "SkeletonESP"
     ];
 
+    // Ordinary GUI/graphics code (games, tools, overlays) uses these; on their own they prove nothing.
+    private static readonly HashSet<string> UiGraphicsTokens = new(StringComparer.Ordinal)
+    {
+        "ImGui", "D3D11CreateDeviceAndSwapChain", "Direct3DCreate9"
+    };
+
     private static readonly string[] ThreatNameTokens =
     [
         "eulen", "redengine", "skript", "susano", "macho", "gosth",
@@ -307,14 +313,16 @@ internal static class FileHeuristics
         }
 
         var tierBCount = 0;
+        var tierBStrongCount = 0;
         foreach (var api in TierBApiTokens)
         {
             if (!ContainsAsciiOrUtf16IgnoreCase(data, api)) continue;
             tierBCount++;
+            if (!UiGraphicsTokens.Contains(api)) tierBStrongCount++;
             if (rules.Count < 6) rules.Add(api);
         }
 
-        var isHeuristicMatch = tierACount >= 1 || tierBCount >= 2;
+        var isHeuristicMatch = tierACount >= 1 || (tierBCount >= 2 && tierBStrongCount >= 1);
         var isPacked = (packerSection is not null && (maxEntropy >= 6.8 || data.Length >= 4096)) ||
                        (data.Length >= 8192 && maxEntropy >= 7.25);
 
@@ -344,13 +352,19 @@ internal static class FileHeuristics
         }
 
         var tierBHits = 0;
+        var hasStrongHit = false;
         string? firstHit = null;
         foreach (var api in TierBApiTokens)
         {
             if (!ContainsAsciiOrUtf16IgnoreCase(data, api)) continue;
             tierBHits++;
-            firstHit ??= api;
-            if (tierBHits >= 2)
+            hasStrongHit |= !UiGraphicsTokens.Contains(api);
+            if (firstHit is null)
+            {
+                firstHit = api;
+                continue;
+            }
+            if (hasStrongHit)
             {
                 matchedRule = firstHit + " - " + api;
                 return true;
