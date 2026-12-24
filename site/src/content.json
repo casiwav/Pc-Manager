@@ -63,7 +63,7 @@
     "privacy_lede": "Fosheptic works on your computer and has no server that collects your data.",
     "privacy": [
       { "h": "What the app stores", "t": "Up to 30 scans, your settings, quarantined files and setting backups are kept in `%LocalAppData%\\FOSHEPTIC`. Uninstalling leaves this folder in place; delete it to remove everything." },
-      { "h": "When the app goes online", "t": "At startup it asks GitHub for the latest version number. You can turn this off in settings. Everything else happens only when you start it: downloading an update, Defender signature updates, winget app updates, DNS and ping tests, and looking up device names on your own network." },
+      { "h": "When the app goes online", "t": "At startup it asks GitHub for the latest version number. You can turn this off in settings. Everything else happens only when you start it: downloading an update, Windows, Defender and winget updates, Windows image repair (DISM), DNS and ping tests, and looking up device names on your own network." },
       { "h": "What the app never sends", "t": "Scan results, file names, hashes and system details are never uploaded. There is no telemetry, no crash reporting and no advertising ID. A VirusTotal link opens in your browser only if you click it." },
       { "h": "This website", "t": "No cookies, no analytics and no files from other companies. The server does not keep visitor logs. Download buttons lead to GitHub, where GitHub's own privacy policy applies." }
     ],
@@ -132,7 +132,7 @@
     "privacy_lede": "Fosheptic bilgisayarında çalışır; verini toplayan bir sunucusu yoktur.",
     "privacy": [
       { "h": "Uygulama neyi saklar", "t": "En fazla 30 tarama, ayarların, karantinadaki dosyalar ve ayar yedekleri `%LocalAppData%\\FOSHEPTIC` klasöründe tutulur. Kaldırma işlemi bu klasöre dokunmaz; her şeyi silmek için klasörü sil." },
-      { "h": "Uygulama ne zaman internete bağlanır", "t": "Açılışta GitHub'dan en son sürüm numarasını sorar. Bunu ayarlardan kapatabilirsin. Geri kalan her şey yalnızca sen başlatınca olur: güncelleme indirme, Defender imza güncellemesi, winget uygulama güncellemeleri, DNS ve ping testleri, kendi ağındaki cihaz adlarının sorgulanması." },
+      { "h": "Uygulama ne zaman internete bağlanır", "t": "Açılışta GitHub'dan en son sürüm numarasını sorar. Bunu ayarlardan kapatabilirsin. Geri kalan her şey yalnızca sen başlatınca olur: güncelleme indirme, Windows, Defender ve winget güncellemeleri, Windows onarımı (DISM), DNS ve ping testleri, kendi ağındaki cihaz adlarının sorgulanması." },
       { "h": "Uygulama neyi asla göndermez", "t": "Tarama sonuçları, dosya adları, özetler ve sistem bilgileri hiçbir yere yüklenmez. Telemetri, çökme bildirimi ve reklam kimliği yoktur. VirusTotal bağlantısı ancak sen tıklarsan tarayıcında açılır." },
       { "h": "Bu site", "t": "Çerez, analiz ve başka şirketlerden yüklenen dosya yok. Sunucu ziyaretçi kaydı tutmaz. İndirme düğmeleri GitHub'a gider; orada GitHub'ın kendi gizlilik politikası geçerlidir." }
     ],
