@@ -319,7 +319,7 @@ internal sealed record ScanHistoryItemVm(
     public static ScanHistoryItemVm From(StoredScanSummary s)
     {
         var v = ShellHelpers.GetVerdictVisual(s.Verdict);
-        var label = string.IsNullOrWhiteSpace(s.VerdictTitle) ? v.Label : s.VerdictTitle;
+        var label = string.IsNullOrWhiteSpace(s.VerdictTitle) ? v.Label : ShellHelpers.LocalizeVerdictTitle(s.VerdictTitle);
         var ts = ShellHelpers.FormatTimestamp(s.CreatedAt);
         var unit = UiText.Pick("kayıt", "items");
         return new ScanHistoryItemVm(

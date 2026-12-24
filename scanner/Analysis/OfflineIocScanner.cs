@@ -41,6 +41,32 @@ internal sealed record IocScanResult(
 internal static class OfflineIocScanner
 {
     internal const int DefaultMaxScanBytes = 8 * 1024 * 1024;
+    internal const int DefaultFolderFileCap = 400;
+
+    /// <summary>Lists up to <paramref name="cap"/> files under a folder, skipping subfolders that deny access.</summary>
+    internal static (IReadOnlyList<string> Files, bool CapReached) CollectFolderTargets(string folder, int cap = DefaultFolderFileCap)
+    {
+        var options = new EnumerationOptions
+        {
+            RecurseSubdirectories = true,
+            IgnoreInaccessible = true,
+            AttributesToSkip = 0 // hidden and system files are scanned too
+        };
+        var files = new List<string>();
+        try
+        {
+            foreach (var file in Directory.EnumerateFiles(folder, "*", options))
+            {
+                if (files.Count == cap) return (files, true);
+                files.Add(file);
+            }
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException)
+        {
+            // Keep whatever was collected before the folder became unreadable.
+        }
+        return (files, false);
+    }
 
     internal static readonly IReadOnlyList<IocRule> DefaultRules =
     [

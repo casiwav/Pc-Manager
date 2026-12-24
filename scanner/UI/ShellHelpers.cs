@@ -149,7 +149,12 @@ internal static class ShellHelpers
             return (UiText.Pick("Yüksek Risk", "High Risk"),
                 BrushOf("#2B1115"), BrushOf("#6B222A"), BrushOf("#FCA5A5"));
         }
-        if (v is "review" or "needs-review" or "needs_review" or "warning" or "medium" or "inceleme")
+        if (v is "action")
+        {
+            return (UiText.Pick("İşlem Gerekli", "Action Needed"),
+                BrushOf("#2B1115"), BrushOf("#6B222A"), BrushOf("#FCA5A5"));
+        }
+        if (v is "review" or "review_required" or "needs-review" or "needs_review" or "warning" or "medium" or "inceleme")
         {
             return (UiText.Pick("İnceleme Gerekli", "Needs Review"),
                 BrushOf("#291E0A"), BrushOf("#614312"), BrushOf("#FCD34D"));
@@ -162,6 +167,15 @@ internal static class ShellHelpers
         return (UiText.Pick("Temiz", "Clean"),
             BrushOf("#161618"), BrushOf("#323236"), BrushOf("#F4F4F5"));
     }
+
+    /// <summary>Translates the canonical (stored) verdict titles for display.</summary>
+    public static string LocalizeVerdictTitle(string title) => title switch
+    {
+        "Clean" => UiText.Pick("Temiz", "Clean"),
+        "Review Recommended" => UiText.Pick("İnceleme Önerilir", "Review Recommended"),
+        "Action Needed" => UiText.Pick("İşlem Gerekli", "Action Needed"),
+        _ => title
+    };
 
     public static (string Label, Brush Bg, Brush Border, Brush Fg) GetSeverityVisual(string? severity)
     {
