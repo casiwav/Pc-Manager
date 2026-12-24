@@ -32,4 +32,23 @@ public sealed class GridTextTests
             }
         });
     }
+
+    [Fact]
+    public void Result_tables_appear_with_their_first_row()
+    {
+        WpfHost.Run(() =>
+        {
+            var window = new ScanWindow();
+            var results = (DataGrid)window.FindName("LockingProcessesGrid")!;
+            Assert.Equal(Visibility.Collapsed, results.Visibility);
+            results.ItemsSource = new[] { "row" };
+            Assert.Equal(Visibility.Visible, results.Visibility);
+            results.ItemsSource = null;
+            Assert.Equal(Visibility.Collapsed, results.Visibility);
+
+            // Tables that fill their page keep their place.
+            Assert.Equal(Visibility.Visible, ((DataGrid)window.FindName("StartupGrid")!).Visibility);
+            window.Close();
+        });
+    }
 }

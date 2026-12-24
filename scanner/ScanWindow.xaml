@@ -1814,7 +1814,7 @@
                                                           Foreground="#EDEDED" FontSize="11.5" VerticalAlignment="Center" Margin="0,0,14,0"
                                                           Checked="OnCacheProtectionChanged" Unchecked="OnCacheProtectionChanged" />
                                                 <TextBox x:Name="CacheExclusionInput" Grid.Column="1" Style="{StaticResource DarkTextBox}"
-                                                         Height="28" Margin="0,0,6,0" ToolTip="Exclude an app or folder name (e.g. Discord, FiveM, Steam)" />
+                                                         Height="28" Margin="0,0,6,0" Tag="App or folder to skip..." ToolTip="Exclude an app or folder name (e.g. Discord, FiveM, Steam)" />
                                                 <Button x:Name="BtnAddCacheExclusion" Grid.Column="2" Content="Exclude App/Path" Style="{StaticResource GhostButton}"
                                                         Height="28" Padding="10,3" Margin="0,0,6,0" Click="OnAddCacheExclusionClick" />
                                                 <Button x:Name="BtnBrowseCacheExclusion" Grid.Column="3" Content="Folder..." Style="{StaticResource GhostButton}"
@@ -2326,10 +2326,10 @@
                                     <ColumnDefinition Width="Auto" />
                                 </Grid.ColumnDefinitions>
                                 <WrapPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,14,0">
-                                    <RadioButton x:Name="SubNetBtn" Content="Live Network (#1)" Style="{StaticResource NavTabButton}" GroupName="DeepSub" IsChecked="True" Padding="12,6" Margin="0,0,6,0" Checked="OnDeepSubTabChecked" Tag="net" />
-                                    <RadioButton x:Name="SubDriversBtn" Content="Kernel Drivers &amp; BYOVD (#5)" Style="{StaticResource NavTabButton}" GroupName="DeepSub" Padding="12,6" Margin="0,0,6,0" Checked="OnDeepSubTabChecked" Tag="drivers" />
-                                    <RadioButton x:Name="SubMemBtn" Content="Memory Anomalies (#2)" Style="{StaticResource NavTabButton}" GroupName="DeepSub" Padding="12,6" Margin="0,0,6,0" Checked="OnDeepSubTabChecked" Tag="memory" />
-                                    <RadioButton x:Name="SubProcBtn" Content="Process Tree &amp; File-Lock (#6)" Style="{StaticResource NavTabButton}" GroupName="DeepSub" Padding="12,6" Checked="OnDeepSubTabChecked" Tag="proctree" />
+                                    <RadioButton x:Name="SubNetBtn" Content="Live Network" Style="{StaticResource NavTabButton}" GroupName="DeepSub" IsChecked="True" Padding="12,6" Margin="0,0,6,0" Checked="OnDeepSubTabChecked" Tag="net" />
+                                    <RadioButton x:Name="SubDriversBtn" Content="Kernel Drivers &amp; BYOVD" Style="{StaticResource NavTabButton}" GroupName="DeepSub" Padding="12,6" Margin="0,0,6,0" Checked="OnDeepSubTabChecked" Tag="drivers" />
+                                    <RadioButton x:Name="SubMemBtn" Content="Memory Anomalies" Style="{StaticResource NavTabButton}" GroupName="DeepSub" Padding="12,6" Margin="0,0,6,0" Checked="OnDeepSubTabChecked" Tag="memory" />
+                                    <RadioButton x:Name="SubProcBtn" Content="Process Tree &amp; File-Lock" Style="{StaticResource NavTabButton}" GroupName="DeepSub" Padding="12,6" Checked="OnDeepSubTabChecked" Tag="proctree" />
                                 </WrapPanel>
                                 <TextBlock x:Name="DeepInspectStatusText" Grid.Column="1" Text="100% passive local inspection" FontSize="11" Foreground="#A3A3A3" VerticalAlignment="Center" />
                             </Grid>
@@ -2639,8 +2639,6 @@
                     <!-- TAB 15: SECURITY & VIRUS CENTER -->
                     <ScrollViewer x:Name="PanelSecurityCenter" VerticalScrollBarVisibility="Auto" Visibility="Collapsed">
                         <StackPanel Margin="0,0,8,0">
-                            <TextBlock Text="SECURITY &amp; VIRUS CENTER" FontSize="11" FontWeight="SemiBold" Foreground="#A3A3A3" Margin="0,0,0,10" />
-
                             <!-- 1. Windows Defender (MpCmdRun) & Exclusions -->
                             <Border Style="{StaticResource GlassCard}" Margin="0,0,0,12" Padding="16,14">
                                 <StackPanel>
@@ -2726,8 +2724,6 @@
                     <!-- TAB 16: SYSTEM INTEGRITY & REMNANTS -->
                     <ScrollViewer x:Name="PanelAntiCheat" VerticalScrollBarVisibility="Auto" Visibility="Collapsed">
                         <StackPanel Margin="0,0,8,0">
-                            <TextBlock Text="SYSTEM INTEGRITY &amp; REMNANT CLEANER" FontSize="11" FontWeight="SemiBold" Foreground="#A3A3A3" Margin="0,0,0,10" />
-
                             <!-- 1. System Integrity Readiness Checklist -->
                             <Border Style="{StaticResource GlassCard}" Margin="0,0,0,12" Padding="16,14">
                                 <StackPanel>
@@ -2798,7 +2794,7 @@
                                         <DataGrid.Columns>
                                             <DataGridTextColumn Header="ROLLBACK ID" Binding="{Binding RollbackId}" Width="130" />
                                             <DataGridTextColumn Header="MODE" Binding="{Binding ModeText}" Width="95" />
-                                            <DataGridTextColumn Header="RESTORED" Binding="{Binding RestoredText}" Width="90" />
+                                            <DataGridTextColumn Header="RESTORED" Binding="{Binding RestoredText}" Width="120" />
                                             <DataGridTextColumn Header="ORIGINAL PATH" Binding="{Binding OriginalPath}" Width="*" />
                                             <DataGridTextColumn Header="TIMESTAMP" Binding="{Binding RemovedAtText}" Width="140" />
                                         </DataGrid.Columns>
@@ -2811,8 +2807,6 @@
                     <!-- TAB 17: STORAGE & REPAIR -->
                     <ScrollViewer x:Name="PanelStorageRepair" VerticalScrollBarVisibility="Auto" Visibility="Collapsed">
                         <StackPanel Margin="0,0,8,0">
-                            <TextBlock Text="STORAGE, DEEP CLEANER &amp; SYSTEM REPAIR" FontSize="11" FontWeight="SemiBold" Foreground="#A3A3A3" Margin="0,0,0,10" />
-
                             <!-- 0. Windows Update Remnants & Full System Corruption Repair -->
                             <Border x:Name="CardStorageUpdateRemnants" Style="{StaticResource GlassCard}" Margin="0,0,0,14" Padding="18,16">
                                 <StackPanel>
@@ -2832,7 +2826,7 @@
                                             <DataGridTextColumn Header="ORIGINAL PATH" Binding="{Binding Path}" Width="*" />
                                         </DataGrid.Columns>
                                     </DataGrid>
-                                    <TextBox x:Name="HealthRepairLogText" Style="{StaticResource DarkTextBox}" IsReadOnly="True" Height="88"
+                                    <TextBox x:Name="HealthRepairLogText" Style="{StaticResource ToolOutputBox}" IsReadOnly="True" Height="88"
                                              TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" FontFamily="Consolas" FontSize="11" />
                                 </StackPanel>
                             </Border>
@@ -2937,7 +2931,7 @@
                                         </DataGrid.Columns>
                                     </DataGrid>
                                     <TextBlock x:Name="RepairStatusText" Text="Ready." FontSize="11.5" Foreground="#D4D4D4" TextWrapping="Wrap" Margin="0,0,0,6" />
-                                    <TextBox x:Name="RepairOutputBox" Style="{StaticResource DarkTextBox}" IsReadOnly="True" Height="100" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" FontFamily="Consolas" FontSize="11" Margin="0,0,0,10" />
+                                    <TextBox x:Name="RepairOutputBox" Style="{StaticResource ToolOutputBox}" IsReadOnly="True" Height="100" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" FontFamily="Consolas" FontSize="11" Margin="0,0,0,10" />
                                     <Grid Margin="0,0,0,8">
                                         <Grid.ColumnDefinitions>
                                             <ColumnDefinition Width="*" />
@@ -2964,8 +2958,6 @@
                     <!-- TAB 18: NETWORK, GAME MODE & CRASH ANALYZER -->
                     <ScrollViewer x:Name="PanelNetGameDiag" VerticalScrollBarVisibility="Auto" Visibility="Collapsed">
                         <StackPanel Margin="0,0,8,0">
-                            <TextBlock Text="NETWORK, GAME MODE, CRASH &amp; HARDWARE DIAGNOSTICS" FontSize="11" FontWeight="SemiBold" Foreground="#A3A3A3" Margin="0,0,0,10" />
-
                             <!-- 1. Auto Game/Focus Mode, Power Plan & Battery/Hibernation -->
                             <Border Style="{StaticResource GlassCard}" Margin="0,0,0,12" Padding="16,14">
                                 <StackPanel>
@@ -3080,8 +3072,6 @@
                     <!-- TAB 19: PRO GUARD & TOOLS -->
                     <ScrollViewer x:Name="PanelProSuite" VerticalScrollBarVisibility="Auto" Visibility="Collapsed">
                         <StackPanel Margin="0,0,8,0">
-                            <TextBlock Text="PRO GUARD, PRIVACY SHIELD &amp; POWER TOOLS" FontSize="11" FontWeight="SemiBold" Foreground="#A3A3A3" Margin="0,0,0,10" />
-
                             <!-- 1. Startup & Hosts Guard -->
                             <Border x:Name="CardProStartupGuard" Style="{StaticResource GlassCard}" Margin="0,0,0,14" Padding="18,16">
                                 <StackPanel>

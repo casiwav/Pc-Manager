@@ -5,7 +5,10 @@ using System.Windows.Media;
 
 namespace Fosheptic.Scanner.UI;
 
-/// <summary>Table text that does not fit ends in "…" and is shown in full when the pointer rests on it.</summary>
+/// <summary>
+/// Behaviour shared by all tables: text that does not fit ends in "…" and is shown in full when the pointer
+/// rests on it, and the small result tables stay away until they have a result.
+/// </summary>
 internal static class GridText
 {
     private static readonly Style Trimmed = CreateStyle();
@@ -16,6 +19,16 @@ internal static class GridText
         {
             if (child is DataGrid grid)
             {
+                // Tables that grow with their rows have a height limit; the others fill their page and keep their place.
+                if (!double.IsPositiveInfinity(grid.MaxHeight))
+                {
+                    grid.SetBinding(UIElement.VisibilityProperty, new System.Windows.Data.Binding(nameof(ItemsControl.HasItems))
+                    {
+                        Source = grid,
+                        Converter = new BooleanToVisibilityConverter()
+                    });
+                }
+
                 foreach (var column in grid.Columns.OfType<DataGridTextColumn>())
                 {
                     // Columns with a style of their own already wrap or trim.
