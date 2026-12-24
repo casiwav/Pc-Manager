@@ -67,7 +67,7 @@
       { "h": "What the app never sends", "t": "Scan results, file names, hashes and system details are never uploaded. There is no telemetry, no crash reporting and no advertising ID. A VirusTotal link opens in your browser only if you click it." },
       { "h": "This website", "t": "No cookies, no analytics and no files from other companies. The server does not keep visitor logs. Download buttons lead to GitHub, where GitHub's own privacy policy applies." }
     ],
-    "footer_legal": "Free software under the MIT License, with no warranty. Not affiliated with Microsoft or any anti-cheat vendor.",
+    "footer_legal": "Free software under the MIT License, with no warranty. Not affiliated with Microsoft or any anti-cheat vendor. Screenshots show sample data.",
     "footer_source": "Source code",
     "footer_issues": "Report a problem",
     "footer_license": "License"
@@ -86,7 +86,7 @@
     "nav_privacy": "Gizlilik",
     "nav_download": "İndir",
     "other_name": "English",
-    "hero_title": "Windows bilgisayarını tarayan, temizleyen, hızlandıran ve izleyen tek ücretsiz uygulama",
+    "hero_title": "Windows bilgisayarını tek uygulamayla ücretsiz tara, temizle, hızlandır ve izle",
     "hero_download": "Windows için indir",
     "hero_source": "Kaynak kodu",
     "hero_meta": "Windows 10 ve 11, 64 bit",
@@ -136,7 +136,7 @@
       { "h": "Uygulama neyi asla göndermez", "t": "Tarama sonuçları, dosya adları, özetler ve sistem bilgileri hiçbir yere yüklenmez. Telemetri, çökme bildirimi ve reklam kimliği yoktur. VirusTotal bağlantısı ancak sen tıklarsan tarayıcında açılır." },
       { "h": "Bu site", "t": "Çerez, analiz ve başka şirketlerden yüklenen dosya yok. Sunucu ziyaretçi kaydı tutmaz. İndirme düğmeleri GitHub'a gider; orada GitHub'ın kendi gizlilik politikası geçerlidir." }
     ],
-    "footer_legal": "MIT Lisanslı özgür yazılım, garanti verilmez. Microsoft ya da herhangi bir anti-cheat üreticisiyle bağlantısı yoktur.",
+    "footer_legal": "MIT Lisanslı özgür yazılım, garanti verilmez. Microsoft ya da herhangi bir anti-cheat üreticisiyle bağlantısı yoktur. Ekran görüntülerinde örnek veri vardır.",
     "footer_source": "Kaynak kodu",
     "footer_issues": "Sorun bildir",
     "footer_license": "Lisans"
