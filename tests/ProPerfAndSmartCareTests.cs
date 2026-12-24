@@ -144,28 +144,32 @@ public sealed class ProPerfAndSmartCareTests
     [Fact]
     public async Task SmartCare_audit_returns_valid_score_and_items()
     {
-        var tempWu = Path.Combine(Path.GetTempPath(), "FoshepticWuAudit-" + Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(tempWu);
+        var folder = Path.Combine(Path.GetTempPath(), "FoshepticSmartCare-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(folder);
         try
         {
-            var svc = new SmartCareAndThermalService(wuDownloadPathOverride: tempWu);
-            var report = await svc.RunSmartCareAuditAsync(TestContext.Current.CancellationToken);
+            var old = Path.Combine(folder, "old.tmp");
+            var recent = Path.Combine(folder, "recent.tmp");
+            File.WriteAllBytes(old, new byte[4096]);
+            File.WriteAllBytes(recent, new byte[4096]);
+            File.SetLastWriteTimeUtc(old, DateTime.UtcNow.AddDays(-3));
+            File.SetCreationTimeUtc(old, DateTime.UtcNow.AddDays(-3));
+            var svc = new SmartCareAndThermalService(new GuidedCleanService(() =>
+                [new CleanSource("user-temp", CleanGroupKind.TemporaryFiles, "Temp", folder, TimeSpan.FromHours(24))]));
+            var report = await svc.RunSmartCareAuditAsync(ct: TestContext.Current.CancellationToken);
 
             Assert.InRange(report.HealthScore, 0, 100);
             Assert.False(string.IsNullOrWhiteSpace(report.Summary));
-            Assert.Equal(4, report.Items.Count);
-            Assert.Contains(report.Items, i => i.Id == "reclaimable-cache");
-            Assert.Contains(report.Items, i => i.Id == "ram-usage");
-            Assert.Contains(report.Items, i => i.Id == "boot-duration");
-            Assert.Contains(report.Items, i => i.Id == "startup-snapshot");
+            Assert.Equal(["reclaimable-cache", "ram-usage", "boot-duration", "startup-snapshot"], report.Items.Select(i => i.Id));
+            // A file from today is neither counted nor promised.
+            Assert.Equal(4096, report.Items[0].ReclaimableBytes);
 
             Assert.Equal(100, SmartCareAndThermalService.ComputeHealthScore(0, 40.0, 15000, 3));
             Assert.True(SmartCareAndThermalService.ComputeHealthScore(3L * 1024 * 1024 * 1024, 92.0, 70000, 18) < 50);
         }
         finally
         {
-            if (Directory.Exists(tempWu))
-                Directory.Delete(tempWu, recursive: true);
+            Directory.Delete(folder, recursive: true);
         }
     }
 }

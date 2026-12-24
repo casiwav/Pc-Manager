@@ -143,7 +143,7 @@ internal sealed class AutoOptimizerService : IDisposable
             _startupTempCleanRan = true;
             try
             {
-                _optimizer.CleanCaches(["user-temp"], CurrentSettings.ProtectGameShaderCaches, CurrentSettings.ExcludedCacheEntries);
+                _optimizer.CleanCachesForBoost(CurrentSettings.ExcludedCacheEntries);
             }
             catch
             {

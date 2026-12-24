@@ -3,6 +3,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:shell="clr-namespace:System.Windows.Shell;assembly=PresentationFramework"
         xmlns:local="clr-namespace:Fosheptic.Scanner"
+        xmlns:ui="clr-namespace:Fosheptic.Scanner.UI"
         Title="Fosheptic PC Manager" Icon="assets/brand-f.ico"
         Width="1280" Height="820" MinWidth="960" MinHeight="620"
         WindowStyle="None" ResizeMode="CanResize" ShowInTaskbar="True" WindowStartupLocation="CenterScreen"
@@ -400,13 +401,15 @@
 
                         <!-- 2. Clean & Repair Sub-Tabs -->
                         <WrapPanel x:Name="SubNavClean" Visibility="Collapsed">
-                            <RadioButton x:Name="SubCleanRepair" Content="Windows Repair" Style="{StaticResource NavTabButton}" GroupName="CleanSub" IsChecked="True" Padding="12,6" Margin="0,0,6,4" Checked="OnSubNavChecked" Tag="clean-repair" />
+                            <RadioButton x:Name="SubCleanGuided" Content="Clean My PC" Style="{StaticResource NavTabButton}" GroupName="CleanSub" IsChecked="True" Padding="12,6" Margin="0,0,6,4" Checked="OnSubNavChecked" Tag="clean-guided" />
+                            <RadioButton x:Name="SubCleanRepair" Content="Windows Repair" Style="{StaticResource NavTabButton}" GroupName="CleanSub" Padding="12,6" Margin="0,0,6,4" Checked="OnSubNavChecked" Tag="clean-repair" />
                             <RadioButton x:Name="SubCleanDisk" Content="Disk &amp; Duplicates" Style="{StaticResource NavTabButton}" GroupName="CleanSub" Padding="12,6" Margin="0,0,6,4" Checked="OnSubNavChecked" Tag="clean-disk" />
                             <RadioButton x:Name="SubCleanApps" Content="App &amp; Appx Uninstaller" Style="{StaticResource NavTabButton}" GroupName="CleanSub" Padding="12,6" Margin="0,0,6,4" Checked="OnSubNavChecked" Tag="clean-apps" />
                             <RadioButton x:Name="SubCleanUnlock" Content="File Unlocker" Style="{StaticResource NavTabButton}" GroupName="CleanSub" Padding="12,6" Margin="0,0,6,4" Checked="OnSubNavChecked" Tag="clean-unlock" />
                             <RadioButton x:Name="SubCleanPerf" Content="Performance" Style="{StaticResource NavTabButton}" GroupName="CleanSub" Padding="12,6" Margin="0,0,6,4" Checked="OnSubNavChecked" Tag="performance" />
                             <RadioButton x:Name="SubCleanStartup" Content="Startup Manager" Style="{StaticResource NavTabButton}" GroupName="CleanSub" Padding="12,6" Margin="0,0,6,4" Checked="OnSubNavChecked" Tag="startup" />
                             <RadioButton x:Name="SubCleanTweaks" Content="Deep PC Tweaks" Style="{StaticResource NavTabButton}" GroupName="CleanSub" Padding="12,6" Margin="0,0,6,4" Checked="OnSubNavChecked" Tag="deeptweaks" />
+                            <RadioButton x:Name="SubCleanUndo" Content="Undo Center" Style="{StaticResource NavTabButton}" GroupName="CleanSub" Padding="12,6" Margin="0,0,6,4" Checked="OnSubNavChecked" Tag="undo" />
                         </WrapPanel>
 
                         <!-- 3. Updates Sub-Tabs -->
@@ -430,6 +433,14 @@
                     </StackPanel>
 
                     <Grid Grid.Row="1">
+
+                    <!-- GUIDED CLEAN AND UNDO CENTER -->
+                    <ScrollViewer x:Name="PanelGuidedClean" VerticalScrollBarVisibility="Auto" Visibility="Collapsed">
+                        <ui:GuidedCleanPanel x:Name="GuidedClean" />
+                    </ScrollViewer>
+                    <ScrollViewer x:Name="PanelUndoCenter" VerticalScrollBarVisibility="Auto" Visibility="Collapsed">
+                        <ui:UndoCenterPanel x:Name="UndoCenter" />
+                    </ScrollViewer>
 
                     <!-- TAB 1: OVERVIEW -->
                     <ScrollViewer x:Name="PanelOverview" VerticalScrollBarVisibility="Auto" Visibility="Visible">
@@ -492,11 +503,14 @@
                                                 </StackPanel>
                                             </Grid>
                                             <TextBlock x:Name="TxtPcMgrBoostSubtitle"
-                                                       Text="Free up memory and safely clean temporary system files (game caches are protected)."
+                                                       Text=""
                                                        FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" LineHeight="17" Margin="0,0,0,14" />
-                                            <Button x:Name="BtnPcMgrBoost" Content="⚡ Quick Boost (RAM &amp; Cache)"
-                                                    Style="{StaticResource PrimaryButton}" Height="38" Padding="18,6" FontSize="13"
-                                                    HorizontalAlignment="Left" Click="OnPcManagerBoostClick" />
+                                            <WrapPanel>
+                                                <Button x:Name="BtnHomeClean" Content="Clean My PC" Style="{StaticResource PrimaryButton}"
+                                                        Height="38" Padding="18,6" Margin="0,0,8,6" FontSize="13" Click="OnHomeCleanClick" />
+                                                <Button x:Name="BtnPcMgrBoost" Content="Free Up RAM" Style="{StaticResource GhostButton}"
+                                                        Height="38" Padding="14,6" Margin="0,0,0,6" FontSize="13" Click="OnPcManagerBoostClick" />
+                                            </WrapPanel>
                                         </StackPanel>
                                     </Border>
 
@@ -693,6 +707,8 @@
                                                         Height="28" Padding="11,3" Margin="0,0,6,6" FontSize="11" Click="OnToggleQuickBootTrayClick" />
                                                 <Button x:Name="BtnOverviewOpenTheme" Content="Theme Studio" Style="{StaticResource GhostButton}"
                                                         Height="28" Padding="11,3" Margin="0,0,0,6" FontSize="11" Tag="themestudio" Click="OnOverviewJumpCardClick" />
+                                                <Button x:Name="BtnOverviewUndo" Content="Undo Center" Style="{StaticResource GhostButton}"
+                                                        Height="28" Padding="11,3" Margin="6,0,0,6" FontSize="11" Click="OnHomeUndoClick" />
                                             </WrapPanel>
 
                                             <TextBlock x:Name="OverviewHealthQuickText" Text="CPU — · RAM —" Visibility="Collapsed" />
@@ -3937,7 +3953,8 @@
                 Margin="0,0,22,20" Padding="14,9" CornerRadius="9"
                 Background="#18181B" BorderBrush="#323236" BorderThickness="1"
                 Opacity="0" IsHitTestVisible="False" Visibility="Collapsed">
-            <TextBlock x:Name="ToastText" Text="" FontSize="12" FontWeight="Medium" Foreground="#EDEDED" />
+            <TextBlock x:Name="ToastText" Text="" FontSize="12" FontWeight="Medium" Foreground="#EDEDED"
+                       TextWrapping="Wrap" MaxWidth="420" LineHeight="18" AutomationProperties.LiveSetting="Polite" />
         </Border>
 
         <!-- ========================================================= -->
