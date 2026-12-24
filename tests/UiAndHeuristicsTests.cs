@@ -149,6 +149,13 @@ public sealed partial class UiAndHeuristicsTests
         Assert.True(right <= column.ActualWidth + 0.5, $"Pill ends at {right}, buttons start at {column.ActualWidth}.");
     });
 
+    [Theory]
+    [InlineData("trusted-offline", "Trusted Signature")]
+    [InlineData("Trusted Signature", "Trusted Signature")]
+    [InlineData("something-else", "Unrecorded")]
+    public void Signature_labels_survive_being_labelled_twice(string input, string expected) =>
+        Assert.Equal(expected, SmartTriage.SignatureLabel(input));
+
     [Fact]
     public void English_window_contains_no_Turkish_text_and_Turkish_mode_translates_it_back() => WithWindow(window =>
     {

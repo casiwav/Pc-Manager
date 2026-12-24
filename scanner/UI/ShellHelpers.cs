@@ -5,6 +5,7 @@ using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Media;
 using Fosheptic.Scanner.Analysis;
+using Fosheptic.Scanner.SystemTools;
 
 namespace Fosheptic.Scanner.UI;
 
@@ -185,6 +186,55 @@ internal static class ShellHelpers
         !turkish
             ? summary
             : $"{evidenceCount} telemetri kaydı ve {ForensicIntelDb.AllSignatures.Count} imza üzerinden değerlendirildi; {(suspiciousCount == 0 ? "şüpheli anomali tespit edilmedi" : $"{suspiciousCount} şüpheli bulgu incelenmeli")}.";
+
+    /// <summary>Collector names are stored in English; translate them for display.</summary>
+    public static string LocalizeSource(string title) => !UiText.IsTurkish ? title : title switch
+    {
+        "Running Processes & Modules" => "Çalışan İşlemler ve Modüller",
+        "User-Space & Startup Files" => "Kullanıcı ve Başlangıç Dosyaları",
+        "Windows Prefetch" => "Windows Prefetch",
+        "Application Crash Events" => "Uygulama Çökme Olayları",
+        "Microsoft Defender Status" => "Microsoft Defender Durumu",
+        "Windows Security Posture" => "Windows Güvenlik Durumu",
+        "BAM / DAM Execution Records" => "BAM / DAM Çalıştırma Kayıtları",
+        "USB Device History" => "USB Aygıt Geçmişi",
+        "Startup & Autoruns" => "Başlangıç ve Otomatik Çalışanlar",
+        "PowerShell Telemetry" => "PowerShell Kayıtları",
+        "NTFS USN File Journal" => "NTFS USN Dosya Günlüğü",
+        "Downloads, Desktop & Temp" => "İndirilenler, Masaüstü ve Temp",
+        "Cleanup Tools & Kernel Drivers" => "Temizleme Araçları ve Sürücüler",
+        "Event Log Clear Audit" => "Olay Günlüğü Silme Denetimi",
+        "Removable Drive File Activity" => "Çıkarılabilir Sürücü Etkinliği",
+        "Amcache Application Inventory" => "Amcache Uygulama Envanteri",
+        "ShimCache Execution History" => "ShimCache Çalıştırma Geçmişi",
+        "UserAssist Execution History" => "UserAssist Çalıştırma Geçmişi",
+        _ => title
+    };
+
+    public static string LocalizeProvenance(string label) => !UiText.IsTurkish ? label : label switch
+    {
+        "Running Process" => "Çalışan İşlem",
+        "Loaded Process Module" => "Yüklü İşlem Modülü",
+        "File System" => "Dosya Sistemi",
+        "User Startup Folder" => "Kullanıcı Başlangıç Klasörü",
+        "Local Programs" => "Yerel Programlar",
+        _ => label
+    };
+
+    public static string LocalizeFileCategory(LargeFileCategory category) => !UiText.IsTurkish
+        ? (category == LargeFileCategory.DiskImages ? "Disk images" : category == LargeFileCategory.CodeAndData ? "Code & data" : category.ToString())
+        : category switch
+        {
+            LargeFileCategory.Videos => "Video",
+            LargeFileCategory.Archives => "Arşiv",
+            LargeFileCategory.DiskImages => "Disk kalıbı",
+            LargeFileCategory.Installers => "Kurulum",
+            LargeFileCategory.Documents => "Belge",
+            LargeFileCategory.Images => "Görsel",
+            LargeFileCategory.Audio => "Ses",
+            LargeFileCategory.CodeAndData => "Kod ve veri",
+            _ => "Diğer"
+        };
 
     public static string LocalizeSignature(string? label) => !UiText.IsTurkish ? label ?? "—" : label switch
     {

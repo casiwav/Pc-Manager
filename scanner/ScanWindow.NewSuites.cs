@@ -551,7 +551,7 @@ public partial class ScanWindow
 
         var res = await _diskAnalyzer.AnalyzeAsync(root, categoryFilter: cat, progress: progress, cancellationToken: _storageCts.Token);
         StorageFoldersGrid.ItemsSource = res.LargestFolders.Select(f => new DiskFolderRowVm(f.Name, FormatSize(f.SizeBytes), f.FileCount, f.Path)).ToList();
-        StorageLargeFilesGrid.ItemsSource = res.LargeFiles.Select(f => new DiskLargeFileRowVm(f.Name, f.Category.ToString(), FormatSize(f.SizeBytes), f.LastModifiedUtc.ToLocalTime().ToString("g"), f.Path)).ToList();
+        StorageLargeFilesGrid.ItemsSource = res.LargeFiles.Select(f => new DiskLargeFileRowVm(f.Name, ShellHelpers.LocalizeFileCategory(f.Category), FormatSize(f.SizeBytes), f.LastModifiedUtc.ToLocalTime().ToString("g"), f.Path)).ToList();
         StorageAnalysisStatusText.Text = UiText.Pick(
             $"Tamamlandı: {res.TotalScannedFiles} dosya ({FormatSize(res.TotalScannedBytes)}), {res.LargeFiles.Count} büyük dosya.",
             $"Done: {res.TotalScannedFiles} files ({FormatSize(res.TotalScannedBytes)}), {res.LargeFiles.Count} large file(s).");

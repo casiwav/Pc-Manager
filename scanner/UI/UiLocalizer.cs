@@ -614,6 +614,15 @@ internal static class UiLocalizer
         ("POINT 4", "NOKTA 4"),
         ("POINT 5", "NOKTA 5"),
         ("Apply Curve", "Eğriyi Uygula"),
+        ("VISUAL COLOR STUDIO", "GÖRSEL RENK STÜDYOSU"),
+        ("Background", "Arka Plan"),
+        ("Sidebar", "Kenar Çubuğu"),
+        ("Sidebar & Topbar", "Kenar ve Üst Çubuk"),
+        ("Cards", "Kartlar"),
+        ("Accent & Buttons", "Vurgu ve Düğmeler"),
+        ("Primary Text", "Ana Metin"),
+        ("Border", "Kenarlık"),
+        ("Borders", "Kenarlıklar"),
         ("Apply saved fan profile on startup", "Açılışta kayıtlı fan profilini uygula"),
         ("Signed NVML user-mode control (automatically restores VBIOS Auto on exit, 88°C emergency 100% override).", "İmzalı NVML kullanıcı modu kontrolü (çıkışta otomatik VBIOS moduna döner, 88°C'de %100 acil durum koruması).")
     ];
