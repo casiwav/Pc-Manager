@@ -891,6 +891,19 @@ public partial class ScanWindow
         _ = RefreshHealthAsync();
     }
 
+    /// <summary>Restarts live CPU/RAM/GPU sampling after the window comes back (tray, minimise, rescan, dock).</summary>
+    private void ResumeSamplingForVisiblePanel()
+    {
+        if (ShouldSampleLive(IsVisible, WindowState, _isStudioMode,
+                PanelOverview.Visibility, PanelHealth.Visibility, PanelFanControl.Visibility))
+            StartHealthAutoRefresh();
+    }
+
+    internal static bool ShouldSampleLive(bool isVisible, WindowState state, bool studioMode,
+        Visibility overview, Visibility health, Visibility fanControl) =>
+        isVisible && state != WindowState.Minimized && studioMode &&
+        (overview == Visibility.Visible || health == Visibility.Visible || fanControl == Visibility.Visible);
+
     private void StopHealthAutoRefresh()
     {
         _healthTimer?.Stop();
