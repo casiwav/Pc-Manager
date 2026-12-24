@@ -1,0 +1,40 @@
+using System.Globalization;
+using Fosheptic.Scanner.UI;
+
+namespace Fosheptic.Tests;
+
+[Collection(WpfCollection.Name)]
+public sealed class DisplayFormatTests
+{
+    [Fact]
+    public void Counts_follow_the_app_language_not_the_windows_language()
+    {
+        var language = UiText.Lang;
+        var culture = CultureInfo.CurrentCulture;
+        try
+        {
+            CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo("tr-TR");
+            UiText.Lang = "en";
+            Assert.Equal("4,310", UiText.Count(4310));
+            CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo("en-US");
+            UiText.Lang = "tr";
+            Assert.Equal("4.310", UiText.Count(4310));
+        }
+        finally
+        {
+            UiText.Lang = language;
+            CultureInfo.CurrentCulture = culture;
+        }
+    }
+
+    [Fact]
+    public void Drive_usage_is_coloured_only_when_the_drive_fills_up()
+    {
+        var calm = DiskHealthVm.UsedBrush(46).ToString(CultureInfo.InvariantCulture);
+        Assert.Equal(calm, DiskHealthVm.UsedBrush(84.9).ToString(CultureInfo.InvariantCulture));
+        Assert.NotEqual(calm, DiskHealthVm.UsedBrush(85).ToString(CultureInfo.InvariantCulture));
+        Assert.NotEqual(
+            DiskHealthVm.UsedBrush(85).ToString(CultureInfo.InvariantCulture),
+            DiskHealthVm.UsedBrush(95).ToString(CultureInfo.InvariantCulture));
+    }
+}

@@ -13,4 +13,12 @@ internal static class UiText
     }
 
     internal static string Pick(string tr, string en) => IsEn ? en : tr;
+
+    private static readonly System.Globalization.NumberFormatInfo EnglishCounts =
+        new() { NumberGroupSeparator = ",", NumberDecimalSeparator = "." };
+    private static readonly System.Globalization.NumberFormatInfo TurkishCounts =
+        new() { NumberGroupSeparator = ".", NumberDecimalSeparator = "," };
+
+    /// <summary>A whole number grouped the way the app's language writes it, whatever language Windows uses.</summary>
+    internal static string Count(long value) => value.ToString("N0", IsEn ? EnglishCounts : TurkishCounts);
 }

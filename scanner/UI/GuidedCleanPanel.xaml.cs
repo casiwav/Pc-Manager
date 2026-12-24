@@ -25,8 +25,8 @@ public sealed class CleanGroupVm : INotifyPropertyChanged
         (Title, Description) = Texts(preview.Kind);
         SizeText = ShellHelpers.FormatBytes(preview.Bytes);
         FilesText = preview.Kind == CleanGroupKind.RecycleBin
-            ? UiText.Pick($"{preview.Files:N0} öğe", $"{preview.Files:N0} items")
-            : UiText.Pick($"{preview.Files:N0} dosya", $"{preview.Files:N0} files");
+            ? UiText.Pick($"{UiText.Count(preview.Files)} öğe", $"{UiText.Count(preview.Files)} items")
+            : UiText.Pick($"{UiText.Count(preview.Files)} dosya", $"{UiText.Count(preview.Files)} files");
         RunningNote = RunningText(preview.SkippedRunningApps);
         Details = preview.Sources
             .Select(s => new CleanDetailVm(SourceName(s.Source), s.Source.Path, ShellHelpers.FormatBytes(s.Bytes)))
@@ -42,10 +42,10 @@ public sealed class CleanGroupVm : INotifyPropertyChanged
         Description = result.SkippedFiles == 0
             ? UiText.Pick("Tamamlandı.", "Done.")
             : UiText.Pick(
-                $"{result.SkippedFiles:N0} dosya silinemedi: başka bir program kullanıyor.",
-                $"{result.SkippedFiles:N0} files could not be deleted: another program is using them.");
+                $"{UiText.Count(result.SkippedFiles)} dosya silinemedi: başka bir program kullanıyor.",
+                $"{UiText.Count(result.SkippedFiles)} files could not be deleted: another program is using them.");
         SizeText = ShellHelpers.FormatBytes(result.FreedBytes);
-        FilesText = UiText.Pick($"{result.DeletedFiles:N0} silindi", $"{result.DeletedFiles:N0} deleted");
+        FilesText = UiText.Pick($"{UiText.Count(result.DeletedFiles)} silindi", $"{UiText.Count(result.DeletedFiles)} deleted");
         RunningNote = string.Empty;
         Details = [];
     }
@@ -370,7 +370,7 @@ public partial class GuidedCleanPanel : UserControl
                     ? UiText.Pick("Temizlik durduruldu. O ana kadar açılan yer", "Clean stopped. Space freed until then")
                     : UiText.Pick("Temizlik bitti. Açılan yer", "Clean finished. Space freed");
                 AmountText.Text = ShellHelpers.FormatBytes(r.FreedBytes);
-                var note = UiText.Pick($"{r.DeletedFiles:N0} dosya silindi.", $"{r.DeletedFiles:N0} files deleted.");
+                var note = UiText.Pick($"{UiText.Count(r.DeletedFiles)} dosya silindi.", $"{UiText.Count(r.DeletedFiles)} files deleted.");
                 if (r.SkippedRunningApps.Count > 0) note += " " + CleanGroupVm.RunningText(r.SkippedRunningApps);
                 NoteText.Text = note;
                 MainButton.Content = UiText.Pick("Yeniden tara", "Scan again");
