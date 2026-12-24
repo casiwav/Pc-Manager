@@ -47,16 +47,17 @@ internal sealed partial class QuickScan
     private static void ScanLiveForensicSignals(
         Process[] allProcesses,
         List<Process> userSpaceTargets,
-        List<Evidence> threatRecords,
+        IList<Evidence> threatRecords,
         ref long inspectBudgetRemaining,
         CancellationToken token,
-        Action<int, string>? uiStageProgress = null)
+        Action<int, string> uiStageProgress,
+        ref bool truncated)
     {
         // 1. Unsigned / non-standard modules inside active user-space processes
-        ScanForeignUserModules(userSpaceTargets, threatRecords, ref inspectBudgetRemaining, token);
+        ScanForeignUserModules(userSpaceTargets, threatRecords, ref inspectBudgetRemaining, token, ref truncated);
 
         // 2. VirtualQueryEx manual-map / unbacked executable memory inside user-space processes
-        ScanUnbackedExecutableMemory(userSpaceTargets, threatRecords, token);
+        ScanUnbackedExecutableMemory(userSpaceTargets, threatRecords, token, ref truncated);
 
         // 3. Streamproof external overlay detection, anomalous processes & DNS resolver cache
         uiStageProgress?.Invoke(11, "Inspecting window overlays & DNS resolver cache");
@@ -74,23 +75,25 @@ internal sealed partial class QuickScan
 
         // 7. Signed EXE/DLL integrity & live memory code diff
         uiStageProgress?.Invoke(13, "Verifying binary & module integrity");
-        ScanLiveBinaryAndDllIntegrity(allProcesses, userSpaceTargets, threatRecords, ref inspectBudgetRemaining, token);
+        ScanLiveBinaryAndDllIntegrity(allProcesses, userSpaceTargets, threatRecords, ref inspectBudgetRemaining, token, ref truncated);
     }
 
     private static void ScanForeignUserModules(
         List<Process> targetProcesses,
-        List<Evidence> records,
+        IList<Evidence> records,
         ref long budgetRemaining,
-        CancellationToken token)
+        CancellationToken token,
+        ref bool truncated)
     {
         var seenPaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var added = 0;
         var deadline = Environment.TickCount64 + 1800;
+        if (targetProcesses.Count > 6) truncated = true;
 
         foreach (var proc in targetProcesses.Take(6))
         {
             token.ThrowIfCancellationRequested();
-            if (added >= 10 || Environment.TickCount64 > deadline) break;
+            if (added >= 10 || Environment.TickCount64 > deadline) { truncated = true; break; }
 
             string? mainDir = null;
             try { mainDir = Path.GetDirectoryName(proc.MainModule?.FileName); }
@@ -130,8 +133,12 @@ internal sealed partial class QuickScan
                 if ((isWinSystemFolder || isStandardDir) && !threatName) continue;
 
                 var (signature, signer) = FileTrust.CheckDetailed(modPath);
+                // A valid signature outweighs a generic word such as "injector" or "bypass".
+                if (signature == "trusted-offline")
+                    threatName = FileHeuristics.IsKnownThreatName(modName, signature) || FileHeuristics.IsKnownThreatName(modPath, signature);
                 if (signature == "trusted-offline" && (FileTrust.IsTrustedThirdPartySigner(signer) || (!threatName && !suspiciousPath)))
                     continue;
+                if ((isWinSystemFolder || isStandardDir) && !threatName) continue;
 
                 if (signature != "trusted-offline")
                 {
@@ -173,16 +180,21 @@ internal sealed partial class QuickScan
 
     private static void ScanUnbackedExecutableMemory(
         List<Process> targetProcesses,
-        List<Evidence> records,
-        CancellationToken token)
+        IList<Evidence> records,
+        CancellationToken token,
+        ref bool truncated)
     {
         var added = 0;
         var deadline = Environment.TickCount64 + 1800;
 
-        foreach (var proc in targetProcesses.Take(5))
+        // Drop the hosts that are skipped anyway before counting, so they do not use up the slots.
+        var eligible = targetProcesses.Where(IsMemoryScanCandidate).ToList();
+        if (eligible.Count > 5) truncated = true;
+
+        foreach (var proc in eligible.Take(5))
         {
             token.ThrowIfCancellationRequested();
-            if (added >= 8 || Environment.TickCount64 > deadline) break;
+            if (added >= 8 || Environment.TickCount64 > deadline) { truncated = true; break; }
 
             string safeProc;
             string? mainPath = null;
@@ -191,11 +203,6 @@ internal sealed partial class QuickScan
             {
                 safeProc = SafeName(proc.ProcessName) ?? "process";
                 try { mainPath = proc.MainModule?.FileName; } catch { }
-                // Skip JIT-heavy .NET / browser / overlay hosts unless running from a high-risk staging path without a trusted signature.
-                if (MemoryAnomalyScanner.IsKnownJitOrRuntimeHost(safeProc, mainPath))
-                    continue;
-                if (FileTrust.IsWindowsSystemDirectoryPath(mainPath))
-                    continue;
 
                 hProc = OpenProcess(ProcessQueryInformation | ProcessVmRead, false, (uint)proc.Id);
                 if (hProc == IntPtr.Zero) continue;
@@ -277,7 +284,19 @@ internal sealed partial class QuickScan
         }
     }
 
-    private static void ScanStreamproofOverlays(List<Evidence> records, CancellationToken token)
+    // JIT-heavy .NET, browser and overlay hosts are skipped unless they run unsigned from a staging folder.
+    private static bool IsMemoryScanCandidate(Process process)
+    {
+        try
+        {
+            var path = process.MainModule?.FileName;
+            return !MemoryAnomalyScanner.IsKnownJitOrRuntimeHost(SafeName(process.ProcessName) ?? "process", path) &&
+                   !FileTrust.IsWindowsSystemDirectoryPath(path);
+        }
+        catch (Exception e) when (e is Win32Exception or InvalidOperationException) { return false; }
+    }
+
+    private static void ScanStreamproofOverlays(IList<Evidence> records, CancellationToken token)
     {
         var candidates = new List<(IntPtr Hwnd, uint Affinity, long ExStyle, int Pid)>();
         EnumWindowsProc callback = (hwnd, lParam) =>
@@ -336,7 +355,7 @@ internal sealed partial class QuickScan
                      (!string.IsNullOrEmpty(progFiles) && exePath.StartsWith(progFiles.TrimEnd('\\') + @"\", StringComparison.OrdinalIgnoreCase)) ||
                      (!string.IsNullOrEmpty(progFilesX86) && exePath.StartsWith(progFilesX86.TrimEnd('\\') + @"\", StringComparison.OrdinalIgnoreCase)));
 
-                var threatName = FileHeuristics.IsKnownThreatName(safeName) || FileHeuristics.IsKnownThreatName(exePath);
+                var threatName = FileHeuristics.IsKnownThreatName(safeName, signature) || FileHeuristics.IsKnownThreatName(exePath, signature);
                 if (signature == "trusted-offline" && (FileTrust.IsMicrosoftSigner(signer) || (inSystemOrProgramFiles && !threatName && !isOverlayStyle)))
                     continue;
 
@@ -364,7 +383,7 @@ internal sealed partial class QuickScan
 
     private static void ScanSuspiciousRunningProcesses(
         Process[] allProcesses,
-        List<Evidence> records,
+        IList<Evidence> records,
         ref long budgetRemaining,
         CancellationToken token)
     {
@@ -398,6 +417,8 @@ internal sealed partial class QuickScan
             if (path is not null && !seenPaths.Add(path)) continue;
 
             var (sig, signer) = path is not null ? FileTrust.CheckDetailed(path) : ("unavailable", (string?)null);
+            if (sig == "trusted-offline")
+                isThreat = FileHeuristics.IsKnownThreatName(rawName, sig) || FileHeuristics.IsKnownThreatName(path, sig);
             if (sig == "trusted-offline" && (FileTrust.IsTrustedThirdPartySigner(signer) || FileTrust.IsWindowsSystemDirectoryPath(path) || (!isMasq && !isThreat)))
                 continue;
 
@@ -448,7 +469,27 @@ internal sealed partial class QuickScan
         }
     }
 
-    private static void ScanDnsCacheWatchedDomains(List<Evidence> records, CancellationToken token)
+    /// <summary>Full domains match by suffix ("sub.auth.gg"); bare names match a whole label ("tzproject.cc").</summary>
+    internal static bool IsWatchedDomain(string domain)
+    {
+        var name = domain.Trim().TrimEnd('.');
+        foreach (var watched in WatchedDnsTokens)
+        {
+            if (watched.Contains('.'))
+            {
+                if (name.Equals(watched, StringComparison.OrdinalIgnoreCase) ||
+                    name.EndsWith("." + watched, StringComparison.OrdinalIgnoreCase))
+                    return true;
+            }
+            else if (name.Split('.').Contains(watched, StringComparer.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static void ScanDnsCacheWatchedDomains(IList<Evidence> records, CancellationToken token)
     {
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var added = 0;
@@ -491,10 +532,8 @@ internal sealed partial class QuickScan
                     var domain = candidate.Split(' ', StringSplitOptions.RemoveEmptyEntries)[0].TrimEnd('.');
                     if (domain.Length < 3 || !domain.Contains('.')) continue;
 
-                    foreach (var watchedDomain in WatchedDnsTokens)
+                    if (IsWatchedDomain(domain) && seen.Add(domain))
                     {
-                        if (!domain.Contains(watchedDomain, StringComparison.OrdinalIgnoreCase)) continue;
-                        if (!seen.Add(domain)) break;
                         var safeDomain = SafeName(domain) ?? "flagged-domain";
                         records.Add(new("windows-processes", "collected", "dns-watchlisted-domain")
                         {
@@ -503,7 +542,6 @@ internal sealed partial class QuickScan
                             Provenance = "windows-dns-cache-scan"
                         });
                         added++;
-                        break;
                     }
                 }
             }
@@ -517,7 +555,7 @@ internal sealed partial class QuickScan
         catch (Exception) { }
     }
 
-    private static void ScanServiceMemoryTraces(List<Evidence> records, CancellationToken token)
+    private static void ScanServiceMemoryTraces(IList<Evidence> records, CancellationToken token)
     {
         IntPtr scm = IntPtr.Zero;
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);

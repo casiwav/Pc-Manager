@@ -36,7 +36,7 @@ internal static class NetworkConnectionMapper
         string SignatureStatus,
         string Publisher);
 
-    internal static IReadOnlyList<NetworkConnectionEntry> GetLiveConnections()
+    internal static IReadOnlyList<NetworkConnectionEntry> GetLiveConnections(CancellationToken token = default)
     {
         if (!OperatingSystem.IsWindows()) return [];
 
@@ -44,8 +44,8 @@ internal static class NetworkConnectionMapper
         var trustCache = new Dictionary<string, (FileClassification Cls, string Sig, string Pub)>(StringComparer.OrdinalIgnoreCase);
 
         var list = new List<NetworkConnectionEntry>();
-        ReadTcpTable(list, procCache, trustCache);
-        ReadUdpTable(list, procCache, trustCache);
+        ReadTcpTable(list, procCache, trustCache, token);
+        ReadUdpTable(list, procCache, trustCache, token);
 
         return list
             .OrderBy(c => c.State == "ESTABLISHED" ? 0 : c.State == "LISTEN" ? 1 : c.Protocol == "TCP" ? 2 : 3)
@@ -74,7 +74,8 @@ internal static class NetworkConnectionMapper
     private static void ReadTcpTable(
         List<NetworkConnectionEntry> output,
         Dictionary<int, ProcessTrustSnapshot> procCache,
-        Dictionary<string, (FileClassification Cls, string Sig, string Pub)> trustCache)
+        Dictionary<string, (FileClassification Cls, string Sig, string Pub)> trustCache,
+        CancellationToken token)
     {
         uint bufLen = 0;
         var res = GetExtendedTcpTable(IntPtr.Zero, ref bufLen, false, AfInet, TcpTableOwnerPidAll, 0);
@@ -97,6 +98,7 @@ internal static class NetworkConnectionMapper
             var maxRows = Math.Min(Math.Max(0, count), (int)((bufLen - 4) / 24));
             for (var i = 0; i < maxRows; i++)
             {
+                token.ThrowIfCancellationRequested();
                 var rowPtr = IntPtr.Add(ptr, 4 + i * 24);
                 var stateVal = unchecked((uint)Marshal.ReadInt32(rowPtr, 0));
                 var localAddrRaw = unchecked((uint)Marshal.ReadInt32(rowPtr, 4));
@@ -137,7 +139,8 @@ internal static class NetworkConnectionMapper
     private static void ReadUdpTable(
         List<NetworkConnectionEntry> output,
         Dictionary<int, ProcessTrustSnapshot> procCache,
-        Dictionary<string, (FileClassification Cls, string Sig, string Pub)> trustCache)
+        Dictionary<string, (FileClassification Cls, string Sig, string Pub)> trustCache,
+        CancellationToken token)
     {
         uint bufLen = 0;
         var res = GetExtendedUdpTable(IntPtr.Zero, ref bufLen, false, AfInet, UdpTableOwnerPid, 0);
@@ -160,6 +163,7 @@ internal static class NetworkConnectionMapper
             var maxRows = Math.Min(Math.Max(0, count), (int)((bufLen - 4) / 12));
             for (var i = 0; i < maxRows; i++)
             {
+                token.ThrowIfCancellationRequested();
                 var rowPtr = IntPtr.Add(ptr, 4 + i * 12);
                 var localAddrRaw = unchecked((uint)Marshal.ReadInt32(rowPtr, 0));
                 var localPortRaw = unchecked((uint)Marshal.ReadInt32(rowPtr, 4));

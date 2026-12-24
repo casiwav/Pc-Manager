@@ -73,7 +73,9 @@ internal static class KernelDriverAuditor
             ["31F4CFB4C71DA44120752721103A16512444C13C2AC2D857A7E6F13CB679B427"] = "gdrv.sys (Gigabyte GDRV BYOVD)"
         };
 
-    internal static IReadOnlyList<KernelDriverEntry> AuditLoadedDrivers()
+    internal static IReadOnlyList<KernelDriverEntry> AuditLoadedDrivers(
+        CancellationToken token = default,
+        Func<bool>? stopEarly = null)
     {
         if (!OperatingSystem.IsWindows()) return [];
 
@@ -96,6 +98,8 @@ internal static class KernelDriverAuditor
         foreach (var imgBase in bases)
         {
             if (imgBase == IntPtr.Zero) continue;
+            token.ThrowIfCancellationRequested();
+            if (stopEarly?.Invoke() == true) break;
             hasLiveKernelBase = true;
             pathBuf.Clear();
             var len = GetDeviceDriverFileNameW(imgBase, pathBuf, pathBuf.Capacity);
@@ -109,7 +113,7 @@ internal static class KernelDriverAuditor
         // Fall back cleanly to read-only kernel driver service definitions so unprivileged runs/tests still audit drivers.
         if (!hasLiveKernelBase)
         {
-            ReadRegisteredKernelDriversFallback(entries, winDir, deviceMap);
+            ReadRegisteredKernelDriversFallback(entries, winDir, deviceMap, token, stopEarly);
         }
 
         return entries
@@ -122,7 +126,9 @@ internal static class KernelDriverAuditor
     private static void ReadRegisteredKernelDriversFallback(
         List<KernelDriverEntry> entries,
         string winDir,
-        IReadOnlyDictionary<string, string> deviceMap)
+        IReadOnlyDictionary<string, string> deviceMap,
+        CancellationToken token,
+        Func<bool>? stopEarly)
     {
         try
         {
@@ -132,7 +138,8 @@ internal static class KernelDriverAuditor
             var seenPaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             foreach (var subName in servicesKey.GetSubKeyNames())
             {
-                if (entries.Count >= 512) break;
+                token.ThrowIfCancellationRequested();
+                if (entries.Count >= 512 || stopEarly?.Invoke() == true) break;
                 try
                 {
                     using var svc = servicesKey.OpenSubKey(subName);
@@ -150,7 +157,7 @@ internal static class KernelDriverAuditor
                 catch { }
             }
         }
-        catch { }
+        catch (Exception e) when (e is not OperationCanceledException) { }
     }
 
     private static KernelDriverEntry BuildDriverEntry(

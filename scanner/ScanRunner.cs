@@ -43,7 +43,9 @@ internal static class ScanRunner
                 15 => UiText.Pick("Çıkarılabilir sürücü dosya etkinliği inceleniyor", "Inspecting removable drive file activity"),
                 16 => UiText.Pick("Amcache uygulama envanteri okunuyor", "Reading Amcache application inventory"),
                 17 => UiText.Pick("ShimCache çalıştırma geçmişi okunuyor", "Reading ShimCache execution history"),
-                _ => UiText.Pick("UserAssist çalıştırma izi tamamlanıyor", "Finalizing UserAssist execution trace")
+                18 => UiText.Pick("UserAssist çalıştırma izi tamamlanıyor", "Finalizing UserAssist execution trace"),
+                19 => UiText.Pick("Ağ bağlantıları listelendi", "Network connections listed"),
+                _ => UiText.Pick("Yüklü çekirdek sürücüleri denetlendi", "Loaded kernel drivers checked")
             };
             var percent = 14 + 78 * Math.Clamp(count, 0, total) / Math.Max(1, total);
             progress?.Invoke(new(percent, message, ScanStage.Scanning));
@@ -71,7 +73,7 @@ internal static class ScanRunner
         sw.Stop();
         var targetStore = store ?? new LocalScanStore();
         var saved = await Task.Run(() =>
-            targetStore.Save(report, analysis, sw.Elapsed.TotalMilliseconds, triage.RiskScore, analysis.Overall, triage.VerdictLabel, triage.VerdictSummary),
+            targetStore.Save(report, analysis, sw.Elapsed.TotalMilliseconds, triage.RiskScore, SmartTriage.CanonicalVerdict(triage, analysis), triage.VerdictLabel, triage.VerdictSummary),
             token);
 
         progress?.Invoke(new(100, UiText.Pick("Tarama tamamlandı.", "Scan completed."), ScanStage.Completed));
