@@ -50,6 +50,7 @@ internal sealed partial class PerformanceOptimizer
     private const string PowerPlanSetting = "power-plan";
     private const string GameModeSetting = "game-mode";
     private const string HagsSetting = "hags";
+    internal const string PrivacySetting = "privacy";
 
     private readonly Func<string, string, (bool Success, string StdOut, string StdErr)> _runTool;
 
@@ -454,7 +455,7 @@ internal sealed partial class PerformanceOptimizer
                     okAll = false;
             }
 
-            if (Changed("privacy") && backup.PrivacyBackup is not null)
+            if (Changed(PrivacySetting) && backup.PrivacyBackup is not null)
             {
                 var (privOk, privNotes) = PrivacyAndHostsManager.RestorePrivacyState(backup.PrivacyBackup, _registry);
                 if (!privOk) okAll = false;
@@ -489,7 +490,7 @@ internal sealed partial class PerformanceOptimizer
         }
     }
 
-    private void MarkChanged(string setting)
+    internal void MarkChanged(string setting)
     {
         var backup = ReadBackup();
         if (backup?.ChangedSettings is not { } changed || changed.Contains(setting)) return;
