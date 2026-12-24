@@ -24,17 +24,27 @@ internal sealed class AutoOptimizerService : IDisposable
     private const uint ProcessSetQuota = 0x0100;
 
     internal static readonly TimeSpan DefaultPollInterval = TimeSpan.FromSeconds(5);
-    internal static readonly TimeSpan DefaultAntiThrashCooldown = TimeSpan.FromSeconds(45);
+    internal static readonly TimeSpan DefaultMinimumGap = TimeSpan.FromMinutes(5);
+    internal static readonly TimeSpan MaxBackoffWait = TimeSpan.FromHours(2);
+    internal static readonly TimeSpan BalloonInterval = TimeSpan.FromHours(1);
+    internal const int RearmMarginPercent = 5;
+    internal const long LittleFreedBytes = 256L * 1024 * 1024;
 
     private readonly object _sync = new();
     private readonly PerformanceOptimizer _optimizer;
     private readonly TimeSpan _pollInterval;
-    private readonly TimeSpan _antiThrashCooldown;
+    private readonly TimeSpan _minimumGap;
+    private readonly Func<(double UsedPercent, ulong TotalBytes, ulong AvailableBytes)> _readMemory;
+    private readonly Func<bool> _purgeStandby;
+    private readonly Func<CancellationToken, int> _trimIdle;
+    private readonly Func<bool> _fullScreenActive;
     private AppSettingsData _settings;
     private CancellationTokenSource? _loopCts;
     private Task? _loopTask;
     private bool _startupTempCleanRan;
     private DateTimeOffset _lastAutoCleanUtc = DateTimeOffset.MinValue;
+    private bool _fellBelowThreshold;
+    private int _weakRuns;
 
     internal event Action<RamCleanResult>? AutoCleanCompleted;
 
@@ -42,12 +52,20 @@ internal sealed class AutoOptimizerService : IDisposable
         AppSettingsData? initialSettings = null,
         PerformanceOptimizer? optimizer = null,
         TimeSpan? pollInterval = null,
-        TimeSpan? antiThrashCooldown = null)
+        TimeSpan? minimumGap = null,
+        Func<(double UsedPercent, ulong TotalBytes, ulong AvailableBytes)>? memoryReader = null,
+        Func<bool>? purgeStandby = null,
+        Func<CancellationToken, int>? trimIdle = null,
+        Func<bool>? fullScreenActive = null)
     {
         _settings = initialSettings ?? new AppSettingsData();
         _optimizer = optimizer ?? new PerformanceOptimizer();
         _pollInterval = pollInterval ?? DefaultPollInterval;
-        _antiThrashCooldown = antiThrashCooldown ?? DefaultAntiThrashCooldown;
+        _minimumGap = minimumGap ?? DefaultMinimumGap;
+        _readMemory = memoryReader ?? ReadMemoryStatus;
+        _purgeStandby = purgeStandby ?? TryPurgeStandbyList;
+        _trimIdle = trimIdle ?? TrimIdleWorkingSets;
+        _fullScreenActive = fullScreenActive ?? TaskbarEdgeDetector.IsFullscreenAppActive;
     }
 
     internal AppSettingsData CurrentSettings
@@ -158,49 +176,71 @@ internal sealed class AutoOptimizerService : IDisposable
             return null;
 
         var now = (clock ?? (() => DateTimeOffset.UtcNow))();
+        var hasRun = _lastAutoCleanUtc != DateTimeOffset.MinValue;
+        var since = now - _lastAutoCleanUtc;
+
+        // A run that freed little doubles the wait for the next one.
+        var interval = TimeSpan.FromMinutes(cfg.AutoRamIntervalMinutes);
+        if (interval < _minimumGap) interval = _minimumGap;
+        var wait = interval * (1 << _weakRuns);
+        if (wait > MaxBackoffWait) wait = MaxBackoffWait;
+
         if (cfg.AutoRamCleanEnabled)
         {
-            var usedPct = (memoryPercentReader ?? (() => ReadMemoryStatus().UsedPercent))();
+            var usedPct = (memoryPercentReader ?? (() => _readMemory().UsedPercent))();
+            if (usedPct < cfg.AutoRamThresholdPercent - RearmMarginPercent)
+                _fellBelowThreshold = true;
             if (usedPct < cfg.AutoRamThresholdPercent)
                 return null;
 
-            if (_lastAutoCleanUtc != DateTimeOffset.MinValue && now - _lastAutoCleanUtc < _antiThrashCooldown)
-                return null;
+            if (hasRun)
+            {
+                var rearmedByDrop = _fellBelowThreshold && _weakRuns == 0;
+                if (since < _minimumGap || (!rearmedByDrop && since < wait))
+                    return null;
+            }
         }
-        else
+        else if (hasRun && since < wait)
         {
-            // Idle background trimming without threshold mode uses a conservative 5-minute cadence.
-            if (_lastAutoCleanUtc != DateTimeOffset.MinValue && now - _lastAutoCleanUtc < TimeSpan.FromMinutes(5))
-                return null;
+            return null;
         }
 
+        // Never interrupt a game or a full-screen app from the background.
+        if (_fullScreenActive())
+            return null;
+
         _lastAutoCleanUtc = now;
+        _fellBelowThreshold = false;
         var result = cleanRunner is not null
             ? await cleanRunner(cfg.AutoTrimIdleProcesses, token)
             : await CleanRamNowAsync(cfg.AutoTrimIdleProcesses, token);
+        _weakRuns = result.FreedBytes < LittleFreedBytes ? Math.Min(_weakRuns + 1, 4) : 0;
         AutoCleanCompleted?.Invoke(result);
         return result;
     }
 
-    private static RamCleanResult CleanRamNowCore(bool trimIdleProcesses, CancellationToken token)
+    /// <summary>At most one tray balloon per hour, and none when little was freed.</summary>
+    internal static bool ShouldShowBalloon(long freedBytes, DateTimeOffset now, DateTimeOffset lastShownUtc) =>
+        freedBytes >= LittleFreedBytes && now - lastShownUtc >= BalloonInterval;
+
+    private RamCleanResult CleanRamNowCore(bool trimIdleProcesses, CancellationToken token)
     {
         if (!OperatingSystem.IsWindows())
             return new(false, 0, 0, 0, 0, "Supported on Windows only.");
 
-        var (pctBefore, _, availBefore) = ReadMemoryStatus();
+        var (pctBefore, _, availBefore) = _readMemory();
 
-        var standbyPurged = TryPurgeStandbyList();
+        var standbyPurged = _purgeStandby();
         var trimmedCount = 0;
-        long workingSetFreed = 0;
 
         if (trimIdleProcesses || !standbyPurged)
         {
-            (trimmedCount, workingSetFreed) = TrimIdleWorkingSets(token);
+            trimmedCount = _trimIdle(token);
         }
 
-        var (pctAfter, _, availAfter) = ReadMemoryStatus();
-        var availDelta = availAfter > availBefore ? (long)(availAfter - availBefore) : 0L;
-        var freedBytes = Math.Max(availDelta, workingSetFreed);
+        var (pctAfter, _, availAfter) = _readMemory();
+        // Only the real change in available memory counts: trimmed working sets often come straight back.
+        var freedBytes = availAfter > availBefore ? (long)(availAfter - availBefore) : 0L;
         var freedMb = Math.Round(freedBytes / (1024.0 * 1024.0), 1);
 
         var success = standbyPurged || trimmedCount > 0;
@@ -261,48 +301,69 @@ internal sealed class AutoOptimizerService : IDisposable
         }
     }
 
-    private static (int Trimmed, long FreedBytes) TrimIdleWorkingSets(CancellationToken token)
+    private static readonly HashSet<string> NeverTrim = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "csrss", "dwm", "lsass", "services", "smss", "wininit", "winlogon", "audiodg"
+    };
+
+    /// <summary>
+    /// Skips system processes, this app, other sessions and the program the user is working in
+    /// (including its other processes, which share the same name).
+    /// </summary>
+    internal static bool ShouldTrim(
+        int pid,
+        string name,
+        int sessionId,
+        int currentPid,
+        int currentSession,
+        int foregroundPid,
+        string? foregroundName) =>
+        pid > 4 &&
+        pid != currentPid &&
+        sessionId == currentSession &&
+        pid != foregroundPid &&
+        !string.Equals(name, foregroundName, StringComparison.OrdinalIgnoreCase) &&
+        !NeverTrim.Contains(name);
+
+    private static int TrimIdleWorkingSets(CancellationToken token)
     {
         var trimmed = 0;
-        long freed = 0;
         var currentPid = Environment.ProcessId;
         int currentSession;
         using (var cur = Process.GetCurrentProcess())
             currentSession = cur.SessionId;
+
+        var foregroundPid = 0;
+        string? foregroundName = null;
+        var foregroundWindow = GetForegroundWindow();
+        if (foregroundWindow != IntPtr.Zero && GetWindowThreadProcessId(foregroundWindow, out var rawPid) != 0)
+        {
+            foregroundPid = (int)rawPid;
+            try
+            {
+                using var foreground = Process.GetProcessById(foregroundPid);
+                foregroundName = foreground.ProcessName;
+            }
+            catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or Win32Exception)
+            {
+                // The window's process just exited.
+            }
+        }
 
         foreach (var proc in Process.GetProcesses())
         {
             try
             {
                 if (token.IsCancellationRequested) break;
-                if (proc.Id <= 4 || proc.Id == currentPid) continue;
-                if (proc.SessionId != currentSession) continue;
-
-                var name = proc.ProcessName;
-                if (name.Equals("csrss", StringComparison.OrdinalIgnoreCase) ||
-                    name.Equals("dwm", StringComparison.OrdinalIgnoreCase) ||
-                    name.Equals("lsass", StringComparison.OrdinalIgnoreCase) ||
-                    name.Equals("services", StringComparison.OrdinalIgnoreCase) ||
-                    name.Equals("smss", StringComparison.OrdinalIgnoreCase) ||
-                    name.Equals("wininit", StringComparison.OrdinalIgnoreCase) ||
-                    name.Equals("winlogon", StringComparison.OrdinalIgnoreCase) ||
-                    name.Equals("audiodg", StringComparison.OrdinalIgnoreCase))
-                {
+                if (!ShouldTrim(proc.Id, proc.ProcessName, proc.SessionId, currentPid, currentSession, foregroundPid, foregroundName))
                     continue;
-                }
 
-                var before = proc.WorkingSet64;
                 var handle = OpenProcess(ProcessQueryInformation | ProcessSetQuota, false, (uint)proc.Id);
                 if (handle == IntPtr.Zero) continue;
                 try
                 {
                     if (EmptyWorkingSet(handle))
-                    {
-                        proc.Refresh();
-                        var after = proc.WorkingSet64;
-                        if (before > after) freed += before - after;
                         trimmed++;
-                    }
                 }
                 finally
                 {
@@ -319,8 +380,16 @@ internal sealed class AutoOptimizerService : IDisposable
             }
         }
 
-        return (trimmed, freed);
+        return trimmed;
     }
+
+    [DllImport("user32.dll")]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    private static extern IntPtr GetForegroundWindow();
+
+    [DllImport("user32.dll", SetLastError = true)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    private static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint processId);
 
     public void Dispose() => StopBackgroundLoop();
 

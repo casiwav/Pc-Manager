@@ -4,12 +4,14 @@ internal sealed class SingleInstanceGuard : IDisposable
 {
     internal const string DefaultMutexName = @"Local\Fosheptic_SingleInstance_v1";
     internal const string DefaultActivationEventName = @"Local\Fosheptic_Activate_v1";
+    private const string ExitEventSuffix = "_Exit";
 
     private readonly object _sync = new();
     private readonly string _activationEventName;
     private readonly Mutex _mutex;
     private readonly ManualResetEventSlim _stopEvent = new(false);
     private EventWaitHandle? _activationEvent;
+    private EventWaitHandle? _exitEvent;
     private Thread? _listenerThread;
     private bool _ownsMutex;
     private bool _disposed;
@@ -59,7 +61,55 @@ internal sealed class SingleInstanceGuard : IDisposable
             {
                 _activationEvent = null;
             }
+
+            try
+            {
+                // Created now, so an exit request made during startup is not lost.
+                _exitEvent = new EventWaitHandle(false, EventResetMode.AutoReset, _activationEventName + ExitEventSuffix);
+            }
+            catch
+            {
+                _exitEvent = null;
+            }
         }
+    }
+
+    /// <summary>
+    /// Asks a running instance to close completely and waits until it has released the instance mutex.
+    /// Returns true when no instance is left.
+    /// </summary>
+    internal static bool RequestRunningInstanceExit(TimeSpan timeout, string? mutexName = null, string? activationEventName = null)
+    {
+        if (!OperatingSystem.IsWindows()) return true;
+        var mutex = string.IsNullOrWhiteSpace(mutexName) ? DefaultMutexName : mutexName.Trim();
+        var activation = string.IsNullOrWhiteSpace(activationEventName) ? DefaultActivationEventName : activationEventName.Trim();
+
+        try
+        {
+            if (!IsMutexPresent(mutex)) return true;
+            if (!EventWaitHandle.TryOpenExisting(activation + ExitEventSuffix, out var exit)) return false;
+            using (exit)
+                _ = exit.Set();
+
+            var deadline = Environment.TickCount64 + (long)timeout.TotalMilliseconds;
+            while (IsMutexPresent(mutex))
+            {
+                if (Environment.TickCount64 >= deadline) return false;
+                Thread.Sleep(100);
+            }
+            return true;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    private static bool IsMutexPresent(string name)
+    {
+        if (!OperatingSystem.IsWindows() || !Mutex.TryOpenExisting(name, out var existing)) return false;
+        existing.Dispose();
+        return true;
     }
 
     internal bool IsPrimaryInstance => _ownsMutex && !_disposed;
@@ -87,7 +137,7 @@ internal sealed class SingleInstanceGuard : IDisposable
         return false;
     }
 
-    internal void StartListeningForActivation(Action onActivate)
+    internal void StartListeningForActivation(Action onActivate, Action? onExit = null)
     {
         ArgumentNullException.ThrowIfNull(onActivate);
 
@@ -114,7 +164,7 @@ internal sealed class SingleInstanceGuard : IDisposable
             if (_activationEvent is null)
                 return;
 
-            var thread = new Thread(() => ListenLoop(onActivate))
+            var thread = new Thread(() => ListenLoop(onActivate, onExit))
             {
                 IsBackground = true,
                 Name = "Fosheptic-SingleInstanceListener"
@@ -124,16 +174,19 @@ internal sealed class SingleInstanceGuard : IDisposable
         }
     }
 
-    private void ListenLoop(Action onActivate)
+    private void ListenLoop(Action onActivate, Action? onExit)
     {
-        var waitHandles = new WaitHandle[] { _stopEvent.WaitHandle, _activationEvent! };
+        var waitHandles = new List<WaitHandle> { _stopEvent.WaitHandle, _activationEvent! };
+        if (_exitEvent is not null && onExit is not null)
+            waitHandles.Add(_exitEvent);
+        var handles = waitHandles.ToArray();
 
         while (!_disposed)
         {
             int signaled;
             try
             {
-                signaled = WaitHandle.WaitAny(waitHandles);
+                signaled = WaitHandle.WaitAny(handles);
             }
             catch (ObjectDisposedException)
             {
@@ -147,11 +200,12 @@ internal sealed class SingleInstanceGuard : IDisposable
             if (signaled == 0 || _disposed)
                 break;
 
-            if (signaled == 1)
+            if (signaled is 1 or 2)
             {
                 try
                 {
-                    onActivate();
+                    if (signaled == 2) onExit!();
+                    else onActivate();
                 }
                 catch
                 {
@@ -180,6 +234,9 @@ internal sealed class SingleInstanceGuard : IDisposable
 
         try { _activationEvent?.Dispose(); } catch { }
         _activationEvent = null;
+
+        try { _exitEvent?.Dispose(); } catch { }
+        _exitEvent = null;
 
         try { _stopEvent.Dispose(); } catch { }
 
