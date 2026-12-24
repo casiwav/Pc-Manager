@@ -1,0 +1,10 @@
+name: Idea / Öneri
+description: Something you would like Fosheptic to do / Fosheptic'in yapmasını istediğin bir şey
+labels: [enhancement]
+body:
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would you like, and what for? / Ne istersin, ne işine yarar?
+    validations:
+      required: true

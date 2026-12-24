@@ -1,0 +1,31 @@
+name: Bug report / Hata bildirimi
+description: Something does not work as it should / Bir şey olması gerektiği gibi çalışmıyor
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened? / Ne oldu?
+      description: What did you click, what did you expect, what did you see? / Neye tıkladın, ne bekliyordun, ne gördün?
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Fosheptic version / Fosheptic sürümü
+      placeholder: 1.3.0
+    validations:
+      required: true
+  - type: input
+    id: windows
+    attributes:
+      label: Windows version / Windows sürümü
+      placeholder: Windows 11 25H2
+  - type: textarea
+    id: log
+    attributes:
+      label: Error log / Hata kaydı
+      description: >-
+        Check App Updates → Show error log. Remove your user name from the file paths before pasting; issues are public. /
+        Uygulama Güncellemelerini Denetle → Hata kaydını göster. Yapıştırmadan önce dosya yollarındaki kullanıcı adını sil; bildirimler herkese açıktır.
+      render: text
