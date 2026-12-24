@@ -869,8 +869,13 @@ public partial class ScanWindow
         }
         else
         {
-            _gameMode.StopWatcher();
-            PowerBatteryStatusText.Text = UiText.Pick("Oto Oyun/Odak Modu izleyicisi durduruldu.", "Auto Game/Focus Mode watcher stopped.");
+            var restore = _gameMode.StopWatcherAndRestore();
+            PowerBatteryStatusText.Text = restore switch
+            {
+                null => UiText.Pick("Oto Oyun/Odak Modu izleyicisi durduruldu.", "Auto Game/Focus Mode watcher stopped."),
+                { Success: true } => UiText.Pick("İzleyici durduruldu, önceki güç planı geri yüklendi.", "Watcher stopped and the previous power plan restored."),
+                _ => restore.Message
+            };
         }
     }
 
@@ -1016,7 +1021,7 @@ public partial class ScanWindow
             return;
         }
         var res = BsodAndHardwareDiagnostics.VerifyFileHashAndSignature(path);
-        FileToolResultText.Text = $"SHA-256: {res.Sha256Hex}\nSize: {FormatSize(res.FileSizeBytes)}\nSigned: {res.HasAuthenticodeSignature} | Signer: {res.SignerSubject ?? "—"}\n{res.Summary}";
+        FileToolResultText.Text = $"SHA-256: {res.Sha256Hex}\n{UiText.Pick("Boyut", "Size")}: {FormatSize(res.FileSizeBytes)}\n{UiText.Pick("İmzalı", "Signed")}: {(res.HasAuthenticodeSignature ? UiText.Pick("Evet", "Yes") : UiText.Pick("Hayır", "No"))} | {UiText.Pick("İmzalayan", "Signer")}: {res.SignerSubject ?? "—"}\n{res.Summary}";
     }
 
     private void OnFileToolShredClick(object sender, RoutedEventArgs args)

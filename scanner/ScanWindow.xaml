@@ -163,21 +163,21 @@
 
             <!-- Floating Top Command Bar -->
             <Border x:Name="TopCommandBarBorder" Grid.Row="0" Margin="12,10,12,0" CornerRadius="16" Background="{DynamicResource TopBarBgBrush}" BorderBrush="{DynamicResource GlassCardBorderBrush}" BorderThickness="1" Padding="14,0,12,0">
-                <Grid>
+                <Grid x:Name="TopBarGrid" SizeChanged="OnTopBarLayoutChanged">
                     <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition x:Name="TopBarIdentityColumn" Width="*" />
                         <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
 
                     <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
                         <Image Source="assets/brand-f.ico" Width="20" Height="20" Margin="0,0,8,0" />
-                        <TextBlock Text="Fosheptic PC Manager" FontSize="14" FontWeight="Bold" Foreground="#EDEDED"
+                        <TextBlock x:Name="TopBarTitle" Text="Fosheptic PC Manager" FontSize="14" FontWeight="Bold" Foreground="#EDEDED"
                                    VerticalAlignment="Center" Margin="0,0,12,0" />
 
-                        <Border x:Name="HeaderVerdictPill" CornerRadius="12" Padding="9,4" BorderThickness="1"
+                        <Border x:Name="HeaderVerdictPill" SizeChanged="OnTopBarLayoutChanged" CornerRadius="12" Padding="9,4" BorderThickness="1"
                                 Background="#141416" BorderBrush="#323236" VerticalAlignment="Center" Margin="0,0,10,0">
                             <StackPanel Orientation="Horizontal">
-                                <TextBlock x:Name="HeaderVerdictText" Text="v1.1.7 · LOCAL" FontSize="11" FontWeight="SemiBold" FontFamily="Consolas"
+                                <TextBlock x:Name="HeaderVerdictText" Text="LOCAL" FontSize="11" FontWeight="SemiBold" FontFamily="Consolas"
                                            Foreground="#D4D4D4" VerticalAlignment="Center" />
                                 <TextBlock x:Name="HeaderRiskScoreText" Text="" FontSize="11" FontFamily="Consolas"
                                            Foreground="#D4D4D4" Opacity="0.85" VerticalAlignment="Center" Visibility="Collapsed" />
@@ -188,7 +188,7 @@
                                    VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
                     </StackPanel>
 
-                    <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                    <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" SizeChanged="OnTopBarLayoutChanged">
                         <Button x:Name="BtnCommandPalette" Content="Ctrl+K" Style="{StaticResource GhostButton}" Padding="10,4"
                                 FontFamily="Consolas" Margin="0,0,6,0" Click="OnOpenCommandPaletteClick" ToolTip="Command Palette (Ctrl+K)" />
 
@@ -2961,7 +2961,7 @@
                                         <ComboBox x:Name="NetAdapterCombo" Style="{StaticResource DarkComboBox}" Width="240" Height="30" Margin="0,0,8,6" />
                                         <Button x:Name="BtnRunDnsBench" Content="Run DNS Benchmark" Style="{StaticResource PrimaryButton}" Height="30" Margin="0,0,8,6" Click="OnRunDnsBenchmarkClick" />
                                         <Button x:Name="BtnApplySelectedDns" Content="Apply Selected DNS" Style="{StaticResource GhostButton}" Height="30" Margin="0,0,8,6" Click="OnApplySelectedDnsClick" />
-                                        <Button x:Name="BtnRestoreDhcpDns" Content="Restore DHCP DNS" Style="{StaticResource GhostButton}" Height="30" Margin="0,0,8,6" Click="OnRestoreDhcpDnsClick" />
+                                        <Button x:Name="BtnRestoreDhcpDns" Content="Restore Previous DNS" Style="{StaticResource GhostButton}" Height="30" Margin="0,0,8,6" Click="OnRestoreDhcpDnsClick" />
                                         <Button x:Name="BtnRunNetRepair" Content="1-Click Network Repair" Style="{StaticResource DangerButton}" Height="30" Margin="0,0,0,6" Click="OnRunNetworkRepairClick" />
                                     </WrapPanel>
                                     <TextBlock x:Name="NetDnsStatusText" Text="Ready." FontSize="11.5" Foreground="#D4D4D4" TextWrapping="Wrap" Margin="0,0,0,8" />

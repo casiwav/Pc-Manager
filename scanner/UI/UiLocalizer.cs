@@ -317,7 +317,7 @@ internal static class UiLocalizer
         ("DNS LATENCY BENCHMARK & NETWORK REPAIR", "DNS GECİKME TESTİ & AĞ ONARIMI"),
         ("Run DNS Benchmark", "DNS Testini Başlat"),
         ("Apply Selected DNS", "Seçili DNS'i Uygula"),
-        ("Restore DHCP DNS", "DHCP DNS'i Geri Yükle"),
+        ("Restore Previous DNS", "Önceki DNS'i Geri Yükle"),
         ("1-Click Network Repair", "1-Tık Ağ Onarımı"),
         ("BSOD & CRASH ANALYZER, HARDWARE & DRIVERS", "BSOD & ÇÖKME ANALİZÖRÜ, DONANIM & SÜRÜCÜLER"),
         ("Analyze BSOD & Crashes", "BSOD & Çökmeleri Analiz Et"),
