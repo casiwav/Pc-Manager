@@ -143,14 +143,15 @@ function Format-PatchNotesBody {
 }
 
 $bodyText = Format-PatchNotesBody -NotesOverride $CustomNotes -Tag $trimmedTag
-if ($bodyText.Length -gt 1500) {
-    $bodyText = $bodyText.Substring(0, 1490) + "`n..."
+# Discord allows 4096 characters in an embed description; both languages have to fit
+if ($bodyText.Length -gt 4000) {
+    $bodyText = $bodyText.Substring(0, 3990) + "`n..."
 }
 
 $fields = @(
     @{
         name   = "Download / İndir"
-        value  = "[fosheptic.xyz](https://fosheptic.xyz) · [GitHub]($releasePageUrl)"
+        value  = "[Fosheptic-Setup-$cleanVersion.exe]($setupDownloadUrl) · [GitHub]($releasePageUrl) · [fosheptic.xyz](https://fosheptic.xyz)"
         inline = $false
     }
 )
