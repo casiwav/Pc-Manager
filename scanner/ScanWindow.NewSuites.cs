@@ -135,10 +135,40 @@ public partial class ScanWindow
 
     private void OnPersistenceRestoreDefaultsClick(object sender, RoutedEventArgs args)
     {
-        var res = _persistence.RestoreWinlogonAndAppInitDefaults();
-        PersistenceStatusText.Text = res.Message;
-        ShowToast(res.Message);
+        var winlogon = _persistence.DetectWinlogonHijacks();
+        var appInit = _persistence.DetectAppInitDlls();
+        var policies = _persistence.DetectBrowserPolicyHijacks();
+        if (winlogon.Count == 0 && appInit.Count == 0 && policies.Count == 0)
+        {
+            var none = UiText.Pick("Değiştirilecek bir şey yok.", "There is nothing to change.");
+            PersistenceStatusText.Text = none;
+            ShowToast(none);
+            return;
+        }
+
+        var messages = new List<string>();
+        if ((winlogon.Count > 0 || appInit.Count > 0) && ConfirmChange(
+                PersistenceAndHijackCleaner.BuildRestoreConfirmation(winlogon, appInit),
+                UiText.Pick("Winlogon ve AppInit Onayı", "Confirm Winlogon & AppInit Restore")))
+        {
+            messages.Add(_persistence.RestoreWinlogonAndAppInitDefaults(winlogon, appInit).Message);
+        }
+
+        // Asked separately: these policies are often set on purpose.
+        if (policies.Count > 0 && ConfirmChange(
+                PersistenceAndHijackCleaner.BuildBrowserPolicyConfirmation(policies),
+                UiText.Pick("Tarayıcı İlkesi Onayı", "Confirm Browser Policy Removal")))
+        {
+            messages.Add(_persistence.RemoveBrowserPolicies(policies).Message);
+        }
+
+        if (messages.Count == 0) return;
+        PersistenceStatusText.Text = string.Join(" ", messages);
+        ShowToast(PersistenceStatusText.Text);
     }
+
+    private bool ConfirmChange(string message, string caption) =>
+        MessageBox.Show(this, message, caption, MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) == MessageBoxResult.Yes;
 
     private void OnPersistenceCleanIfeoClick(object sender, RoutedEventArgs args)
     {
@@ -250,10 +280,19 @@ public partial class ScanWindow
 
     private void RefreshQuarantineVaultList()
     {
-        var items = _defender.ListQuarantined()
-            .Select(q => new QuarantineRowVm(q.Id, q.FileName, q.OriginalPath, q.Reason, q.QuarantinedAtUtc.LocalDateTime.ToString("g"), q.Sha256))
-            .ToList();
-        QuarantineVaultGrid.ItemsSource = items;
+        try
+        {
+            var items = _defender.ListQuarantined()
+                .Select(q => new QuarantineRowVm(q.Id, q.FileName, q.OriginalPath, q.Reason, q.QuarantinedAtUtc.LocalDateTime.ToString("g"), q.Sha256))
+                .ToList();
+            QuarantineVaultGrid.ItemsSource = items;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            QuarantineVaultGrid.ItemsSource = null;
+            IocStatusText.Text = ex.Message;
+            ShowToast(ex.Message);
+        }
     }
 
     private void OnVaultRestoreClick(object sender, RoutedEventArgs args)
@@ -373,17 +412,27 @@ public partial class ScanWindow
             ShowToast(UiText.Pick("Kaldırılacak bir servis seçin.", "Select a service to remove."));
             return;
         }
+        if (!ConfirmChange(
+                CheatRemnantCleaner.BuildServiceRemovalConfirmation(selected.Select(r => (r.ServiceName, r.NormalizedPath))),
+                UiText.Pick("Servis Kaldırma Onayı", "Confirm Service Removal")))
+            return;
+
         var okCount = 0;
         string? lastMsg = null;
+        string? backupDir = null;
         foreach (var row in selected)
         {
             var res = CheatRemnantCleaner.RemoveOrphanedService(row.ServiceName, row.FindingReason);
             lastMsg = res.Message;
             if (res.Success) okCount++;
+            if (res.BackupPath is not null) backupDir = Path.GetDirectoryName(res.BackupPath);
         }
+        var backupNote = backupDir is null
+            ? string.Empty
+            : UiText.Pick($" Yedekler: {backupDir}", $" Backups: {backupDir}");
         AcServicesStatusText.Text = selected.Count == 1
             ? (lastMsg ?? string.Empty)
-            : UiText.Pick($"{okCount}/{selected.Count} servis kaldırıldı.", $"Removed {okCount}/{selected.Count} service(s).");
+            : UiText.Pick($"{okCount}/{selected.Count} servis kaldırıldı.", $"Removed {okCount}/{selected.Count} service(s).") + backupNote;
         ShowToast(AcServicesStatusText.Text);
     }
 
@@ -884,7 +933,7 @@ public partial class ScanWindow
             ShowToast(UiText.Pick("Bir ağ bağdaştırıcısı seçin.", "Select a network adapter."));
             return;
         }
-        var res = _netDns.RestoreDhcpDns(iface);
+        var res = _netDns.RestoreDnsFromBackup(iface);
         NetDnsStatusText.Text = res.Message;
         ShowToast(res.Message);
     }

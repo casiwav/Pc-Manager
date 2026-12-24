@@ -3,6 +3,7 @@ using System.IO;
 using System.Management;
 using System.Text;
 using System.Text.Json;
+using Fosheptic.Scanner.UI;
 using Microsoft.Win32;
 
 namespace Fosheptic.Scanner.SystemTools;
@@ -706,21 +707,22 @@ internal sealed class PersistenceAndHijackCleaner
             detected);
     }
 
-    internal PersistenceRestoreResult RestoreWinlogonAndAppInitDefaults()
+    /// <summary>Restores Winlogon and AppInit values only. Browser policies have their own method and question.</summary>
+    internal PersistenceRestoreResult RestoreWinlogonAndAppInitDefaults(
+        IReadOnlyList<WinlogonHijackEntry>? winlogonEntries = null,
+        IReadOnlyList<AppInitDllEntry>? appInitEntries = null)
     {
-        var winlogon = DetectWinlogonHijacks();
-        var appInit = DetectAppInitDlls();
-        var policies = DetectBrowserPolicyHijacks();
+        var winlogon = winlogonEntries ?? DetectWinlogonHijacks();
+        var appInit = appInitEntries ?? DetectAppInitDlls();
 
         var backupPayload = new
         {
             CapturedAtUtc = DateTimeOffset.UtcNow,
             Winlogon = winlogon,
-            AppInit = appInit,
-            BrowserPolicies = policies
+            AppInit = appInit
         };
 
-        var backupPath = WriteBackup("winlogon-appinit-policy-backup", backupPayload);
+        var backupPath = WriteBackup("winlogon-appinit-backup", backupPayload);
         var restored = 0;
         var errors = new List<string>();
 
@@ -742,18 +744,70 @@ internal sealed class PersistenceAndHijackCleaner
                 errors.Add($"{a.SubKeyPath}: {err1 ?? err2}");
         }
 
+        return errors.Count == 0
+            ? new PersistenceRestoreResult(true, restored, UiText.Pick(
+                $"{restored} Winlogon/AppInit ayarı varsayılana döndürüldü. Yedek: {backupPath}",
+                $"Restored {restored} default Winlogon/AppInit setting(s). Backup: {backupPath}"), backupPath)
+            : new PersistenceRestoreResult(restored > 0, restored, UiText.Pick(
+                $"{restored} öğe geri yüklendi. Hatalar: {string.Join("; ", errors)} Yedek: {backupPath}",
+                $"Restored {restored} item(s). Errors: {string.Join("; ", errors)} Backup: {backupPath}"), backupPath);
+    }
+
+    internal PersistenceRestoreResult RemoveBrowserPolicies(IReadOnlyList<BrowserPolicyHijackEntry> policies)
+    {
+        ArgumentNullException.ThrowIfNull(policies);
+        if (policies.Count == 0)
+            return new PersistenceRestoreResult(true, 0, UiText.Pick("Kaldırılacak tarayıcı ilkesi yok.", "No browser policies to remove."), null);
+
+        var backupPath = WriteBackup("browser-policy-backup", new
+        {
+            CapturedAtUtc = DateTimeOffset.UtcNow,
+            BrowserPolicies = policies
+        });
+        var removed = 0;
+        var errors = new List<string>();
+
         foreach (var p in policies)
         {
             var isHklm = p.Hive.Equals("HKLM", StringComparison.OrdinalIgnoreCase);
             if (_registry.TryDeleteValue(isHklm, p.SubKeyPath, p.ValueName, out var err))
-                restored++;
+                removed++;
             else if (!string.IsNullOrWhiteSpace(err))
                 errors.Add($"{p.Hive}\\{p.SubKeyPath}\\{p.ValueName}: {err}");
         }
 
         return errors.Count == 0
-            ? new PersistenceRestoreResult(true, restored, $"Restored {restored} default Winlogon/AppInit/browser policy setting(s).", backupPath)
-            : new PersistenceRestoreResult(restored > 0, restored, $"Restored {restored} item(s). Errors: {string.Join("; ", errors)}", backupPath);
+            ? new PersistenceRestoreResult(true, removed, UiText.Pick(
+                $"{removed} tarayıcı ilkesi kaldırıldı. Yedek: {backupPath}",
+                $"Removed {removed} browser policy value(s). Backup: {backupPath}"), backupPath)
+            : new PersistenceRestoreResult(removed > 0, removed, UiText.Pick(
+                $"{removed} ilke kaldırıldı. Hatalar: {string.Join("; ", errors)} Yedek: {backupPath}",
+                $"Removed {removed} policy value(s). Errors: {string.Join("; ", errors)} Backup: {backupPath}"), backupPath);
+    }
+
+    internal static string BuildRestoreConfirmation(
+        IReadOnlyList<WinlogonHijackEntry> winlogon,
+        IReadOnlyList<AppInitDllEntry> appInit)
+    {
+        var lines = winlogon
+            .Select(w => $"HKLM\\{WinlogonSubKey}\\{w.ValueName}: \"{w.CurrentValue}\" -> \"{w.ExpectedDefault}\"")
+            .Concat(appInit.SelectMany(a => new[]
+            {
+                $"HKLM\\{a.SubKeyPath}\\AppInit_DLLs: \"{a.DllList}\" -> \"\"",
+                $"HKLM\\{a.SubKeyPath}\\LoadAppInit_DLLs: {a.LoadAppInitDlls?.ToString() ?? "-"} -> 0"
+            }));
+        var list = string.Join(Environment.NewLine, lines);
+        return UiText.Pick(
+            $"Şu kayıt defteri değerleri değiştirilecek:\n\n{list}\n\nÖnce yedek alınır. Devam edilsin mi?",
+            $"The following registry values will be changed:\n\n{list}\n\nA backup is written first. Continue?");
+    }
+
+    internal static string BuildBrowserPolicyConfirmation(IReadOnlyList<BrowserPolicyHijackEntry> policies)
+    {
+        var list = string.Join(Environment.NewLine, policies.Select(p => $"{p.Hive}\\{p.SubKeyPath}\\{p.ValueName} = {p.ValueData}"));
+        return UiText.Pick(
+            $"Şu tarayıcı ilkeleri SİLİNECEK:\n\n{list}\n\nBunları işyeriniz, okulunuz veya kendiniz ayarlamış olabilirsiniz. Silinsin mi?",
+            $"The following browser policies will be DELETED:\n\n{list}\n\nYour employer, school or you may have set these on purpose. Delete them?");
     }
 
     private string WriteBackup(string prefix, object payload)

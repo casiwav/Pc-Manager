@@ -393,10 +393,22 @@ public partial class ScanWindow
             ShowToast(UiText.Pick("Temizlenecek artık öğe seçin.", "Select leftover item(s) to clean."));
             return;
         }
+        var confirm = MessageBox.Show(
+            this,
+            AppUninstallerAndLeftoverService.BuildCleanConfirmation(selected),
+            UiText.Pick("Artık Temizleme Onayı", "Confirm Leftover Cleanup"),
+            MessageBoxButton.YesNo,
+            MessageBoxImage.Warning,
+            MessageBoxResult.No);
+        if (confirm != MessageBoxResult.Yes) return;
+
         var res = _uninstallerService.CleanLeftoversToRecycleBin(selected);
-        ShowToast(UiText.Pick(
+        var summary = UiText.Pick(
             $"{res.MovedCount} artık geri dönüşüme taşındı ({ShellHelpers.FormatBytes(res.FreedBytes)}).",
-            $"Moved {res.MovedCount} leftover(s) to Recycle Bin ({ShellHelpers.FormatBytes(res.FreedBytes)})."));
+            $"Moved {res.MovedCount} leftover(s) to Recycle Bin ({ShellHelpers.FormatBytes(res.FreedBytes)}).");
+        if (res.FailedCount > 0)
+            summary += " " + UiText.Pick($"{res.FailedCount} öğe taşınamadı: {res.Errors.FirstOrDefault()}", $"{res.FailedCount} item(s) were not moved: {res.Errors.FirstOrDefault()}");
+        ShowToast(summary);
     }
 
     private void OnUnlockBrowseClick(object sender, RoutedEventArgs args)

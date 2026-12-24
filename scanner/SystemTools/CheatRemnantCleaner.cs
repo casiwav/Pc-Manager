@@ -1,11 +1,11 @@
 using System.Diagnostics;
 using System.Diagnostics.Eventing.Reader;
 using System.IO;
-using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using Fosheptic.Scanner.Analysis;
+using Fosheptic.Scanner.UI;
 using Microsoft.Win32;
 
 namespace Fosheptic.Scanner.SystemTools;
@@ -89,11 +89,6 @@ public sealed record RemnantRemovalResult(
 
 public static partial class CheatRemnantCleaner
 {
-    private const uint FoDelete = 0x0003;
-    private const ushort FofSilent = 0x0004;
-    private const ushort FofNoConfirmation = 0x0010;
-    private const ushort FofAllowUndo = 0x0040;
-    private const ushort FofNoErrorUi = 0x0400;
 
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web)
     {
@@ -409,6 +404,15 @@ public static partial class CheatRemnantCleaner
             group,
             reason ?? "Orphaned/suspicious kernel service cleanup");
 
+        // Complete copy of the service key, subkeys included, before anything changes.
+        var exportDir = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(targetBackupPath))!, "service-registry-backups");
+        if (!TryExportServiceKey(serviceName, exportDir, out var regPath, out var exportError))
+        {
+            return new ServiceRemovalResult(false, serviceName, UiText.Pick(
+                $"'{serviceName}' kaydı yedeklenemediği için servis kaldırılmadı: {exportError}",
+                $"Service '{serviceName}' was not removed because its registry backup failed: {exportError}"), null);
+        }
+
         try
         {
             AppendServiceBackup(backupEntry, targetBackupPath);
@@ -432,11 +436,80 @@ public static partial class CheatRemnantCleaner
             }
             catch (Exception ex)
             {
-                return new ServiceRemovalResult(false, serviceName, $"sc delete failed ({deleteRes.StdErr.Trim()}); registry fallback failed: {ex.Message}", targetBackupPath);
+                return new ServiceRemovalResult(false, serviceName, $"sc delete failed ({deleteRes.StdErr.Trim()}); registry fallback failed: {ex.Message}", regPath);
             }
         }
 
-        return new ServiceRemovalResult(true, serviceName, $"Service '{serviceName}' backed up and removed.", targetBackupPath);
+        return new ServiceRemovalResult(true, serviceName, UiText.Pick(
+            $"'{serviceName}' servisi yedeklenip kaldırıldı. Yedek: {regPath}",
+            $"Service '{serviceName}' backed up and removed. Backup: {regPath}"), regPath);
+    }
+
+    /// <summary>Exports the whole service key with reg.exe. False unless a non-empty .reg file was written.</summary>
+    internal static bool TryExportServiceKey(
+        string serviceName,
+        string backupDir,
+        out string regPath,
+        out string error,
+        Func<IReadOnlyList<string>, (bool Success, string Error)>? regRunnerOverride = null)
+    {
+        regPath = string.Empty;
+        error = string.Empty;
+        try
+        {
+            Directory.CreateDirectory(backupDir);
+            var safeName = string.Join("_", serviceName.Split(Path.GetInvalidFileNameChars()));
+            var target = Path.Combine(backupDir, $"{safeName}-{DateTimeOffset.UtcNow:yyyyMMddHHmmssfff}.reg");
+            var (success, runError) = (regRunnerOverride ?? RunRegExe)(
+                ["export", $@"HKLM\SYSTEM\CurrentControlSet\Services\{serviceName}", target, "/y"]);
+
+            if (!success || !File.Exists(target) || new FileInfo(target).Length == 0)
+            {
+                error = string.IsNullOrWhiteSpace(runError) ? "reg.exe export failed." : runError.Trim();
+                return false;
+            }
+
+            regPath = target;
+            return true;
+        }
+        catch (Exception ex)
+        {
+            error = ex.Message;
+            return false;
+        }
+    }
+
+    private static (bool Success, string Error) RunRegExe(IReadOnlyList<string> args)
+    {
+        var psi = new ProcessStartInfo
+        {
+            FileName = Path.Combine(Environment.SystemDirectory, "reg.exe"),
+            UseShellExecute = false,
+            RedirectStandardError = true,
+            CreateNoWindow = true
+        };
+        foreach (var a in args) psi.ArgumentList.Add(a);
+        using var process = Process.Start(psi);
+        if (process is null)
+            return (false, "Failed to start reg.exe.");
+
+        var stderr = process.StandardError.ReadToEndAsync();
+        if (!process.WaitForExit(15000))
+        {
+            try { process.Kill(); } catch { }
+            return (false, "reg.exe export timed out.");
+        }
+
+        return (process.ExitCode == 0, stderr.GetAwaiter().GetResult());
+    }
+
+    internal static string BuildServiceRemovalConfirmation(IEnumerable<(string ServiceName, string ImagePath)> services)
+    {
+        var list = string.Join(Environment.NewLine, services.Select(x =>
+            $"{x.ServiceName}  ({x.ImagePath})\n    HKLM\\SYSTEM\\CurrentControlSet\\Services\\{x.ServiceName}"));
+        return UiText.Pick(
+            $"Şu servisler durdurulacak ve silinecek (sc stop, sc delete; kayıt anahtarı kaldırılır):\n\n{list}\n\nÖnce her anahtar .reg dosyasına yedeklenir. Devam edilsin mi?",
+            $"The following services will be stopped and deleted (sc stop, sc delete; registry key removed):\n\n{list}\n\nEach key is first exported to a .reg file. Continue?");
     }
 
     public static void AppendServiceBackup(ServiceBackupEntry entry, string? backupPath = null)
@@ -888,40 +961,11 @@ public static partial class CheatRemnantCleaner
 
     private static bool TryMoveToRecycleBin(string fullPath, out string? error)
     {
-        var op = new ShFileOpStruct
-        {
-            wFunc = FoDelete,
-            pFrom = fullPath + "\0\0",
-            fFlags = FofAllowUndo | FofNoConfirmation | FofSilent | FofNoErrorUi
-        };
-        var code = SHFileOperationW(ref op);
-        if (code == 0 && !op.fAnyOperationsAborted)
-        {
-            error = null;
-            return true;
-        }
-        error = $"SHFileOperationW returned {code} (aborted={op.fAnyOperationsAborted}).";
-        return false;
+        var outcome = SafeRecycleBin.Move(fullPath);
+        error = outcome.Error;
+        return outcome.Success;
     }
 
     [GeneratedRegex("\"path\"\\s+\"([^\"]+)\"", RegexOptions.IgnoreCase)]
     private static partial Regex SteamLibraryPathRegex();
-
-    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
-    private struct ShFileOpStruct
-    {
-        public IntPtr hwnd;
-        public uint wFunc;
-        public string pFrom;
-        public string? pTo;
-        public ushort fFlags;
-        [MarshalAs(UnmanagedType.Bool)]
-        public bool fAnyOperationsAborted;
-        public IntPtr hNameMappings;
-        public string? lpszProgressTitle;
-    }
-
-    [DllImport("shell32.dll", CharSet = CharSet.Unicode)]
-    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
-    private static extern int SHFileOperationW(ref ShFileOpStruct lpFileOp);
 }

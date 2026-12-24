@@ -2,9 +2,11 @@ using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
 using System.Runtime.InteropServices;
+using System.Security.Principal;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using Fosheptic.Scanner.Analysis;
+using Fosheptic.Scanner.UI;
 using Microsoft.Win32;
 
 namespace Fosheptic.Scanner.SystemTools;
@@ -35,12 +37,6 @@ internal sealed record CleanedTraceEntry(
 
 internal static partial class FindingCleaner
 {
-    private const uint FoDelete = 0x0003;
-    private const ushort FofSilent = 0x0004;
-    private const ushort FofNoConfirmation = 0x0010;
-    private const ushort FofAllowUndo = 0x0040;
-    private const ushort FofNoErrorUi = 0x0400;
-
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web)
     {
         WriteIndented = true
@@ -148,11 +144,11 @@ internal static partial class FindingCleaner
         if (!OperatingSystem.IsWindows())
             return new(false, "Recycle Bin deletion via SHFileOperationW is supported on Windows only.", normalized);
 
-        var (code, aborted) = MoveToRecycleBinNative(normalized);
-        if (code == 0 && !aborted)
-            return new(true, $"Moved '{Path.GetFileName(normalized)}' to Windows Recycle Bin.", normalized);
-
-        return new(false, $"Could not move '{Path.GetFileName(normalized)}' to Recycle Bin (code 0x{code:X}).", normalized);
+        var fileName = Path.GetFileName(normalized);
+        var outcome = SafeRecycleBin.Move(normalized);
+        return outcome.Success
+            ? new(true, UiText.Pick($"'{fileName}' Windows Geri Dönüşüm Kutusu'na taşındı.", $"Moved '{fileName}' to Windows Recycle Bin."), normalized)
+            : new(false, UiText.Pick($"'{fileName}' Geri Dönüşüm Kutusu'na taşınamadı: {outcome.Error}", $"Could not move '{fileName}' to Recycle Bin: {outcome.Error}"), normalized);
     }
 
     internal static bool CanCleanTrace(string? path, string? name, string? source, FileClassification cls) =>
@@ -513,8 +509,7 @@ internal static partial class FindingCleaner
 
                     if (OperatingSystem.IsWindows())
                     {
-                        var (code, aborted) = MoveToRecycleBinNative(file);
-                        if (code == 0 && !aborted) recycledPrefetch++;
+                        if (SafeRecycleBin.Move(file).Success) recycledPrefetch++;
                         else skipped++;
                     }
                 }
@@ -546,8 +541,7 @@ internal static partial class FindingCleaner
 
                     if (OperatingSystem.IsWindows())
                     {
-                        var (code, aborted) = MoveToRecycleBinNative(file);
-                        if (code == 0 && !aborted) recycledRecent++;
+                        if (SafeRecycleBin.Move(file).Success) recycledRecent++;
                         else skipped++;
                     }
                 }
@@ -1015,8 +1009,247 @@ internal static partial class FindingCleaner
             return raw;
         }
     }
+}
 
-    private static (int ResultCode, bool Aborted) MoveToRecycleBinNative(string fullPath)
+internal sealed record RecycleBinVolumeState(
+    DriveType DriveType,
+    bool DisabledByPolicy,
+    bool NukeOnDelete,
+    long? MaxCapacityBytes);
+
+internal sealed record RecycleOutcome(bool Success, string? Error);
+
+/// <summary>
+/// The only SHFileOperation delete path. It refuses whenever Windows would delete permanently instead of recycling,
+/// and reports success only after the matching Recycle Bin record ($I file) has been found.
+/// </summary>
+internal static class SafeRecycleBin
+{
+    private const uint FoDelete = 0x0003;
+    private const ushort FofSilent = 0x0004;
+    private const ushort FofNoConfirmation = 0x0010;
+    private const ushort FofAllowUndo = 0x0040;
+    private const ushort FofNoErrorUi = 0x0400;
+    private const ushort FofWantNukeWarning = 0x4000;
+
+    // FOF_WANTNUKEWARNING partially overrides FOF_NOCONFIRMATION: the shell asks before destroying a file.
+    // The user could still accept that dialog, so the flag alone is only a backstop for the checks below.
+    internal const ushort DeleteFlags =
+        FofAllowUndo | FofNoConfirmation | FofSilent | FofNoErrorUi | FofWantNukeWarning;
+
+    private const int MaxShellPathLength = 259;
+
+    internal static RecycleOutcome Move(
+        string fullPath,
+        Func<string, RecycleBinVolumeState?>? probeOverride = null,
+        Func<string, ushort, (int Code, bool Aborted)>? shellOverride = null,
+        Func<string, DateTime, bool>? verifyOverride = null)
+    {
+        if (fullPath.Length > MaxShellPathLength)
+        {
+            return new(false, UiText.Pick(
+                "Yol, Geri Dönüşüm Kutusu için fazla uzun; dosyaya dokunulmadı.",
+                "The path is too long for the Recycle Bin; nothing was deleted."));
+        }
+
+        var state = (probeOverride ?? ReadVolumeState)(fullPath);
+        var itemBytes = state?.MaxCapacityBytes is long capacity ? MeasureUpTo(fullPath, capacity) : 0L;
+        var refusal = RefusalReason(state, itemBytes);
+        if (refusal is not null)
+            return new(false, refusal);
+
+        var longPath = ToLongPath(fullPath);
+        var startedUtc = DateTime.UtcNow;
+        var (code, aborted) = (shellOverride ?? InvokeShell)(fullPath, DeleteFlags);
+        if (code != 0 || aborted)
+        {
+            return new(false, UiText.Pick(
+                $"Windows işlemi tamamlamadı (kod 0x{code:X}, iptal={aborted}).",
+                $"Windows did not complete the operation (code 0x{code:X}, aborted={aborted})."));
+        }
+
+        if (File.Exists(fullPath) || Directory.Exists(fullPath))
+        {
+            return new(false, UiText.Pick("Öğe hâlâ diskte duruyor.", "The item is still on disk."));
+        }
+
+        return (verifyOverride ?? HasRecycleRecord)(longPath, startedUtc)
+            ? new(true, null)
+            : new(false, UiText.Pick(
+                "Öğe Geri Dönüşüm Kutusu'nda doğrulanamadı; kalıcı olarak silinmiş olabilir.",
+                "The item could not be verified in the Recycle Bin; it may have been permanently deleted."));
+    }
+
+    internal static string? RefusalReason(RecycleBinVolumeState? state, long itemBytes)
+    {
+        if (state is null)
+        {
+            return UiText.Pick(
+                "Sürücünün Geri Dönüşüm Kutusu durumu okunamadı; dosyaya dokunulmadı.",
+                "The drive's Recycle Bin state could not be read; nothing was deleted.");
+        }
+
+        if (state.DriveType != DriveType.Fixed)
+        {
+            return UiText.Pick(
+                "Bu sürücüde (çıkarılabilir, ağ veya bilinmeyen) Geri Dönüşüm Kutusu yok; dosyaya dokunulmadı.",
+                "This drive (removable, network or unknown) has no Recycle Bin; nothing was deleted.");
+        }
+
+        if (state.DisabledByPolicy || state.NukeOnDelete)
+        {
+            return UiText.Pick(
+                "Geri Dönüşüm Kutusu kapalı; öğe kalıcı olarak silineceği için dokunulmadı.",
+                "The Recycle Bin is turned off; the item was left alone because it would be deleted permanently.");
+        }
+
+        if (state.MaxCapacityBytes is long capacity && itemBytes > capacity)
+        {
+            return UiText.Pick(
+                "Öğe Geri Dönüşüm Kutusu'na sığmayacak kadar büyük; dosyaya dokunulmadı.",
+                "The item is larger than the Recycle Bin allows; nothing was deleted.");
+        }
+
+        return null;
+    }
+
+    /// <summary>Reads the original path stored in a Recycle Bin $I record (version 1 and 2 layouts).</summary>
+    internal static string? ParseRecycleRecordPath(ReadOnlySpan<byte> data)
+    {
+        if (data.Length < 28)
+            return null;
+
+        var version = BitConverter.ToInt64(data);
+        var offset = version == 2 ? 28 : 24;
+        if (version != 1 && version != 2)
+            return null;
+
+        var text = System.Text.Encoding.Unicode.GetString(data[offset..]);
+        var end = text.IndexOf('\0');
+        return end >= 0 ? text[..end] : text;
+    }
+
+    private static RecycleBinVolumeState? ReadVolumeState(string fullPath)
+    {
+        if (!OperatingSystem.IsWindows())
+            return null;
+
+        try
+        {
+            var root = Path.GetPathRoot(fullPath);
+            if (string.IsNullOrWhiteSpace(root) || root.StartsWith(@"\\", StringComparison.Ordinal))
+                return new(DriveType.Network, false, false, null);
+
+            var driveType = new DriveInfo(root).DriveType;
+            if (driveType != DriveType.Fixed)
+                return new(driveType, false, false, null);
+
+            var volumeName = new char[64];
+            if (!GetVolumeNameForVolumeMountPointW(root, volumeName, (uint)volumeName.Length))
+                return null;
+
+            var name = new string(volumeName).TrimEnd('\0');
+            var brace = name.IndexOf('{');
+            if (brace < 0)
+                return null;
+            var volumeId = name[brace..].TrimEnd('\\');
+
+            const string policyKey = @"Software\Microsoft\Windows\CurrentVersion\Policies\Explorer";
+            var disabled = false;
+            foreach (var hive in new[] { Registry.CurrentUser, Registry.LocalMachine })
+            {
+                using var policy = hive.OpenSubKey(policyKey);
+                if (policy?.GetValue("NoRecycleFiles") is int value && value != 0)
+                    disabled = true;
+            }
+
+            using var volume = Registry.CurrentUser.OpenSubKey(
+                $@"Software\Microsoft\Windows\CurrentVersion\Explorer\BitBucket\Volume\{volumeId}");
+            var nuke = volume?.GetValue("NukeOnDelete") is int nukeValue && nukeValue != 0;
+            long? capacity = volume?.GetValue("MaxCapacity") is int megabytes && megabytes > 0
+                ? megabytes * 1024L * 1024L
+                : null;
+
+            return new(driveType, disabled, nuke, capacity);
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    private static long MeasureUpTo(string path, long limit)
+    {
+        try
+        {
+            if (File.Exists(path))
+                return new FileInfo(path).Length;
+
+            long total = 0;
+            var options = new System.IO.EnumerationOptions
+            {
+                RecurseSubdirectories = true,
+                IgnoreInaccessible = true,
+                AttributesToSkip = FileAttributes.ReparsePoint
+            };
+            foreach (var file in new DirectoryInfo(path).EnumerateFiles("*", options))
+            {
+                total += file.Length;
+                if (total > limit)
+                    break;
+            }
+            return total;
+        }
+        catch
+        {
+            // Unmeasurable: treat as too large so the item is refused instead of risked.
+            return long.MaxValue;
+        }
+    }
+
+    private static string ToLongPath(string path)
+    {
+        if (!OperatingSystem.IsWindows())
+            return path;
+
+        var buffer = new char[1024];
+        var length = GetLongPathNameW(path, buffer, (uint)buffer.Length);
+        return length > 0 && length < buffer.Length ? new string(buffer, 0, (int)length) : path;
+    }
+
+    private static bool HasRecycleRecord(string originalPath, DateTime startedUtc)
+    {
+        if (!OperatingSystem.IsWindows())
+            return false;
+
+        try
+        {
+            using var identity = WindowsIdentity.GetCurrent();
+            var sid = identity.User?.Value;
+            var root = Path.GetPathRoot(originalPath);
+            if (sid is null || root is null)
+                return false;
+
+            var bin = new DirectoryInfo(Path.Combine(root, "$Recycle.Bin", sid));
+            foreach (var record in bin.EnumerateFiles("$I*"))
+            {
+                if (record.LastWriteTimeUtc < startedUtc.AddSeconds(-5))
+                    continue;
+
+                var recorded = ParseRecycleRecordPath(File.ReadAllBytes(record.FullName));
+                if (string.Equals(recorded, originalPath, StringComparison.OrdinalIgnoreCase))
+                    return true;
+            }
+        }
+        catch
+        {
+            return false;
+        }
+
+        return false;
+    }
+
+    private static (int Code, bool Aborted) InvokeShell(string fullPath, ushort flags)
     {
         var fromPtr = Marshal.StringToHGlobalUni(fullPath + "\0");
         try
@@ -1027,7 +1260,7 @@ internal static partial class FindingCleaner
                 wFunc = FoDelete,
                 pFrom = fromPtr,
                 pTo = IntPtr.Zero,
-                fFlags = FofAllowUndo | FofNoConfirmation | FofSilent | FofNoErrorUi,
+                fFlags = flags,
                 fAnyOperationsAborted = false,
                 hNameMappings = IntPtr.Zero,
                 lpszProgressTitle = IntPtr.Zero
@@ -1058,4 +1291,13 @@ internal static partial class FindingCleaner
     [DllImport("shell32.dll", CharSet = CharSet.Unicode)]
     [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
     private static extern int SHFileOperationW(ref ShFileOpStructW lpFileOp);
+
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool GetVolumeNameForVolumeMountPointW(string mountPoint, [Out] char[] volumeName, uint bufferLength);
+
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    private static extern uint GetLongPathNameW(string shortPath, [Out] char[] longPath, uint bufferLength);
 }
