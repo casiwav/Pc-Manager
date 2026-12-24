@@ -205,7 +205,7 @@ public sealed class SecurityRemediationTests
             Assert.True(File.Exists(ifeoClean.BackupPath));
             Assert.Empty(cleaner.DetectIfeoHijacks());
 
-            // 1-click default restore for Winlogon, AppInit, Policies
+            // Default restore for Winlogon and AppInit leaves browser policies alone
             var restore = cleaner.RestoreWinlogonAndAppInitDefaults();
             Assert.True(restore.Success);
             Assert.True(File.Exists(restore.BackupPath));
@@ -215,6 +215,12 @@ public sealed class SecurityRemediationTests
             Assert.Equal(0, fakeReg.ReadDword(true, PersistenceAndHijackCleaner.AppInitSubKey, "LoadAppInit_DLLs"));
             Assert.Empty(cleaner.DetectWinlogonHijacks());
             Assert.Empty(cleaner.DetectAppInitDlls());
+            Assert.Equal(2, cleaner.DetectBrowserPolicyHijacks().Count);
+
+            // Policies are removed only by their own, separately confirmed action
+            var policyRemoval = cleaner.RemoveBrowserPolicies(cleaner.DetectBrowserPolicyHijacks());
+            Assert.True(policyRemoval.Success);
+            Assert.True(File.Exists(policyRemoval.BackupPath));
             Assert.Empty(cleaner.DetectBrowserPolicyHijacks());
 
             // Benign browser shortcut should not be flagged

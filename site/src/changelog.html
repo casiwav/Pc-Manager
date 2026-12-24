@@ -1,0 +1,8 @@
+<div class="page">
+  <h1>{{changelog_title}}</h1>
+  <p class="lede">{{changelog_lede}}</p>
+  <div class="notes">
+    {{#notes}}<article id="v{{version}}"><h2>{{version}}<time>{{date}}</time></h2><ul>{{=items}}</ul></article>
+    {{/notes}}
+  </div>
+</div>

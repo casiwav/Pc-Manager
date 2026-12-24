@@ -197,6 +197,8 @@ public partial class CommandDockWindow : Window
         IsDockEnabled = enabled;
         if (enabled)
         {
+            // Create the HWND now so the DPI transform is correct before the first reveal.
+            _ = new WindowInteropHelper(this).EnsureHandle();
             _isRevealed = false;
             StopRenderingAnimation();
             Hide();
@@ -761,25 +763,15 @@ public partial class CommandDockWindow : Window
         }
 
         if (!GetCursorPos(out var rawPt)) return;
-        var matrix = PresentationSource.FromVisual(this)?.CompositionTarget?.TransformFromDevice ?? Matrix.Identity;
+        var source = HwndSource.FromHwnd(new WindowInteropHelper(this).EnsureHandle());
+        var matrix = source?.CompositionTarget?.TransformFromDevice ?? Matrix.Identity;
         var cursor = matrix.Transform(new Point(rawPt.X, rawPt.Y));
 
         var bounds = GetVisibleDockBoundsDip();
         var screenW = SystemParameters.PrimaryScreenWidth;
         var screenH = SystemParameters.PrimaryScreenHeight;
 
-        var isHovered = _currentDockEdge switch
-        {
-            DockEdge.Top => (_isRevealed && IsVisible && cursor.X >= bounds.Left - 10 && cursor.X <= bounds.Right + 10 && cursor.Y >= 0 && cursor.Y <= bounds.Bottom + 8)
-                            || (cursor.Y <= 3.0 && cursor.X >= bounds.Left - 48 && cursor.X <= bounds.Right + 48),
-            DockEdge.Bottom => (_isRevealed && IsVisible && cursor.X >= bounds.Left - 10 && cursor.X <= bounds.Right + 10 && cursor.Y >= bounds.Top - 8 && cursor.Y <= screenH)
-                               || (cursor.Y >= screenH - 3.0 && cursor.X >= bounds.Left - 48 && cursor.X <= bounds.Right + 48),
-            DockEdge.Left => (_isRevealed && IsVisible && cursor.Y >= bounds.Top - 10 && cursor.Y <= bounds.Bottom + 10 && cursor.X >= 0 && cursor.X <= bounds.Right + 8)
-                             || (cursor.X <= 3.0 && cursor.Y >= bounds.Top - 48 && cursor.Y <= bounds.Bottom + 48),
-            DockEdge.Right => (_isRevealed && IsVisible && cursor.Y >= bounds.Top - 10 && cursor.Y <= bounds.Bottom + 10 && cursor.X >= bounds.Left - 8 && cursor.X <= screenW)
-                              || (cursor.X >= screenW - 3.0 && cursor.Y >= bounds.Top - 48 && cursor.Y <= bounds.Bottom + 48),
-            _ => false
-        };
+        var isHovered = IsDockHovered(_currentDockEdge, cursor, _isRevealed && IsVisible, bounds, screenW, screenH);
 
         if (isHovered)
         {
@@ -790,6 +782,29 @@ public partial class CommandDockWindow : Window
         {
             HideDockSmooth();
         }
+    }
+
+    /// <summary>
+    /// Hit test for the auto-hide dock. All values are DIPs relative to the primary screen's origin;
+    /// a cursor on any other monitor never counts, even if it lines up with the dock's edge.
+    /// </summary>
+    internal static bool IsDockHovered(DockEdge edge, Point cursor, bool revealed, Rect bounds, double screenW, double screenH)
+    {
+        if (cursor.X < 0 || cursor.Y < 0 || cursor.X >= screenW || cursor.Y >= screenH) return false;
+
+        var inColumn = cursor.X >= bounds.Left - 10 && cursor.X <= bounds.Right + 10;
+        var inRow = cursor.Y >= bounds.Top - 10 && cursor.Y <= bounds.Bottom + 10;
+        var nearColumn = cursor.X >= bounds.Left - 48 && cursor.X <= bounds.Right + 48;
+        var nearRow = cursor.Y >= bounds.Top - 48 && cursor.Y <= bounds.Bottom + 48;
+
+        return edge switch
+        {
+            DockEdge.Top => (revealed && inColumn && cursor.Y <= bounds.Bottom + 8) || (cursor.Y <= 3.0 && nearColumn),
+            DockEdge.Bottom => (revealed && inColumn && cursor.Y >= bounds.Top - 8) || (cursor.Y >= screenH - 3.0 && nearColumn),
+            DockEdge.Left => (revealed && inRow && cursor.X <= bounds.Right + 8) || (cursor.X <= 3.0 && nearRow),
+            DockEdge.Right => (revealed && inRow && cursor.X >= bounds.Left - 8) || (cursor.X >= screenW - 3.0 && nearRow),
+            _ => false
+        };
     }
 
     private void ApplyOrientation(DockEdge edge)

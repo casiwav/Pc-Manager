@@ -1,9 +1,9 @@
 # Fosheptic
 
-Open-source, 100% local **Windows System Scanner, File Classifier, Security & System Integrity Suite, Storage & Repair Toolkit, and Live Diagnostics** — installed cleanly via Windows Setup (`Fosheptic-Setup-1.0.0.exe`).
+Open-source, 100% local **Windows System Scanner, File Classifier, Security & System Integrity Suite, Storage & Repair Toolkit, and Live Diagnostics** — installed cleanly via Windows Setup (`Fosheptic-Setup-<version>.exe`).
 
-- **Zero Telemetry & Default-Offline** — Zero accounts, zero analytics, zero background network calls (**0 B outbound** by default). Optional network actions are strictly user-initiated.
-- **Clean Windows Installer & SHA-256 Verified Updater** — Downloads as a single `Fosheptic-Setup-1.0.0.exe` installer from GitHub Releases, installs self-contained runtime files into `C:\Program Files\Fosheptic\`, and supports an opt-in in-app updater verified against `SHA256SUMS.txt`.
+- **Zero Telemetry, Local-First** — Zero accounts and zero analytics; scan data is never uploaded. The only request made without a click is one HTTPS version check to GitHub at startup, which you can turn off. Every other network action is started by you.
+- **Clean Windows Installer & SHA-256 Verified Updater** — Downloads as a single `Fosheptic-Setup-<version>.exe` installer from GitHub Releases, installs self-contained runtime files into `C:\Program Files\Fosheptic\`, and has an in-app updater verified against `SHA256SUMS.txt`.
 - **Dark Metallic Studio (`EN / TR`)** — Opens directly into the full Dark Metallic Studio in English by default (with Turkish available via the header switcher), auto-loads the latest saved scan if available, and runs scans only on demand.
 - **160+ Automated Unit Tests** — Core collectors, parsers, file classifiers, security/repair engines, CLI, and updater logic are backed by 160+ automated xUnit v3 unit tests.
 
@@ -31,7 +31,7 @@ Open-source, 100% local **Windows System Scanner, File Classifier, Security & Sy
 - **Shader Cache & Windows Update Cleaner** — Safely clears GPU shader caches (NVIDIA/AMD/DirectX) and stale Windows Update download caches.
 - **SFC / DISM & Restore Points** — Guided 1-click System File Checker (`sfc /scannow`), DISM image health repair (`RestoreHealth`), and Windows System Restore Point creation.
 - **Protected UWP/Appx & Scheduled Tasks Manager** — Inspects and manages non-critical UWP/Appx packages and scheduled tasks while guarding critical Windows system components against accidental removal.
-- **Reversible Performance, Privacy & HOSTS Suite** — 1-click Power Plan switcher, Game Mode & HAGS toggles, RAM working-set trim, DNS cache flush, App-Aware Cache Cleaner, Orphaned App Leftover Scanner (Recycle Bin), Startup Manager, and HOSTS/Telemetry toggles backed up to `perf-backup.json` for 1-click restore.
+- **Reversible Performance, Privacy & HOSTS Suite** — 1-click Power Plan switcher, Game Mode & HAGS toggles, RAM working-set trim, DNS cache flush, App-Aware Cache Cleaner, Orphaned App Leftover Scanner (Recycle Bin), Startup Manager, and Telemetry toggles backed up to `perf-backup.json` for 1-click restore. HOSTS edits keep untouched lines as they are and save a timestamped `hosts-*.bak` copy first.
 
 ### 5. Network, Game, BSOD & Hardware Diagnostics
 - **Live Network Connection Mapper & DNS Benchmark** — Enumerates active TCP/UDP endpoints with PID, process name, and 5-tier classification badges, plus an optional user-initiated DNS latency benchmark.
@@ -50,17 +50,24 @@ FOSHEPTIC.exe --scan --export-json report.json --redact
 FOSHEPTIC.exe --scan --diff-baseline --export-json diff-report.json
 ```
 
-## Transparent Opt-In Network Policy
+## Network Policy
 
-Fosheptic sends **0 B outbound by default** — no background telemetry, no analytics, and no automatic update checks on startup (`CheckUpdatesOnStartup` defaults to `false`). Only **3 strictly user-initiated features** make network requests when explicitly triggered:
+No telemetry, no analytics, and scan data is never uploaded. At startup the app makes **one HTTPS request to GitHub** to check for a new version (`CheckUpdatesOnStartup`, on by default, can be turned off in the update window). Nothing is downloaded or installed without a click. Everything else runs only when you start it:
 
-| Feature | Default State | Trigger | Destination / Mechanism |
-| :--- | :--- | :--- | :--- |
-| **GitHub Releases In-App Updater** | **Off** (`CheckUpdatesOnStartup = false`) | User clicks **Check for Updates** (or enables opt-in check) | Strict HTTPS allowlist (`api.github.com`, `github.com`, `objects.githubusercontent.com`); verifies `SHA256SUMS.txt` before running installer |
-| **DNS Latency Benchmark** | **Off** | User clicks **Run DNS Benchmark** | Sends DNS latency probes only to the benchmark resolver list |
-| **Defender Signature Update** | **Off** | User clicks **Update Defender Signatures** | Invokes local Windows Defender (`MpCmdRun.exe -SignatureUpdate`) |
+| Feature | When | What goes over the network |
+| :--- | :--- | :--- |
+| **GitHub update check** | At app start (on by default; can be turned off in the update window) and on **Check for Updates** | One HTTPS request to the GitHub Releases API for `casiwav/Pc-Manager` |
+| **Update download** | User clicks **Download & Verify** | `SHA256SUMS.txt` and the installer from this repository's GitHub release, SHA-256 verified before it can run |
+| **DNS latency benchmark** | User runs the DNS benchmark | DNS queries for `one.one.one.one` to Cloudflare, Google, Quad9, AdGuard and OpenDNS resolvers |
+| **Game server ping** | User runs the game ping test | ICMP ping to `162.249.72.1` (Riot), `146.66.152.1` (Valve), `1.1.1.1`, `8.8.8.8` and `9.9.9.9` |
+| **LAN device name lookup** | User scans LAN devices | Reverse DNS lookups for the addresses in the local ARP table, sent to your configured DNS server |
+| **Winget check and upgrade** | User checks for or installs app upgrades | `winget.exe` contacts its package sources and downloads installers from publishers |
+| **Defender signature update** | User clicks **Update Defender Signatures** | Windows Defender (`MpCmdRun.exe -SignatureUpdate`) |
+| **Windows Update check and launch** | User checks for or starts Windows updates | Windows Update Agent, `UsoClient.exe` and the Windows Settings page |
+| **DISM health repair** | User runs DISM RestoreHealth (alone or as part of the repair sequence) | Windows may download repair files from Windows Update |
+| **Web links** | User clicks a VirusTotal or driver vendor link | Opens in your default browser; Fosheptic itself uploads nothing |
 
-*(Clicking a VirusTotal link in the File Inspector opens the URL in your default web browser; Fosheptic itself never uploads files or hashes in the background.)*
+The updater accepts HTTPS only, from five hosts: `api.github.com`, `github.com`, `objects.githubusercontent.com`, `release-assets.githubusercontent.com`, `github-releases.githubusercontent.com`.
 
 See [PRIVACY.md](PRIVACY.md) and [SECURITY.md](SECURITY.md) for full details.
 
@@ -68,19 +75,19 @@ See [PRIVACY.md](PRIVACY.md) and [SECURITY.md](SECURITY.md) for full details.
 
 - **Zero External Fonts or CDNs:** Uses 100% local/system typography — zero requests to external font servers (`fonts.googleapis.com` or CDNs) and zero third-party IP leaks.
 - **Zero Cookies, Tracking, or Telemetry:** Zero cookies, zero `localStorage` tracking, zero analytics SDKs, and zero background telemetry.
-- **100% Local Execution:** All scanning, classification, and diagnostics run locally on your machine; outbound network activity occurs only when you explicitly trigger one of the 3 user-initiated actions above (GitHub Releases SHA-256 updater, DNS latency benchmark, or Defender signature update).
+- **100% Local Execution:** All scanning, classification, and diagnostics run locally on your machine; outbound network activity is limited to the startup version check (can be turned off) and the actions you start, listed above.
 
 ## Install (GitHub Releases)
 
-Download the latest Windows installer from the [Releases](https://github.com/casicxn/fosheptic/releases) page:
+Download the latest Windows installer from the [Releases](https://github.com/casiwav/Pc-Manager/releases) page:
 
-- `Fosheptic-Setup-1.0.0.exe` — Windows x64 installer (English & Turkish UI)
+- `Fosheptic-Setup-<version>.exe` — Windows x64 installer (English & Turkish UI)
 - `SHA256SUMS.txt` — SHA-256 checksum for verification
 
 Verify the installer checksum in PowerShell:
 
 ```powershell
-Get-FileHash .\Fosheptic-Setup-1.0.0.exe -Algorithm SHA256
+Get-FileHash .\Fosheptic-Setup-<version>.exe -Algorithm SHA256
 Get-Content .\SHA256SUMS.txt
 ```
 
@@ -109,12 +116,12 @@ dotnet run --project tests/Fosheptic.Scanner.Tests.csproj -c Release --no-build
 ### Build Windows Installer
 
 ```powershell
-./scripts/Build-Release.ps1 -Version 1.0.0
+./scripts/Build-Release.ps1 -Version x.y.z
 ```
 
 Outputs:
 
-- `artifacts/release/Fosheptic-Setup-1.0.0.exe`
+- `artifacts/release/Fosheptic-Setup-<version>.exe`
 - `artifacts/release/SHA256SUMS.txt`
 
 ## Project Structure

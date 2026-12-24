@@ -317,7 +317,7 @@ internal static class UiLocalizer
         ("DNS LATENCY BENCHMARK & NETWORK REPAIR", "DNS GECİKME TESTİ & AĞ ONARIMI"),
         ("Run DNS Benchmark", "DNS Testini Başlat"),
         ("Apply Selected DNS", "Seçili DNS'i Uygula"),
-        ("Restore DHCP DNS", "DHCP DNS'i Geri Yükle"),
+        ("Restore Previous DNS", "Önceki DNS'i Geri Yükle"),
         ("1-Click Network Repair", "1-Tık Ağ Onarımı"),
         ("BSOD & CRASH ANALYZER, HARDWARE & DRIVERS", "BSOD & ÇÖKME ANALİZÖRÜ, DONANIM & SÜRÜCÜLER"),
         ("Analyze BSOD & Crashes", "BSOD & Çökmeleri Analiz Et"),
@@ -503,6 +503,52 @@ internal static class UiLocalizer
         ("UPDATE", "GÜNCELLEME"),
         ("Tray", "Tepsi"),
 
+        // Home, attached dock header & navigation pills
+        ("Top Bar: On", "Üst Çubuk: Açık"),
+        ("Show or hide the desktop top bar", "Masaüstü Üst Çubuğunu Aç / Kapat"),
+        ("Driver, Windows & Winget Updates", "Sürücü, Windows ve Winget Güncellemeleri"),
+        ("Quick Scan", "Hızlı Tara"),
+        ("Full Window ↗", "Tam Pencere Modu ↗"),
+        ("PC BOOST", "PC HIZLANDIRMA"),
+        ("PROCESSOR (CPU)", "İŞLEMCİ (CPU)"),
+        ("Free up memory and safely clean temporary system files (game caches are protected).", "Belleği boşaltın ve geçici sistem dosyalarını güvenle temizleyin (oyun önbellekleri korunur)."),
+        ("⚡ Quick Boost (RAM & Cache)", "⚡ Hızlı Boost (RAM & Önbellek)"),
+        ("Security & Protection", "Güvenlik & Koruma"),
+        ("Scan, Defender, firewall and file inspection", "Tarama, Defender, güvenlik duvarı ve dosya denetimi"),
+        ("Caches, large files, app uninstaller", "Önbellek, büyük dosyalar, uygulama kaldırıcı"),
+        ("System & Fan Control", "Sistem & Fan Kontrolü"),
+        ("Live health, GPU fan curve, network and disks", "Canlı sağlık, GPU fan eğrisi, ağ ve disk durumu"),
+        ("Drivers, Windows Update and app versions", "Sürücüler, Windows Update ve uygulama güncelliği"),
+        ("LIVE SYSTEM PULSE & SMART CARE", "CANLI SİSTEM NABZI & AKILLI BAKIM"),
+        ("Check cache, RAM usage, boot speed and startup items in one click.", "Önbellek, RAM kullanımı, açılış hızı ve başlangıç öğelerini tek tıkla denetleyin."),
+        ("SCAN SUMMARY & DESKTOP CONTROLS", "TARAMA ÖZETİ & MASAÜSTÜ KONTROLLERİ"),
+        ("ANOMALIES", "ANOMALİ"),
+        ("Suspicious: 0", "Şüpheli: 0"),
+        ("Local sources", "Yerel kaynak"),
+        ("Top Desktop Bar: On", "Üst Masaüstü Çubuğu: Açık"),
+        ("Mini Game HUD", "Mini Oyun HUD"),
+        ("Theme Studio", "Tema Stüdyosu"),
+        ("Advanced Scan Details, 18 Collectors & Report Export", "Gelişmiş Tarama Detayları, 18 Toplayıcı & Rapor Dışa Aktarma"),
+        ("Scanned Items", "Taranan Öğeler"),
+        ("3rd-Party Software", "3. Parti Yazılımlar"),
+        ("USB & External Drives", "USB & Harici Sürücüler"),
+        ("File Inspector", "Dosya İnceleyici"),
+        ("Deep Inspect", "Derin İnceleme"),
+        ("Signature Guide", "İmza Kılavuzu"),
+        ("Performance", "Performans"),
+        ("Startup Manager", "Başlangıç Yöneticisi"),
+        ("Deep PC Tweaks", "Derin PC Ayarları"),
+        ("Compare Scans", "Tarama Karşılaştır"),
+        ("Scan History", "Tarama Geçmişi"),
+        ("0 findings", "0 bulgu"),
+        ("0 records", "0 kayıt"),
+        ("0 apps", "0 yazılım"),
+        ("0 signatures", "0 imza"),
+        ("0 entries", "0 öğe"),
+        ("0 connections", "0 bağlantı"),
+        ("0 drivers", "0 sürücü"),
+        ("0 processes", "0 işlem"),
+
         // Focused Sub-Tabs & Friendly Card Headers/Subtitles
         ("Defender & Quarantine", "Defender & Karantina"),
         ("Startup & Firewall", "Başlangıç & Firewall"),
@@ -568,6 +614,15 @@ internal static class UiLocalizer
         ("POINT 4", "NOKTA 4"),
         ("POINT 5", "NOKTA 5"),
         ("Apply Curve", "Eğriyi Uygula"),
+        ("VISUAL COLOR STUDIO", "GÖRSEL RENK STÜDYOSU"),
+        ("Background", "Arka Plan"),
+        ("Sidebar", "Kenar Çubuğu"),
+        ("Sidebar & Topbar", "Kenar ve Üst Çubuk"),
+        ("Cards", "Kartlar"),
+        ("Accent & Buttons", "Vurgu ve Düğmeler"),
+        ("Primary Text", "Ana Metin"),
+        ("Border", "Kenarlık"),
+        ("Borders", "Kenarlıklar"),
         ("Apply saved fan profile on startup", "Açılışta kayıtlı fan profilini uygula"),
         ("Signed NVML user-mode control (automatically restores VBIOS Auto on exit, 88°C emergency 100% override).", "İmzalı NVML kullanıcı modu kontrolü (çıkışta otomatik VBIOS moduna döner, 88°C'de %100 acil durum koruması).")
     ];
@@ -606,6 +661,9 @@ internal static class UiLocalizer
 
     private static void LocalizeNode(DependencyObject node, bool toTurkish)
     {
+        if (node is FrameworkElement { ToolTip: string tip } element)
+            element.ToolTip = Translate(tip, toTurkish);
+
         switch (node)
         {
             case DataGrid dg:
@@ -624,8 +682,17 @@ internal static class UiLocalizer
                     btn.Content = Translate(content, toTurkish);
                 break;
             case TextBlock txt:
-                if (!string.IsNullOrEmpty(txt.Text))
-                    txt.Text = Translate(txt.Text, toTurkish);
+                // Assigning Text replaces inline runs, so only write when there is a translation.
+                if (!string.IsNullOrEmpty(txt.Text) && Translate(txt.Text, toTurkish) is var translated && translated != txt.Text)
+                    txt.Text = translated;
+                break;
+            case System.Windows.Documents.Run run:
+                if (!string.IsNullOrEmpty(run.Text))
+                    run.Text = Translate(run.Text, toTurkish);
+                break;
+            case HeaderedContentControl headered:
+                if (headered.Header is string header)
+                    headered.Header = Translate(header, toTurkish);
                 break;
         }
     }

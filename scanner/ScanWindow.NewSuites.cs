@@ -135,10 +135,40 @@ public partial class ScanWindow
 
     private void OnPersistenceRestoreDefaultsClick(object sender, RoutedEventArgs args)
     {
-        var res = _persistence.RestoreWinlogonAndAppInitDefaults();
-        PersistenceStatusText.Text = res.Message;
-        ShowToast(res.Message);
+        var winlogon = _persistence.DetectWinlogonHijacks();
+        var appInit = _persistence.DetectAppInitDlls();
+        var policies = _persistence.DetectBrowserPolicyHijacks();
+        if (winlogon.Count == 0 && appInit.Count == 0 && policies.Count == 0)
+        {
+            var none = UiText.Pick("Değiştirilecek bir şey yok.", "There is nothing to change.");
+            PersistenceStatusText.Text = none;
+            ShowToast(none);
+            return;
+        }
+
+        var messages = new List<string>();
+        if ((winlogon.Count > 0 || appInit.Count > 0) && ConfirmChange(
+                PersistenceAndHijackCleaner.BuildRestoreConfirmation(winlogon, appInit),
+                UiText.Pick("Winlogon ve AppInit Onayı", "Confirm Winlogon & AppInit Restore")))
+        {
+            messages.Add(_persistence.RestoreWinlogonAndAppInitDefaults(winlogon, appInit).Message);
+        }
+
+        // Asked separately: these policies are often set on purpose.
+        if (policies.Count > 0 && ConfirmChange(
+                PersistenceAndHijackCleaner.BuildBrowserPolicyConfirmation(policies),
+                UiText.Pick("Tarayıcı İlkesi Onayı", "Confirm Browser Policy Removal")))
+        {
+            messages.Add(_persistence.RemoveBrowserPolicies(policies).Message);
+        }
+
+        if (messages.Count == 0) return;
+        PersistenceStatusText.Text = string.Join(" ", messages);
+        ShowToast(PersistenceStatusText.Text);
     }
+
+    private bool ConfirmChange(string message, string caption) =>
+        MessageBox.Show(this, message, caption, MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) == MessageBoxResult.Yes;
 
     private void OnPersistenceCleanIfeoClick(object sender, RoutedEventArgs args)
     {
@@ -180,15 +210,11 @@ public partial class ScanWindow
         var dlg = new OpenFolderDialog { Title = UiText.Pick("IOC Taraması İçin Klasör Seçin", "Select Folder for Offline IOC Scan") };
         if (dlg.ShowDialog(this) != true) return;
         IocStatusText.Text = UiText.Pick("Klasördeki dosyalar taranıyor...", "Scanning files in folder...");
-        var files = await Task.Run(() =>
-        {
-            try { return Directory.EnumerateFiles(dlg.FolderName, "*", SearchOption.AllDirectories).Take(400).ToList(); }
-            catch { return new List<string>(); }
-        });
-        await RunIocScanAsync(files);
+        var (files, capReached) = await Task.Run(() => OfflineIocScanner.CollectFolderTargets(dlg.FolderName));
+        await RunIocScanAsync(files, capReached);
     }
 
-    private async Task RunIocScanAsync(IReadOnlyList<string> paths)
+    private async Task RunIocScanAsync(IReadOnlyList<string> paths, bool capReached = false)
     {
         IocStatusText.Text = UiText.Pick($"{paths.Count} dosya çevrimdışı IOC kurallarıyla taranıyor...", $"Scanning {paths.Count} file(s) with offline IOC rules...");
         var rows = await Task.Run(() =>
@@ -221,6 +247,13 @@ public partial class ScanWindow
         IocStatusText.Text = UiText.Pick(
             $"IOC taraması tamamlandı: {paths.Count} dosya incelendi, {rows.Count} eşleşme bulundu.",
             $"IOC scan finished: {paths.Count} file(s) scanned, {rows.Count} match(es) found.");
+        if (capReached)
+        {
+            IocStatusText.Text += UiText.Pick(
+                $" Sınıra ulaşıldı: yalnızca ilk {paths.Count} dosya tarandı. Kalanlar için alt klasörleri ayrı ayrı tarayın.",
+                $" Limit reached: only the first {paths.Count} files were scanned. Scan subfolders separately to cover the rest.");
+            ShowToast(IocStatusText.Text);
+        }
     }
 
     private void OnIocQuarantineSelectedClick(object sender, RoutedEventArgs args)
@@ -250,10 +283,19 @@ public partial class ScanWindow
 
     private void RefreshQuarantineVaultList()
     {
-        var items = _defender.ListQuarantined()
-            .Select(q => new QuarantineRowVm(q.Id, q.FileName, q.OriginalPath, q.Reason, q.QuarantinedAtUtc.LocalDateTime.ToString("g"), q.Sha256))
-            .ToList();
-        QuarantineVaultGrid.ItemsSource = items;
+        try
+        {
+            var items = _defender.ListQuarantined()
+                .Select(q => new QuarantineRowVm(q.Id, q.FileName, q.OriginalPath, q.Reason, q.QuarantinedAtUtc.LocalDateTime.ToString("g"), q.Sha256))
+                .ToList();
+            QuarantineVaultGrid.ItemsSource = items;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            QuarantineVaultGrid.ItemsSource = null;
+            IocStatusText.Text = ex.Message;
+            ShowToast(ex.Message);
+        }
     }
 
     private void OnVaultRestoreClick(object sender, RoutedEventArgs args)
@@ -373,17 +415,27 @@ public partial class ScanWindow
             ShowToast(UiText.Pick("Kaldırılacak bir servis seçin.", "Select a service to remove."));
             return;
         }
+        if (!ConfirmChange(
+                CheatRemnantCleaner.BuildServiceRemovalConfirmation(selected.Select(r => (r.ServiceName, r.NormalizedPath))),
+                UiText.Pick("Servis Kaldırma Onayı", "Confirm Service Removal")))
+            return;
+
         var okCount = 0;
         string? lastMsg = null;
+        string? backupDir = null;
         foreach (var row in selected)
         {
             var res = CheatRemnantCleaner.RemoveOrphanedService(row.ServiceName, row.FindingReason);
             lastMsg = res.Message;
             if (res.Success) okCount++;
+            if (res.BackupPath is not null) backupDir = Path.GetDirectoryName(res.BackupPath);
         }
+        var backupNote = backupDir is null
+            ? string.Empty
+            : UiText.Pick($" Yedekler: {backupDir}", $" Backups: {backupDir}");
         AcServicesStatusText.Text = selected.Count == 1
             ? (lastMsg ?? string.Empty)
-            : UiText.Pick($"{okCount}/{selected.Count} servis kaldırıldı.", $"Removed {okCount}/{selected.Count} service(s).");
+            : UiText.Pick($"{okCount}/{selected.Count} servis kaldırıldı.", $"Removed {okCount}/{selected.Count} service(s).") + backupNote;
         ShowToast(AcServicesStatusText.Text);
     }
 
@@ -499,7 +551,7 @@ public partial class ScanWindow
 
         var res = await _diskAnalyzer.AnalyzeAsync(root, categoryFilter: cat, progress: progress, cancellationToken: _storageCts.Token);
         StorageFoldersGrid.ItemsSource = res.LargestFolders.Select(f => new DiskFolderRowVm(f.Name, FormatSize(f.SizeBytes), f.FileCount, f.Path)).ToList();
-        StorageLargeFilesGrid.ItemsSource = res.LargeFiles.Select(f => new DiskLargeFileRowVm(f.Name, f.Category.ToString(), FormatSize(f.SizeBytes), f.LastModifiedUtc.ToLocalTime().ToString("g"), f.Path)).ToList();
+        StorageLargeFilesGrid.ItemsSource = res.LargeFiles.Select(f => new DiskLargeFileRowVm(f.Name, ShellHelpers.LocalizeFileCategory(f.Category), FormatSize(f.SizeBytes), f.LastModifiedUtc.ToLocalTime().ToString("g"), f.Path)).ToList();
         StorageAnalysisStatusText.Text = UiText.Pick(
             $"Tamamlandı: {res.TotalScannedFiles} dosya ({FormatSize(res.TotalScannedBytes)}), {res.LargeFiles.Count} büyük dosya.",
             $"Done: {res.TotalScannedFiles} files ({FormatSize(res.TotalScannedBytes)}), {res.LargeFiles.Count} large file(s).");
@@ -592,7 +644,7 @@ public partial class ScanWindow
             $"Previewed {_lastDeepCleanTargets.Count} cleanable target(s) ({FormatSize(_lastDeepCleanTargets.Sum(t => t.SizeBytes))}). Protected game caches are unchecked.");
     }
 
-    private void OnDeepCleanRunClick(object sender, RoutedEventArgs args)
+    private async void OnDeepCleanRunClick(object sender, RoutedEventArgs args)
     {
         if (DeepCleanTargetsGrid.ItemsSource is not IEnumerable<DeepCleanTargetRowVm> rows) return;
         var ids = rows.Where(r => r.IsSelected).Select(r => r.Id).ToList();
@@ -602,10 +654,24 @@ public partial class ScanWindow
             return;
         }
         var cfg = _settings.Load();
-        var res = _deepRepair.CleanTargets(ids, cfg.ProtectGameShaderCaches, cfg.ExcludedCacheEntries);
-        RepairStatusText.Text = UiText.Pick(
-            $"Temizlendi: {res.DeletedFiles} dosya ({FormatSize(res.FreedBytes)}), kilitli atlanan: {res.SkippedLockedFiles}.",
-            $"Cleaned {res.DeletedFiles} file(s) ({FormatSize(res.FreedBytes)}), skipped locked: {res.SkippedLockedFiles}.");
+        BtnDeepCleanRun.IsEnabled = false;
+        RepairStatusText.Text = UiText.Pick("Seçili hedefler temizleniyor...", "Cleaning selected targets...");
+        try
+        {
+            var res = await Task.Run(() => _deepRepair.CleanTargets(ids, cfg.ProtectGameShaderCaches, cfg.ExcludedCacheEntries));
+            RepairStatusText.Text = UiText.Pick(
+                $"Temizlendi: {res.DeletedFiles} dosya ({FormatSize(res.FreedBytes)}), kilitli atlanan: {res.SkippedLockedFiles}.",
+                $"Cleaned {res.DeletedFiles} file(s) ({FormatSize(res.FreedBytes)}), skipped locked: {res.SkippedLockedFiles}.");
+        }
+        catch (Exception ex)
+        {
+            Entry.WriteCrashLog("DeepClean.Exception", ex);
+            RepairStatusText.Text = UiText.Pick($"Temizlik tamamlanamadı: {ex.Message}", $"Cleaning failed: {ex.Message}");
+        }
+        finally
+        {
+            BtnDeepCleanRun.IsEnabled = true;
+        }
         ShowToast(RepairStatusText.Text);
     }
 
@@ -803,8 +869,13 @@ public partial class ScanWindow
         }
         else
         {
-            _gameMode.StopWatcher();
-            PowerBatteryStatusText.Text = UiText.Pick("Oto Oyun/Odak Modu izleyicisi durduruldu.", "Auto Game/Focus Mode watcher stopped.");
+            var restore = _gameMode.StopWatcherAndRestore();
+            PowerBatteryStatusText.Text = restore switch
+            {
+                null => UiText.Pick("Oto Oyun/Odak Modu izleyicisi durduruldu.", "Auto Game/Focus Mode watcher stopped."),
+                { Success: true } => UiText.Pick("İzleyici durduruldu, önceki güç planı geri yüklendi.", "Watcher stopped and the previous power plan restored."),
+                _ => restore.Message
+            };
         }
     }
 
@@ -856,8 +927,8 @@ public partial class ScanWindow
             r.Provider.Name,
             r.Provider.PrimaryIpv4,
             r.Provider.SecondaryIpv4,
-            r.AverageLatencyMs.HasValue ? $"{r.AverageLatencyMs:0.1} ms" : "—",
-            r.JitterMs.HasValue ? $"{r.JitterMs:0.1} ms" : "—",
+            r.AverageLatencyMs.HasValue ? $"{r.AverageLatencyMs:0.0} ms" : "—",
+            r.JitterMs.HasValue ? $"{r.JitterMs:0.0} ms" : "—",
             $"{r.PacketLossPercent:0}%",
             r.IsReachable ? UiText.Pick("Evet", "Yes") : UiText.Pick("Hayır", "No"),
             r.Provider)).ToList();
@@ -884,7 +955,7 @@ public partial class ScanWindow
             ShowToast(UiText.Pick("Bir ağ bağdaştırıcısı seçin.", "Select a network adapter."));
             return;
         }
-        var res = _netDns.RestoreDhcpDns(iface);
+        var res = _netDns.RestoreDnsFromBackup(iface);
         NetDnsStatusText.Text = res.Message;
         ShowToast(res.Message);
     }
@@ -950,7 +1021,7 @@ public partial class ScanWindow
             return;
         }
         var res = BsodAndHardwareDiagnostics.VerifyFileHashAndSignature(path);
-        FileToolResultText.Text = $"SHA-256: {res.Sha256Hex}\nSize: {FormatSize(res.FileSizeBytes)}\nSigned: {res.HasAuthenticodeSignature} | Signer: {res.SignerSubject ?? "—"}\n{res.Summary}";
+        FileToolResultText.Text = $"SHA-256: {res.Sha256Hex}\n{UiText.Pick("Boyut", "Size")}: {FormatSize(res.FileSizeBytes)}\n{UiText.Pick("İmzalı", "Signed")}: {(res.HasAuthenticodeSignature ? UiText.Pick("Evet", "Yes") : UiText.Pick("Hayır", "No"))} | {UiText.Pick("İmzalayan", "Signer")}: {res.SignerSubject ?? "—"}\n{res.Summary}";
     }
 
     private void OnFileToolShredClick(object sender, RoutedEventArgs args)

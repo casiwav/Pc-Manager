@@ -2,9 +2,13 @@ using System.Diagnostics;
 using System.IO;
 using System.Security.Cryptography;
 using System.Text.Json;
+using Fosheptic.Scanner.UI;
 using Microsoft.Win32;
 
 namespace Fosheptic.Scanner.SystemTools;
+
+/// <summary>The quarantine manifest exists but cannot be parsed and no good copy is available.</summary>
+internal sealed class QuarantineManifestDamagedException(string message) : IOException(message);
 
 internal enum DefenderScanKind
 {
@@ -517,9 +521,11 @@ internal sealed class DefenderAndQuarantineService
 
         lock (_vaultLock)
         {
+            string? unlistedPayload = null;
             try
             {
                 Directory.CreateDirectory(_quarantineRoot);
+                var entries = LoadManifestUnlocked();
 
                 var plainBytes = File.ReadAllBytes(fullSource);
                 var sha256 = Convert.ToHexString(SHA256.HashData(plainBytes)).ToLowerInvariant();
@@ -528,6 +534,7 @@ internal sealed class DefenderAndQuarantineService
                 var vaultPath = Path.Combine(_quarantineRoot, vaultFileName);
 
                 var encoded = EncodePassiveXor(plainBytes);
+                unlistedPayload = vaultPath;
                 File.WriteAllBytes(vaultPath, encoded);
 
                 var entry = new QuarantineEntry(
@@ -540,15 +547,19 @@ internal sealed class DefenderAndQuarantineService
                     Reason: string.IsNullOrWhiteSpace(reason) ? "Manual quarantine" : reason.Trim(),
                     QuarantinedAtUtc: DateTimeOffset.UtcNow);
 
-                var entries = LoadManifestUnlocked();
                 entries.Add(entry);
                 SaveManifestUnlocked(entries);
+                unlistedPayload = null;
 
                 File.Delete(fullSource);
                 return new QuarantineOperationResult(true, $"Quarantined {entry.FileName} to vault.", entry);
             }
             catch (Exception ex)
             {
+                if (unlistedPayload is not null)
+                {
+                    try { File.Delete(unlistedPayload); } catch { }
+                }
                 return new QuarantineOperationResult(false, $"Quarantine failed: {ex.Message}");
             }
         }
@@ -561,7 +572,9 @@ internal sealed class DefenderAndQuarantineService
 
         lock (_vaultLock)
         {
-            var entries = LoadManifestUnlocked();
+            if (!TryLoadManifestUnlocked(out var entries, out var manifestError))
+                return new QuarantineOperationResult(false, manifestError);
+
             var entry = entries.FirstOrDefault(e => e.Id.Equals(entryId.Trim(), StringComparison.OrdinalIgnoreCase));
             if (entry is null)
                 return new QuarantineOperationResult(false, "Quarantine entry not found in manifest.");
@@ -588,10 +601,10 @@ internal sealed class DefenderAndQuarantineService
                     Directory.CreateDirectory(parentDir);
 
                 File.WriteAllBytes(entry.OriginalPath, plainBytes);
-                File.Delete(vaultPath);
 
                 entries.Remove(entry);
                 SaveManifestUnlocked(entries);
+                File.Delete(vaultPath);
 
                 return new QuarantineOperationResult(true, $"Restored {entry.FileName} to {entry.OriginalPath}.", entry);
             }
@@ -609,7 +622,9 @@ internal sealed class DefenderAndQuarantineService
 
         lock (_vaultLock)
         {
-            var entries = LoadManifestUnlocked();
+            if (!TryLoadManifestUnlocked(out var entries, out var manifestError))
+                return new QuarantineOperationResult(false, manifestError);
+
             var entry = entries.FirstOrDefault(e => e.Id.Equals(entryId.Trim(), StringComparison.OrdinalIgnoreCase));
             if (entry is null)
                 return new QuarantineOperationResult(false, "Quarantine entry not found in manifest.");
@@ -617,11 +632,11 @@ internal sealed class DefenderAndQuarantineService
             try
             {
                 var vaultPath = Path.Combine(_quarantineRoot, entry.VaultFileName);
-                if (File.Exists(vaultPath))
-                    File.Delete(vaultPath);
-
                 entries.Remove(entry);
                 SaveManifestUnlocked(entries);
+
+                if (File.Exists(vaultPath))
+                    File.Delete(vaultPath);
 
                 return new QuarantineOperationResult(true, $"Permanently deleted {entry.FileName} from quarantine.", entry);
             }
@@ -642,27 +657,110 @@ internal sealed class DefenderAndQuarantineService
         }
     }
 
-    private List<QuarantineEntry> LoadManifestUnlocked()
-    {
-        if (!File.Exists(_manifestPath))
-            return [];
+    private string ManifestBackupPath => _manifestPath + ".bak";
 
+    private bool TryLoadManifestUnlocked(out List<QuarantineEntry> entries, out string error)
+    {
         try
         {
-            var json = File.ReadAllText(_manifestPath);
-            return JsonSerializer.Deserialize<List<QuarantineEntry>>(json, JsonOptions) ?? [];
+            entries = LoadManifestUnlocked();
+            error = string.Empty;
+            return true;
         }
-        catch
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            return [];
+            entries = [];
+            error = ex.Message;
+            return false;
         }
+    }
+
+    private List<QuarantineEntry> LoadManifestUnlocked()
+    {
+        var exists = File.Exists(_manifestPath);
+        if (exists && TryReadManifest(_manifestPath, out var current))
+            return current;
+
+        if (!exists && !File.Exists(ManifestBackupPath))
+            return [];
+
+        // Damaged (or missing while a good copy exists): keep the evidence, then recover.
+        var preserved = exists ? PreserveDamagedManifest() : null;
+        if (TryReadManifest(ManifestBackupPath, out var recovered))
+        {
+            WriteAtomically(_manifestPath, File.ReadAllText(ManifestBackupPath));
+            return recovered;
+        }
+
+        var kept = preserved ?? ManifestBackupPath;
+        throw new QuarantineManifestDamagedException(UiText.Pick(
+            $"Karantina kayıt dosyası bozuk, yeni karantina işlemi yapılmıyor. Bozuk dosyanın kopyası: {kept}",
+            $"The quarantine manifest is damaged, so no new quarantine is performed. A copy of the damaged file is at: {kept}"));
+    }
+
+    private static bool TryReadManifest(string path, out List<QuarantineEntry> entries)
+    {
+        entries = [];
+        if (!File.Exists(path))
+            return false;
+
+        // Read errors (locked file, access denied) propagate: they do not mean the content is damaged.
+        var json = File.ReadAllText(path);
+        try
+        {
+            var parsed = JsonSerializer.Deserialize<List<QuarantineEntry>>(json, JsonOptions);
+            if (parsed is null || parsed.Any(static e => e is null || string.IsNullOrWhiteSpace(e.Id) || string.IsNullOrWhiteSpace(e.VaultFileName)))
+                return false;
+
+            entries = parsed;
+            return true;
+        }
+        catch (JsonException)
+        {
+            return false;
+        }
+    }
+
+    private string PreserveDamagedManifest()
+    {
+        var damaged = File.ReadAllBytes(_manifestPath);
+        foreach (var existing in Directory.EnumerateFiles(_quarantineRoot, "manifest.damaged-*.json"))
+        {
+            if (File.ReadAllBytes(existing).AsSpan().SequenceEqual(damaged))
+                return existing;
+        }
+
+        var copy = Path.Combine(_quarantineRoot, $"manifest.damaged-{DateTimeOffset.UtcNow:yyyyMMddHHmmssfff}.json");
+        File.WriteAllBytes(copy, damaged);
+        return copy;
     }
 
     private void SaveManifestUnlocked(List<QuarantineEntry> entries)
     {
         Directory.CreateDirectory(_quarantineRoot);
         var json = JsonSerializer.Serialize(entries, JsonOptions);
-        File.WriteAllText(_manifestPath, json);
+        WriteAtomically(_manifestPath, json);
+
+        try
+        {
+            WriteAtomically(ManifestBackupPath, json);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // The manifest itself is saved; a stale backup is better than failing the operation.
+        }
+    }
+
+    private static void WriteAtomically(string path, string content)
+    {
+        var temp = path + ".tmp";
+        using (var stream = new FileStream(temp, FileMode.Create, FileAccess.Write, FileShare.None))
+        {
+            stream.Write(System.Text.Encoding.UTF8.GetBytes(content));
+            stream.Flush(flushToDisk: true);
+        }
+
+        File.Move(temp, path, overwrite: true);
     }
 
     private static byte[] EncodePassiveXor(ReadOnlySpan<byte> plainBytes)

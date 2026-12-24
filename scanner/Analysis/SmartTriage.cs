@@ -544,7 +544,8 @@ internal static partial class SmartTriage
         value is not null && ValueLabels.TryGetValue(value, out var label) ? label : (value ?? "Metadata Record");
 
     internal static string SignatureLabel(string? signature) =>
-        signature is not null && SignatureLabels.TryGetValue(signature, out var label) ? label : "Unrecorded";
+        signature is not null && SignatureLabels.TryGetValue(signature, out var label) ? label
+        : SignatureLabels.Values.FirstOrDefault(known => string.Equals(known, signature, StringComparison.Ordinal)) ?? "Unrecorded";
 
     internal static string ProvenanceLabel(Evidence item) =>
         item.Provenance is not null && ProvenanceLabels.TryGetValue(item.Provenance, out var label)

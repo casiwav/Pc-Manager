@@ -162,9 +162,9 @@ public partial class ScanWindow
         LblNavProSuite.Text = UiText.Pick("Pro Guard & Araçlar", "Pro Guard & Tools");
 
         LblKpiEvidence.Text = UiText.Pick("TOPLAM KANIT", "TOTAL EVIDENCE");
-        LblKpiIndicators.Text = UiText.Pick("ANOMALİ & GÖSTERGELER", "ANOMALIES & INDICATORS");
+        LblKpiIndicators.Text = UiText.Pick("ANOMALİ", "ANOMALIES");
         LblKpiCollectors.Text = UiText.Pick("TOPLAYICILAR", "COLLECTORS");
-        LblKpiCollectorsSub.Text = UiText.Pick("Yerel teşhis kaynakları", "Local diagnostic sources");
+        LblKpiCollectorsSub.Text = UiText.Pick("Yerel kaynaklar", "Local sources");
         LblKpiDuration.Text = UiText.Pick("TARAMA SÜRESİ", "SCAN DURATION");
         BtnCopySummary.Content = UiText.Pick("Özeti Kopyala", "Copy Summary");
         BtnJumpFindings.Content = UiText.Pick("Bulguları İncele", "Review Findings");
@@ -890,6 +890,19 @@ public partial class ScanWindow
         _healthTimer.Start();
         _ = RefreshHealthAsync();
     }
+
+    /// <summary>Restarts live CPU/RAM/GPU sampling after the window comes back (tray, minimise, rescan, dock).</summary>
+    private void ResumeSamplingForVisiblePanel()
+    {
+        if (ShouldSampleLive(IsVisible, WindowState, _isStudioMode,
+                PanelOverview.Visibility, PanelHealth.Visibility, PanelFanControl.Visibility))
+            StartHealthAutoRefresh();
+    }
+
+    internal static bool ShouldSampleLive(bool isVisible, WindowState state, bool studioMode,
+        Visibility overview, Visibility health, Visibility fanControl) =>
+        isVisible && state != WindowState.Minimized && studioMode &&
+        (overview == Visibility.Visible || health == Visibility.Visible || fanControl == Visibility.Visible);
 
     private void StopHealthAutoRefresh()
     {

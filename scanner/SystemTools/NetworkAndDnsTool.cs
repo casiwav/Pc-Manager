@@ -6,6 +6,8 @@ using System.Net.NetworkInformation;
 using System.Net.Sockets;
 using System.Text;
 using System.Text.Json;
+using Fosheptic.Scanner.UI;
+using Microsoft.Win32;
 
 namespace Fosheptic.Scanner.SystemTools;
 
@@ -71,8 +73,24 @@ public sealed class NetworkAndDnsTool
 
     public string BackupPath { get; }
 
+    private readonly Func<string, string?> _readNameServer;
+    private readonly Func<string, string, int, (bool Success, string StdOut, string StdErr)> _runTool;
+    private readonly Func<IReadOnlyList<NetworkAdapterDnsInfo>> _adapters;
+
     public NetworkAndDnsTool(string? backupPath = null)
+        : this(backupPath, null, null, null)
     {
+    }
+
+    internal NetworkAndDnsTool(
+        string? backupPath,
+        Func<string, string?>? readNameServer,
+        Func<string, string, int, (bool Success, string StdOut, string StdErr)>? runTool,
+        Func<IReadOnlyList<NetworkAdapterDnsInfo>>? adapters)
+    {
+        _readNameServer = readNameServer ?? ReadRegistryNameServer;
+        _runTool = runTool ?? RunSystemTool;
+        _adapters = adapters ?? EnumerateActiveAdapters;
         BackupPath = string.IsNullOrWhiteSpace(backupPath)
             ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "FOSHEPTIC", "backups", "dns-backup.json")
             : backupPath;
@@ -193,7 +211,52 @@ public sealed class NetworkAndDnsTool
             .ToList();
     }
 
-    public IReadOnlyList<NetworkAdapterDnsInfo> GetActiveAdapters()
+    public IReadOnlyList<NetworkAdapterDnsInfo> GetActiveAdapters() => _adapters();
+
+    /// <summary>
+    /// The IPv4 servers typed in by the user (registry NameServer value). An empty list means DNS is automatic,
+    /// whether or not the adapter gets its IP address from DHCP.
+    /// </summary>
+    internal static IReadOnlyList<string> ParseNameServer(string? nameServer) =>
+        (nameServer ?? string.Empty)
+            .Split([',', ' ', ';', '\0'], StringSplitOptions.RemoveEmptyEntries)
+            .Where(IsValidIpv4)
+            .ToList();
+
+    internal NetworkAdapterDnsInfo BuildAdapterInfo(
+        string interfaceId,
+        string name,
+        string description,
+        string interfaceType,
+        IReadOnlyList<string> effectiveServers)
+    {
+        var configured = ParseNameServer(_readNameServer(interfaceId));
+        return new NetworkAdapterDnsInfo(
+            InterfaceName: name,
+            Description: description,
+            InterfaceType: interfaceType,
+            IsDhcpDns: configured.Count == 0,
+            CurrentDnsServers: configured.Count == 0 ? effectiveServers : configured);
+    }
+
+    private static string? ReadRegistryNameServer(string interfaceId)
+    {
+        if (!OperatingSystem.IsWindows())
+            return null;
+
+        try
+        {
+            using var key = Registry.LocalMachine.OpenSubKey(
+                $@"SYSTEM\CurrentControlSet\Services\Tcpip\Parameters\Interfaces\{interfaceId}");
+            return key?.GetValue("NameServer") as string;
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    private IReadOnlyList<NetworkAdapterDnsInfo> EnumerateActiveAdapters()
     {
         var list = new List<NetworkAdapterDnsInfo>();
         try
@@ -211,22 +274,12 @@ public sealed class NetworkAndDnsTool
                     .Select(ip => ip.ToString())
                     .ToList();
 
-                var isDhcp = false;
-                try
-                {
-                    isDhcp = props.GetIPv4Properties()?.IsDhcpEnabled ?? false;
-                }
-                catch
-                {
-                    // Some virtual adapters throw on GetIPv4Properties.
-                }
-
-                list.Add(new NetworkAdapterDnsInfo(
-                    InterfaceName: ni.Name,
-                    Description: ni.Description,
-                    InterfaceType: ni.NetworkInterfaceType.ToString(),
-                    IsDhcpDns: isDhcp,
-                    CurrentDnsServers: ipv4Dns));
+                list.Add(BuildAdapterInfo(
+                    ni.Id,
+                    ni.Name,
+                    ni.Description,
+                    ni.NetworkInterfaceType.ToString(),
+                    ipv4Dns));
             }
         }
         catch
@@ -242,7 +295,19 @@ public sealed class NetworkAndDnsTool
         {
             var existing = ReadDnsBackup();
             if (existing is not null)
-                return existing;
+            {
+                // Keep the original entries; only add adapters seen for the first time.
+                var added = GetActiveAdapters()
+                    .Where(a => !existing.Adapters.Any(e => e.InterfaceName.Equals(a.InterfaceName, StringComparison.OrdinalIgnoreCase)))
+                    .Select(a => new DnsAdapterBackupEntry(a.InterfaceName, a.IsDhcpDns, a.CurrentDnsServers))
+                    .ToList();
+                if (added.Count == 0)
+                    return existing;
+
+                var merged = existing with { Adapters = [.. existing.Adapters, .. added] };
+                SaveDnsBackup(merged);
+                return merged;
+            }
         }
 
         var entries = GetActiveAdapters()
@@ -301,7 +366,7 @@ public sealed class NetworkAndDnsTool
         CaptureAndSaveDnsBackup(overwrite: false);
 
         var safeName = interfaceName.Replace("\"", string.Empty, StringComparison.Ordinal).Trim();
-        var (ok1, _, err1) = RunSystemTool(
+        var (ok1, _, err1) = _runTool(
             "netsh.exe",
             $"interface ipv4 set dnsservers name=\"{safeName}\" source=static address={primaryIpv4.Trim()} validate=no",
             4000);
@@ -317,7 +382,7 @@ public sealed class NetworkAndDnsTool
 
         if (!string.IsNullOrWhiteSpace(secondaryIpv4))
         {
-            RunSystemTool(
+            _runTool(
                 "netsh.exe",
                 $"interface ipv4 add dnsservers name=\"{safeName}\" address={secondaryIpv4.Trim()} index=2 validate=no",
                 4000);
@@ -332,7 +397,7 @@ public sealed class NetworkAndDnsTool
             return new NetworkOperationResult(false, "Network interface name is required.");
 
         var safeName = interfaceName.Replace("\"", string.Empty, StringComparison.Ordinal).Trim();
-        var (ok, _, err) = RunSystemTool(
+        var (ok, _, err) = _runTool(
             "netsh.exe",
             $"interface ipv4 set dnsservers name=\"{safeName}\" source=dhcp",
             4000);
@@ -342,35 +407,61 @@ public sealed class NetworkAndDnsTool
             : new NetworkOperationResult(false, string.IsNullOrWhiteSpace(err) ? "Failed to restore DHCP DNS." : err.Trim());
     }
 
-    public NetworkOperationResult RestoreDnsFromBackup()
+    /// <summary>
+    /// Puts back the DNS settings saved before the first change. With an interface name only that adapter is
+    /// restored, falling back to automatic (DHCP) DNS when no backup entry exists for it.
+    /// </summary>
+    public NetworkOperationResult RestoreDnsFromBackup(string? interfaceName = null)
     {
         var backup = ReadDnsBackup();
-        if (backup is null || backup.Adapters.Count == 0)
-            return new NetworkOperationResult(false, "No DNS backup found.");
+        IReadOnlyList<DnsAdapterBackupEntry> entries = backup?.Adapters ?? [];
+        if (!string.IsNullOrWhiteSpace(interfaceName))
+        {
+            entries = entries.Where(e => e.InterfaceName.Equals(interfaceName, StringComparison.OrdinalIgnoreCase)).Take(1).ToList();
+            if (entries.Count == 0)
+            {
+                var fallback = RestoreDhcpDns(interfaceName);
+                return fallback.Success
+                    ? fallback with { Message = UiText.Pick(
+                        $"\"{interfaceName}\" için yedek yok; DNS otomatik (DHCP) olarak ayarlandı.",
+                        $"No backup for \"{interfaceName}\"; DNS was set to automatic (DHCP).") }
+                    : fallback;
+            }
+        }
 
-        var restoredCount = 0;
+        if (entries.Count == 0)
+            return new NetworkOperationResult(false, UiText.Pick("DNS yedeği bulunamadı.", "No DNS backup found."));
+
+        var restored = new List<string>();
         var errors = new List<string>();
 
-        foreach (var entry in backup.Adapters)
+        foreach (var entry in entries)
         {
-            if (entry.WasDhcp || entry.PreviousDnsServers.Count == 0)
+            var automatic = entry.WasDhcp || entry.PreviousDnsServers.Count == 0;
+            var res = automatic
+                ? RestoreDhcpDns(entry.InterfaceName)
+                : ApplyCustomDns(
+                    entry.InterfaceName,
+                    entry.PreviousDnsServers[0],
+                    entry.PreviousDnsServers.Count > 1 ? entry.PreviousDnsServers[1] : null);
+
+            if (res.Success)
             {
-                var res = RestoreDhcpDns(entry.InterfaceName);
-                if (res.Success) restoredCount++;
-                else errors.Add($"{entry.InterfaceName}: {res.Message}");
+                var value = automatic
+                    ? UiText.Pick("otomatik (DHCP)", "automatic (DHCP)")
+                    : string.Join(", ", entry.PreviousDnsServers.Take(2));
+                restored.Add($"{entry.InterfaceName}: {value}");
             }
             else
             {
-                var primary = entry.PreviousDnsServers[0];
-                var secondary = entry.PreviousDnsServers.Count > 1 ? entry.PreviousDnsServers[1] : null;
-                var res = ApplyCustomDns(entry.InterfaceName, primary, secondary);
-                if (res.Success) restoredCount++;
-                else errors.Add($"{entry.InterfaceName}: {res.Message}");
+                errors.Add($"{entry.InterfaceName}: {res.Message}");
             }
         }
 
         return errors.Count == 0
-            ? new NetworkOperationResult(true, $"Restored DNS settings for {restoredCount} adapter(s).")
+            ? new NetworkOperationResult(true, UiText.Pick(
+                $"Önceki DNS ayarları geri yüklendi ({string.Join(" | ", restored)}).",
+                $"Restored previous DNS settings ({string.Join(" | ", restored)})."))
             : new NetworkOperationResult(false, string.Join(" | ", errors));
     }
 
@@ -378,19 +469,19 @@ public sealed class NetworkAndDnsTool
     {
         var steps = new List<NetworkRepairStepResult>();
 
-        var (dnsOk, dnsOut, dnsErr) = RunSystemTool("ipconfig.exe", "/flushdns", 4000);
+        var (dnsOk, dnsOut, dnsErr) = _runTool("ipconfig.exe", "/flushdns", 4000);
         steps.Add(new NetworkRepairStepResult(
             "Flush DNS Resolver Cache",
             dnsOk,
             string.IsNullOrWhiteSpace(dnsOut) ? dnsErr.Trim() : dnsOut.Trim()));
 
-        var (winsockOk, wsOut, wsErr) = RunSystemTool("netsh.exe", "winsock reset", 5000);
+        var (winsockOk, wsOut, wsErr) = _runTool("netsh.exe", "winsock reset", 5000);
         steps.Add(new NetworkRepairStepResult(
             "Reset Winsock Catalog",
             winsockOk,
             string.IsNullOrWhiteSpace(wsOut) ? wsErr.Trim() : wsOut.Trim()));
 
-        var (arpOk, arpOut, arpErr) = RunSystemTool("netsh.exe", "interface ip delete arpcache", 4000);
+        var (arpOk, arpOut, arpErr) = _runTool("netsh.exe", "interface ip delete arpcache", 4000);
         steps.Add(new NetworkRepairStepResult(
             "Flush ARP Cache",
             arpOk,

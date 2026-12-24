@@ -1,0 +1,66 @@
+<section class="hero" data-mercury>
+  <div class="hero-in">
+    <img class="wordmark" src="/assets/wordmark.webp" alt="Fosheptic" width="1260" height="540" fetchpriority="high">
+    <h1>{{hero_title}}</h1>
+    <p class="cta">
+      <a class="btn chrome" href="{{download}}">{{hero_download}}</a>
+      <a class="btn" href="{{repo}}">{{hero_source}}</a>
+    </p>
+    <p class="meta"><span data-v="version">v{{version}}</span> · {{hero_meta}} · <span data-v="size">{{size_mb}}</span> MB</p>
+  </div>
+</section>
+
+<section class="stage" aria-label="{{stage_label}}">
+  <img src="/assets/app-home-{{lang}}.webp" alt="{{stage_alt}}" width="1600" height="1000">
+</section>
+
+<section class="band" id="features">
+  <h2>{{features_title}}</h2>
+  <p class="lede">{{features_lede}}</p>
+  <div class="hubs">
+    <div class="tabs" role="tablist" aria-label="{{features_title}}">
+      {{#hubs}}<button role="tab" id="t{{n}}" aria-controls="p{{n}}" aria-selected="false">{{name}}</button>{{/hubs}}
+    </div>
+    <div class="panels">
+      {{#hubs}}<article role="tabpanel" id="p{{n}}" aria-labelledby="t{{n}}">
+        <img src="/assets/app-{{shot}}-{{lang}}.webp" alt="{{alt_text}}" width="1600" height="1000" loading="lazy">
+        <div><h3>{{head}}</h3><ul>{{=points}}</ul></div>
+      </article>{{/hubs}}
+    </div>
+  </div>
+</section>
+
+<section class="metal" id="privacy">
+  <svg class="drip" viewBox="0 0 1440 120" preserveAspectRatio="none" aria-hidden="true"><path d="M0 0H1440V28C1392 28 1386 40 1378 62C1372 80 1352 80 1346 62C1338 38 1322 30 1272 30C1190 30 1180 34 1168 70C1160 104 1132 104 1124 70C1114 36 1096 26 1010 26C930 26 914 30 906 46C900 58 884 58 878 46C870 30 846 24 760 24C640 24 622 32 610 78C602 116 570 116 562 78C550 34 530 28 440 28C372 28 362 32 354 52C348 66 332 66 326 52C318 32 300 26 226 26C150 26 140 32 130 58C124 76 104 76 98 58C88 34 70 28 0 28Z"/></svg>
+  <div class="zero">
+    <p class="big">0 B</p>
+    <div>
+      <h2>{{zero_title}}</h2>
+      <p>{{zero_body}}</p>
+      <dl>{{#net}}<div><dt>{{what}}</dt><dd>{{when}}</dd></div>{{/net}}</dl>
+    </div>
+  </div>
+</section>
+
+<section class="band undo">
+  <div>
+    <h2>{{undo_title}}</h2>
+    <p class="lede">{{undo_body}}</p>
+  </div>
+  <ul>{{#undo}}<li><strong>{{k}}</strong> {{v}}</li>{{/undo}}</ul>
+</section>
+
+<section class="band install" id="download">
+  <img src="/assets/f.webp" alt="" width="512" height="512" loading="lazy">
+  <div>
+    <h2>{{install_title}}</h2>
+    <p class="lede">{{install_body}}</p>
+    <p class="cta"><a class="btn chrome" href="{{download}}">{{hero_download}}</a> <a class="btn" href="{{base}}changelog/">{{install_notes}}</a></p>
+    <p>{{install_smart}}</p>
+    <div class="hash">
+      <code id="cmd">(Get-FileHash .\Fosheptic-Setup-Latest.exe).Hash</code>
+      <button type="button" data-copy="cmd" data-done="{{copied}}">{{copy}}</button>
+      <code class="sum" data-v="sha256">{{sha256}}</code>
+    </div>
+  </div>
+</section>
