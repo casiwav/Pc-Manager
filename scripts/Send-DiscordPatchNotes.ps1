@@ -14,7 +14,7 @@ param(
     [Parameter(Mandatory = $true)]
     [string]$VersionTag,
 
-    [string]$RepoUrl = "https://github.com/casicxn/fosheptic",
+    [string]$RepoUrl = "https://github.com/casiwav/Pc-Manager",
     [string]$CustomNotes = "",
     [string]$Sha256Text = "",
     [string]$MentionRoleId = ""
