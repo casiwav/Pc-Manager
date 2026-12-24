@@ -8,6 +8,37 @@ internal static class UiLocalizer
 {
     private static readonly (string En, string Tr)[] Pairs =
     [
+        // Texts shown before a page has its first result
+        ("Ready.", "Hazır."),
+        ("READY", "HAZIR"),
+        ("Initializing local collectors...", "Yerel toplayıcılar hazırlanıyor..."),
+        ("Risk Score: 0/100", "Risk Skoru: 0/100"),
+        ("Scan Summary", "Tarama Özeti"),
+        ("Windows OS: 0", "Windows: 0"),
+        ("Trusted 3rd-Party: 0", "Güvenilir 3. Parti: 0"),
+        ("Unsigned: 0", "İmzasız: 0"),
+        ("System Tool: 0", "Sistem Aracı: 0"),
+        ("CONNECTED USB DEVICES (0)", "BAĞLI USB AYGITLARI (0)"),
+        ("EXTERNAL DRIVE ACTIVITY (0)", "HARİCİ SÜRÜCÜ ETKİNLİĞİ (0)"),
+        ("LOCAL ALLOWLIST (0 RULES)", "YEREL İZİN LİSTESİ (0 KURAL)"),
+        ("Golden Baseline: Not set yet. Select a clean scan and click 'Set as Golden Baseline'.", "Altın Baz henüz yok. Temiz bir tarama seçip 'Altın Baz Olarak Kaydet' düğmesine bas."),
+        ("No matches.", "Eşleşme yok."),
+        ("Before changing Power Plan, Game Mode, or HAGS, Fosheptic saves a backup to %LocalAppData%\\FOSHEPTIC\\backups\\perf-backup.json so you can revert in 1 click.", "Güç planı, Oyun Modu ya da HAGS değişmeden önce eski değerler kaydedilir; tek tıkla geri alabilirsin."),
+        ("Scanning cache folders...", "Önbellek klasörleri taranıyor..."),
+        ("Only cache files; never touches cookies, history, logins, or passwords.", "Yalnızca önbellek dosyaları; çerezlere, geçmişe, oturumlara ve parolalara dokunmaz."),
+        ("Safe preview of leftover AppData/ProgramData folders. Deletion moves items to the Windows Recycle Bin (never permanent-delete; OS/vendor folders strictly protected).", "Kaldırılmış programların artık klasörlerini gösterir. Silinenler Geri Dönüşüm Kutusu'na gider; Windows ve üretici klasörleri korunur."),
+        ("Loading System Health...", "Sistem sağlığı yükleniyor..."),
+        ("Every tweak snapshots its exact prior value to deep-tweaks-backup.json. Never touches Defender, Windows Update, Audio, Bluetooth, Printing, or Pagefile.", "Her ayar, değişmeden önce eski değerini kaydeder. Defender, Windows Update, ses, Bluetooth, yazdırma ve disk belleği dosyasına dokunulmaz."),
+        ("Click Run Readiness Audit to inspect Secure Boot, TPM 2.0, HVCI, VBS, DMA, bcdedit, and Root Certificates.", "Güvenli Önyükleme, TPM 2.0, HVCI, VBS, DMA, bcdedit ve kök sertifikaları denetlemek için denetimi başlat."),
+        ("Executable path to block internet access...", "İnterneti kesilecek programın yolu..."),
+        ("Drive (e.g. E:\\)", "Sürücü (örn. E:\\)"),
+        ("Locked file path...", "Kilitli dosyanın yolu..."),
+        ("Boot analysis ready.", "Açılış analizi hazır."),
+        ("Disk benchmark ready.", "Disk hız testi hazır."),
+        ("AUTO (VBIOS)", "OTOMATİK (VBIOS)"),
+        ("Active Theme: Carbon Monochrome", "Etkin tema: Carbon Monochrome"),
+        ("Current version: v1.0.0", "Kurulu sürüm: v1.0.0"),
+
         // Common Buttons & Toggles
         ("Hide to Tray", "Tepsiye Gizle"),
         ("Minimize", "Küçült"),
@@ -679,6 +710,8 @@ internal static class UiLocalizer
     {
         if (node is FrameworkElement { ToolTip: string tip } element)
             element.ToolTip = Translate(tip, toTurkish);
+        if (System.Windows.Automation.AutomationProperties.GetName(node) is { Length: > 0 } spoken)
+            System.Windows.Automation.AutomationProperties.SetName(node, Translate(spoken, toTurkish));
 
         switch (node)
         {
