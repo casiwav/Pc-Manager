@@ -1,7 +1,9 @@
+using System.Collections;
 using System.Diagnostics;
 using System.IO;
 using System.Net;
 using System.Net.NetworkInformation;
+using System.Runtime.InteropServices;
 using System.Text.RegularExpressions;
 
 namespace Fosheptic.Scanner.SystemTools;
@@ -11,6 +13,14 @@ internal sealed record FirewallRuleEntry(
     string Direction,
     string Action,
     string Program,
+    bool Enabled);
+
+/// <summary>Raw values of an INetFwRule; numbers instead of netsh's translated labels.</summary>
+internal sealed record FirewallComRule(
+    string? Name,
+    int Direction,
+    int Action,
+    string? ApplicationName,
     bool Enabled);
 
 internal sealed record FirewallOperationResult(
@@ -64,6 +74,16 @@ internal sealed partial class FirewallAndNetworkGuardService
         new("Google", "8.8.8.8"),
         new("Quad9", "9.9.9.9")
     ];
+
+    private const int NetFwRuleDirectionIn = 1;
+    private const int NetFwActionAllow = 1;
+
+    private readonly Func<IEnumerable<FirewallComRule>> _readRules;
+
+    internal FirewallAndNetworkGuardService(Func<IEnumerable<FirewallComRule>>? readRules = null)
+    {
+        _readRules = readRules ?? ReadWindowsFirewallRules;
+    }
 
     internal static bool IsCriticalWindowsBinary(string? exePath)
     {
@@ -192,104 +212,82 @@ internal sealed partial class FirewallAndNetworkGuardService
             : new FirewallOperationResult(false, ruleName, string.IsNullOrWhiteSpace(stderr) ? stdout : stderr);
     }
 
-    internal async Task<IReadOnlyList<FirewallRuleEntry>> ListFoshepticFirewallRulesAsync(
-        CancellationToken cancellationToken = default)
+    // netsh translates its labels with the Windows display language, so rules are read through the
+    // firewall's COM API (HNetCfg.FwPolicy2) instead. Reading does not require elevation.
+    internal Task<IReadOnlyList<FirewallRuleEntry>> ListFoshepticFirewallRulesAsync(
+        CancellationToken cancellationToken = default) =>
+        Task.Run<IReadOnlyList<FirewallRuleEntry>>(() =>
+        {
+            try
+            {
+                return SelectFoshepticRules(_readRules());
+            }
+            catch (Exception ex) when (ex is COMException or UnauthorizedAccessException or InvalidCastException
+                or Microsoft.CSharp.RuntimeBinder.RuntimeBinderException)
+            {
+                return [];
+            }
+        }, cancellationToken);
+
+    internal static IReadOnlyList<FirewallRuleEntry> SelectFoshepticRules(IEnumerable<FirewallComRule> rules) =>
+        rules
+            .Where(static r => r.Name?.StartsWith(RulePrefix, StringComparison.OrdinalIgnoreCase) == true)
+            .Select(static r => new FirewallRuleEntry(
+                r.Name!,
+                r.Direction == NetFwRuleDirectionIn ? "In" : "Out",
+                r.Action == NetFwActionAllow ? "Allow" : "Block",
+                r.ApplicationName ?? string.Empty,
+                r.Enabled))
+            .ToList();
+
+    private static List<FirewallComRule> ReadWindowsFirewallRules()
     {
-        var netsh = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), "netsh.exe");
-        if (!File.Exists(netsh))
-            return [];
+        var result = new List<FirewallComRule>();
+        var policyType = Type.GetTypeFromProgID("HNetCfg.FwPolicy2");
+        if (policyType is null)
+            return result;
 
-        var psi = new ProcessStartInfo
+        object? policy = null;
+        object? rules = null;
+        try
         {
-            FileName = netsh,
-            UseShellExecute = false,
-            CreateNoWindow = true,
-            RedirectStandardOutput = true,
-            RedirectStandardError = true
-        };
-        psi.ArgumentList.Add("advfirewall");
-        psi.ArgumentList.Add("firewall");
-        psi.ArgumentList.Add("show");
-        psi.ArgumentList.Add("rule");
-        psi.ArgumentList.Add("name=all");
-        psi.ArgumentList.Add("verbose");
+            policy = Activator.CreateInstance(policyType);
+            if (policy is null)
+                return result;
 
-        var (ok, stdout, _) = await RunProcessAsync(psi, cancellationToken).ConfigureAwait(false);
-        if (!ok && string.IsNullOrWhiteSpace(stdout))
-            return [];
-
-        return ParseFoshepticFirewallRules(stdout);
-    }
-
-    internal static IReadOnlyList<FirewallRuleEntry> ParseFoshepticFirewallRules(string? output)
-    {
-        if (string.IsNullOrWhiteSpace(output))
-            return [];
-
-        var rules = new List<FirewallRuleEntry>();
-        string? name = null;
-        string direction = "Out";
-        string action = "Block";
-        string program = string.Empty;
-        bool enabled = true;
-
-        void Flush()
-        {
-            if (!string.IsNullOrWhiteSpace(name) &&
-                name.StartsWith(RulePrefix, StringComparison.OrdinalIgnoreCase))
+            rules = (object)((dynamic)policy).Rules;
+            foreach (var item in (IEnumerable)rules)
             {
-                rules.Add(new FirewallRuleEntry(name, direction, action, program, enabled));
-            }
-            name = null;
-            direction = "Out";
-            action = "Block";
-            program = string.Empty;
-            enabled = true;
-        }
+                if (item is null)
+                    continue;
 
-        using var reader = new StringReader(output);
-        string? line;
-        while ((line = reader.ReadLine()) is not null)
-        {
-            var trimmed = line.Trim();
-            if (trimmed.Length == 0)
-            {
-                Flush();
-                continue;
-            }
+                try
+                {
+                    dynamic rule = item;
+                    string? name = rule.Name;
+                    if (name?.StartsWith(RulePrefix, StringComparison.OrdinalIgnoreCase) != true)
+                        continue;
 
-            var colon = trimmed.IndexOf(':');
-            if (colon <= 0)
-                continue;
-
-            var key = trimmed[..colon].Trim();
-            var val = trimmed[(colon + 1)..].Trim();
-
-            if (key.Equals("Rule Name", StringComparison.OrdinalIgnoreCase))
-            {
-                Flush();
-                name = val;
-            }
-            else if (key.Equals("Enabled", StringComparison.OrdinalIgnoreCase))
-            {
-                enabled = val.Equals("Yes", StringComparison.OrdinalIgnoreCase);
-            }
-            else if (key.Equals("Direction", StringComparison.OrdinalIgnoreCase))
-            {
-                direction = val;
-            }
-            else if (key.Equals("Action", StringComparison.OrdinalIgnoreCase))
-            {
-                action = val;
-            }
-            else if (key.Equals("Program", StringComparison.OrdinalIgnoreCase))
-            {
-                program = val;
+                    result.Add(new FirewallComRule(
+                        name,
+                        (int)rule.Direction,
+                        (int)rule.Action,
+                        (string?)rule.ApplicationName,
+                        (bool)rule.Enabled));
+                }
+                finally
+                {
+                    Marshal.FinalReleaseComObject(item);
+                }
             }
         }
+        finally
+        {
+            if (rules is not null) Marshal.FinalReleaseComObject(rules);
+            if (policy is not null) Marshal.FinalReleaseComObject(policy);
+        }
 
-        Flush();
-        return rules;
+        return result;
     }
 
     internal async Task<IReadOnlyList<LanDeviceEntry>> ScanLanDevicesAsync(

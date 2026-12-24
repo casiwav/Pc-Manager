@@ -266,6 +266,19 @@ public sealed class DeepTweakEngineTests
             return (false, string.Empty, "Unexpected command");
         }
 
+        public Guid ActiveScheme { get; set; } = new("381b4222-f694-41f0-9685-ff5bb260df2e");
+        public List<(Guid Scheme, int Value)> SchemeWrites { get; } = [];
+
+        public Guid? GetActivePowerScheme() => ActiveScheme;
+
+        public (bool Success, string Detail) WritePowerAcIndex(Guid schemeGuid, Guid subgroupGuid, Guid settingGuid, int value)
+        {
+            SchemeWrites.Add((schemeGuid, value));
+            return schemeGuid == ActiveScheme
+                ? WritePowerAcIndex(subgroupGuid, settingGuid, value)
+                : (true, $"AC index set to {value}");
+        }
+
         public bool ApplyMouseAccelerationLive(int threshold1, int threshold2, int speed)
         {
             LastLiveMouse = (threshold1, threshold2, speed);

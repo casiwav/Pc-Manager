@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
 using System.Net;
@@ -6,6 +7,7 @@ using System.Net.Http.Headers;
 using System.Reflection;
 using System.Security.Cryptography;
 using System.Text.Json;
+using Fosheptic.Scanner.UI;
 
 namespace Fosheptic.Scanner.SystemTools;
 
@@ -44,7 +46,8 @@ public sealed record UpdateDownloadResult(
 /// </summary>
 public sealed class AppUpdateService : IDisposable
 {
-    public const string LatestReleaseApiUrl = "https://api.github.com/repos/casicxn/fosheptic/releases/latest";
+    public const string LatestReleaseApiUrl = "https://api.github.com/repos/casiwav/Pc-Manager/releases/latest";
+    public const string ReleaseDownloadUrlPrefix = "https://github.com/casiwav/Pc-Manager/releases/download/";
     public const string UserAgent = "Fosheptic-Updater/1.0";
     public const string InnoSilentArguments = "/SILENT /CLOSEAPPLICATIONS /RESTARTAPPLICATIONS /NORESTART";
 
@@ -127,6 +130,15 @@ public sealed class AppUpdateService : IDisposable
 
         return AllowedHosts.Contains(uri.Host);
     }
+
+    /// <summary>
+    /// True only for assets published in this project's own GitHub releases. The host allowlist alone would
+    /// also accept a release belonging to any other GitHub account.
+    /// </summary>
+    public static bool IsOfficialReleaseAssetUrl(string? url) =>
+        IsAllowedUpdateUri(url)
+        && Uri.TryCreate(url!.Trim(), UriKind.Absolute, out var uri)
+        && uri.AbsoluteUri.StartsWith(ReleaseDownloadUrlPrefix, StringComparison.OrdinalIgnoreCase);
 
     public static bool TryParseVersion(string? versionText, out Version? version)
     {
@@ -313,7 +325,7 @@ public sealed class AppUpdateService : IDisposable
                     continue;
                 }
 
-                if (!IsAllowedUpdateUri(downloadUrl))
+                if (!IsOfficialReleaseAssetUrl(downloadUrl))
                 {
                     continue;
                 }
@@ -373,16 +385,11 @@ public sealed class AppUpdateService : IDisposable
             return false;
         }
 
+        bool matches;
         using (var stream = File.OpenRead(filePath))
         {
-            var hashBytes = SHA256.HashData(stream);
-            actualSha256 = Convert.ToHexStringLower(hashBytes);
+            matches = StreamMatchesSha256(stream, expectedSha256, out actualSha256);
         }
-
-        var normalizedExpected = expectedSha256.Trim().ToLowerInvariant();
-        var matches = CryptographicOperations.FixedTimeEquals(
-            System.Text.Encoding.ASCII.GetBytes(actualSha256),
-            System.Text.Encoding.ASCII.GetBytes(normalizedExpected));
 
         if (!matches && deleteOnMismatch)
         {
@@ -392,7 +399,30 @@ public sealed class AppUpdateService : IDisposable
         return matches;
     }
 
-    public static bool LaunchVerifiedInstaller(string installerPath, string expectedSha256, out string? errorMessage)
+    private static bool StreamMatchesSha256(Stream stream, string expectedSha256, out string actualSha256)
+    {
+        actualSha256 = Convert.ToHexStringLower(SHA256.HashData(stream));
+        return CryptographicOperations.FixedTimeEquals(
+            System.Text.Encoding.ASCII.GetBytes(actualSha256),
+            System.Text.Encoding.ASCII.GetBytes(expectedSha256.Trim().ToLowerInvariant()));
+    }
+
+    public static bool LaunchVerifiedInstaller(string installerPath, string expectedSha256, out string? errorMessage) =>
+        LaunchVerifiedInstaller(
+            installerPath,
+            expectedSha256,
+            static startInfo =>
+            {
+                using var process = Process.Start(startInfo);
+                return process is not null;
+            },
+            out errorMessage);
+
+    internal static bool LaunchVerifiedInstaller(
+        string installerPath,
+        string expectedSha256,
+        Func<ProcessStartInfo, bool> startProcess,
+        out string? errorMessage)
     {
         errorMessage = null;
         if (string.IsNullOrWhiteSpace(installerPath))
@@ -410,9 +440,12 @@ public sealed class AppUpdateService : IDisposable
             return false;
         }
 
-        if (!VerifyFileSha256(fullPath, expectedSha256, out _, deleteOnMismatch: true))
+        var verificationFailed = UiText.Pick(
+            "Kurulum dosyası başlatılmadan önce SHA-256 doğrulaması başarısız oldu.",
+            "Installer SHA-256 verification failed before launch.");
+        if (!IsValidSha256Hex(expectedSha256))
         {
-            errorMessage = "Installer SHA-256 verification failed before launch; file deleted.";
+            errorMessage = verificationFailed;
             return false;
         }
 
@@ -424,14 +457,33 @@ public sealed class AppUpdateService : IDisposable
             CreateNoWindow = false
         };
 
-        var process = Process.Start(startInfo);
-        if (process is null)
+        try
         {
-            errorMessage = "Failed to start installer process.";
+            // FileShare.Read denies writing, renaming and deleting, so the bytes that were hashed
+            // are the bytes that get started. The handle stays open until the process exists.
+            using var locked = new FileStream(fullPath, FileMode.Open, FileAccess.Read, FileShare.Read);
+            if (StreamMatchesSha256(locked, expectedSha256, out _))
+            {
+                if (startProcess(startInfo))
+                {
+                    return true;
+                }
+
+                errorMessage = UiText.Pick("Kurulum işlemi başlatılamadı.", "Failed to start installer process.");
+                return false;
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or Win32Exception)
+        {
+            errorMessage = UiText.Pick(
+                $"Kurulum başlatılamadı: {ex.Message}",
+                $"Could not launch the installer: {ex.Message}");
             return false;
         }
 
-        return true;
+        TryDeleteFile(fullPath);
+        errorMessage = verificationFailed;
+        return false;
     }
 
     public async Task<UpdateCheckResult> CheckForUpdatesAsync(
@@ -498,15 +550,17 @@ public sealed class AppUpdateService : IDisposable
     {
         ArgumentNullException.ThrowIfNull(release);
 
-        if (!IsAllowedUpdateUri(release.ChecksumAsset.DownloadUrl)
-            || !IsAllowedUpdateUri(release.InstallerAsset.DownloadUrl))
+        if (!IsOfficialReleaseAssetUrl(release.ChecksumAsset.DownloadUrl)
+            || !IsOfficialReleaseAssetUrl(release.InstallerAsset.DownloadUrl))
         {
             return new UpdateDownloadResult(
                 Success: false,
                 FilePath: null,
                 ExpectedSha256: null,
                 ActualSha256: null,
-                ErrorMessage: "Release asset URL is not on the HTTPS allowlist.");
+                ErrorMessage: UiText.Pick(
+                    "Sürüm dosyasının adresi projenin resmi GitHub sürümlerine ait değil.",
+                    "Release asset URL does not belong to the project's official GitHub releases."));
         }
 
         var safeInstallerName = Path.GetFileName(release.InstallerAsset.Name);
