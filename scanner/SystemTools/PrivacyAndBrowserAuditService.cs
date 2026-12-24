@@ -870,6 +870,26 @@ internal sealed partial class PrivacyAndBrowserAuditService
             : new PrivacyShieldActionResult(false, $"Partial apply. Errors: {string.Join("; ", errors)}", _backupPath);
     }
 
+    internal PrivacyShieldBackup? ReadBackup()
+    {
+        try
+        {
+            return File.Exists(_backupPath)
+                ? JsonSerializer.Deserialize<PrivacyShieldBackup>(File.ReadAllText(_backupPath), JsonOptions)
+                : null;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
+        {
+            return null;
+        }
+    }
+
+    private void RetireBackup()
+    {
+        try { File.Move(_backupPath, _backupPath + ".restored", overwrite: true); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+    }
+
     internal PrivacyShieldActionResult RestorePrivacyDefaults()
     {
         if (!File.Exists(_backupPath))
@@ -908,6 +928,9 @@ internal sealed partial class PrivacyAndBrowserAuditService
                 }
             }
         }
+
+        // Restored for good: the next change has to capture the values that are there then.
+        if (errors.Count == 0) RetireBackup();
 
         return errors.Count == 0
             ? new PrivacyShieldActionResult(true, "Restored Windows privacy settings from backup.", _backupPath)

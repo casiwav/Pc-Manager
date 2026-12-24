@@ -334,6 +334,23 @@ public sealed class NetworkAndDnsTool
         }
     }
 
+    /// <summary>Restored adapters leave the backup, so the next change captures the servers in use at that time.</summary>
+    private void ForgetRestoredAdapters(DnsBackupState backup, IReadOnlyList<DnsAdapterBackupEntry> restored)
+    {
+        var left = backup.Adapters
+            .Where(a => !restored.Any(r => r.InterfaceName.Equals(a.InterfaceName, StringComparison.OrdinalIgnoreCase)))
+            .ToList();
+        try
+        {
+            if (left.Count > 0) SaveDnsBackup(backup with { Adapters = left });
+            else File.Move(BackupPath, BackupPath + ".restored", overwrite: true);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // The servers are already restored; a leftover backup only offers the same undo again.
+        }
+    }
+
     public void SaveDnsBackup(DnsBackupState state)
     {
         ArgumentNullException.ThrowIfNull(state);
@@ -457,6 +474,8 @@ public sealed class NetworkAndDnsTool
                 errors.Add($"{entry.InterfaceName}: {res.Message}");
             }
         }
+
+        if (errors.Count == 0) ForgetRestoredAdapters(backup!, entries);
 
         return errors.Count == 0
             ? new NetworkOperationResult(true, UiText.Pick(
