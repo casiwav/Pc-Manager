@@ -39,6 +39,7 @@ public partial class ScanWindow : Window
     {
         WindowAnimations.EnableHighRefreshRate();
         InitializeComponent();
+        GridText.Apply(this);
         InitializeCustomThemeOnStartup();
         InitializeGuidedPanels();
         AttachSmartMouseWheelForwarding();
@@ -692,6 +693,7 @@ public partial class ScanWindow : Window
         KpiTotalEvidence.Text = record.EvidenceCount.ToString(CultureInfo.InvariantCulture);
         KpiOsNoiseNote.Text = $"{UiText.Pick("Windows dosyası", "Windows files")}: {_activeTriage.WindowsOsCount}";
         KpiIndicators.Text = record.IndicatorCount.ToString(CultureInfo.InvariantCulture);
+        KpiIndicators.Foreground = (Brush)FindResource(record.IndicatorCount > 0 ? "StatusWarnFg" : "StatusCleanFg");
         KpiDirectMatchesNote.Text = $"{UiText.Pick("Şüpheli", "Suspicious")}: {_activeTriage.SuspiciousCount}";
         KpiCollectors.Text = $"{record.AssessedCollectors}/{record.TotalCollectors}";
         KpiDuration.Text = ShellHelpers.FormatDuration(record.DurationMs);

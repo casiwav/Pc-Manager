@@ -267,7 +267,11 @@ public partial class ScanWindow
         if (res.Success) await RefreshFirewallRulesAsync();
     }
 
-    private async void OnFirewallRefreshClick(object sender, RoutedEventArgs args) => await RefreshFirewallRulesAsync();
+    private async void OnFirewallRefreshClick(object sender, RoutedEventArgs args)
+    {
+        await RefreshFirewallRulesAsync();
+        if (!FirewallRulesGrid.HasItems) ShowToast(UiText.Pick("Buradan engellenmiş bir program yok.", "No program is blocked from here."));
+    }
 
     private async Task RefreshFirewallRulesAsync()
     {
@@ -288,6 +292,7 @@ public partial class ScanWindow
         var idleBorder = (Brush)FindResource("StatusInfoBorder");
         var idleFg = (Brush)FindResource("TextMutedBrush");
 
+        if (entries.Count == 0) ShowToast(UiText.Pick("Kamera ya da mikrofon kullanan bir uygulama kaydı yok.", "No app is recorded as having used the camera or microphone."));
         CamMicGrid.ItemsSource = entries.Select(e => new CamMicRowVm(
             e.DeviceType,
             e.AppIdentifier,
@@ -450,9 +455,22 @@ public partial class ScanWindow
 
     private void OnFindLocksClick(object sender, RoutedEventArgs args)
     {
-        var path = TxtUnlockFilePath.Text.Trim();
-        if (string.IsNullOrWhiteSpace(path)) return;
-        LockingProcessesGrid.ItemsSource = _unlockerWingetService.FindLockingProcesses(path);
+        var path = TxtUnlockFilePath.Text.Trim().Trim('"');
+        if (string.IsNullOrWhiteSpace(path))
+        {
+            ShowToast(UiText.Pick("Önce kilitli dosyayı seç.", "Choose the locked file first."));
+            return;
+        }
+        if (!File.Exists(path) && !Directory.Exists(path))
+        {
+            LockingProcessesGrid.ItemsSource = null;
+            ShowToast(UiText.Pick("Bu yolda bir dosya yok.", "There is no file at this path."));
+            return;
+        }
+
+        var locks = _unlockerWingetService.FindLockingProcesses(path);
+        LockingProcessesGrid.ItemsSource = locks;
+        if (locks.Count == 0) ShowToast(UiText.Pick("Bu dosyayı kilitleyen bir program bulunamadı.", "No program was found locking this file."));
     }
 
     private void OnTerminateLockClick(object sender, RoutedEventArgs args)
@@ -626,7 +644,9 @@ public partial class ScanWindow
         BtnScanLan.IsEnabled = false;
         try
         {
-            LanDevicesGrid.ItemsSource = await _firewallNetService.ScanLanDevicesAsync(resolveHostnames: true);
+            var devices = await _firewallNetService.ScanLanDevicesAsync(resolveHostnames: true);
+            LanDevicesGrid.ItemsSource = devices;
+            if (devices.Count == 0) ShowToast(UiText.Pick("Yerel ağda başka cihaz bulunamadı.", "No other device was found on the local network."));
         }
         finally
         {

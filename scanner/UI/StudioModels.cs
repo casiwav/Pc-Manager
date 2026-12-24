@@ -503,8 +503,17 @@ internal sealed record DiskHealthVm(
     string Format,
     string FreeText,
     string TotalText,
-    string UsedPercentText)
+    string UsedPercentText,
+    Brush UsedFg)
 {
+    /// <summary>Colour only means something when the drive really is filling up.</summary>
+    internal static Brush UsedBrush(double usedPercent) => usedPercent switch
+    {
+        >= 95 => ShellHelpers.GetSeverityVisual("high").Fg,
+        >= 85 => ShellHelpers.GetSeverityVisual("medium").Fg,
+        _ => ShellHelpers.GetCollectorStatusVisual("ok").Fg
+    };
+
     public static DiskHealthVm From(DiskHealthInfo d) =>
         new(
             d.Name,
@@ -512,7 +521,8 @@ internal sealed record DiskHealthVm(
             d.DriveFormat,
             $"{d.FreeGb.ToString("0.0", CultureInfo.InvariantCulture)} GB",
             $"{d.TotalGb.ToString("0.0", CultureInfo.InvariantCulture)} GB",
-            $"{d.UsedPercent.ToString("0.0", CultureInfo.InvariantCulture)}%");
+            $"{d.UsedPercent.ToString("0.0", CultureInfo.InvariantCulture)}%",
+            UsedBrush(d.UsedPercent));
 }
 
 // =========================================================================
