@@ -57,6 +57,52 @@ public sealed class GpuFanControlTests
     }
 
     [Fact]
+    public void Manual_and_curve_fans_go_to_full_speed_at_88C_and_stay_there_until_83C()
+    {
+        var curve = GpuFanControlService.GetPresetCurve("balanced");
+        foreach (var mode in new[] { FanControlMode.Manual, FanControlMode.CustomCurve })
+        {
+            var hot = GpuFanControlService.NextFanSpeed(mode, 88, false, 40, curve, 87, 40);
+            Assert.Equal((100, true), hot);
+            Assert.Equal((100, true), GpuFanControlService.NextFanSpeed(mode, 84, true, 40, curve, 88, 100));
+
+            var cooled = GpuFanControlService.NextFanSpeed(mode, 83, true, 40, curve, 88, 100);
+            Assert.False(cooled.Emergency);
+            Assert.True(cooled.Speed < 100);
+        }
+
+        Assert.Equal((40, false), GpuFanControlService.NextFanSpeed(FanControlMode.Manual, 60, false, 40, curve, 60, 40));
+    }
+
+    [Fact]
+    public void Override_marker_restores_auto_once_after_an_unclean_exit()
+    {
+        var tempDir = Path.Combine(Path.GetTempPath(), "FoshepticFanMarker-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            var profilePath = Path.Combine(tempDir, "fan-control.json");
+            var restores = 0;
+            using (var first = new GpuFanControlService(profilePath))
+            {
+                Assert.False(first.RecoverFromUncleanExit(() => { restores++; return true; }));
+                first.MarkOverridden(); // the process "dies" here: nothing was restored
+            }
+
+            using var next = new GpuFanControlService(profilePath);
+            Assert.False(next.RecoverFromUncleanExit(() => false));
+            Assert.True(next.HasOverrideMarker); // a failed restore is retried at the next start
+            Assert.True(next.RecoverFromUncleanExit(() => { restores++; return true; }));
+            Assert.False(next.HasOverrideMarker);
+            Assert.Equal(1, restores);
+        }
+        finally
+        {
+            if (Directory.Exists(tempDir))
+                Directory.Delete(tempDir, recursive: true);
+        }
+    }
+
+    [Fact]
     public void GetPresetCurve_returns_valid_ascending_curves_for_all_presets()
     {
         foreach (var preset in new[] { "silent", "balanced", "aggressive", "SILENT", "unknown-fallback" })
