@@ -254,6 +254,9 @@ public partial class ScanWindow
             "The window will switch to compact scan mode, run all 20 local Windows diagnostic collectors, and save the fresh result to local history.");
         BtnRescanCancel.Content = UiText.Pick("Vazgeç", "Cancel");
         BtnRescanConfirm.Content = UiText.Pick("Onayla ve Tara", "Confirm & Scan");
+
+        // Last, so that the names match the labels in the new language.
+        AccessibleNames.Apply(this);
     }
 
     private void OnExportMenuClick(object sender, RoutedEventArgs args)

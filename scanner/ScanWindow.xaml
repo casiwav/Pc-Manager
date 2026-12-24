@@ -211,17 +211,19 @@
                         <Button x:Name="BtnHideToTray" Content="Tray" Style="{StaticResource GhostButton}" Padding="10,4"
                                 Margin="0,0,10,0" Click="OnHideToTrayClick" ToolTip="Minimize Fosheptic to Windows System Tray" />
 
-                        <Button Style="{StaticResource CaptionButton}" Click="OnMinimize" ToolTip="Minimize" Margin="0,0,3,0">
+                        <Button Style="{StaticResource CaptionButton}" Click="OnMinimize" ToolTip="Minimize"
+                                AutomationProperties.Name="Minimize" Margin="0,0,3,0">
                             <Path Data="M 0,0 L 10,0" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
                                   StrokeThickness="1.1" Stretch="None" />
                         </Button>
                         <Button x:Name="MaximizeRestoreButton" Style="{StaticResource CaptionButton}" Click="OnMaximizeRestore"
-                                ToolTip="Maximize / Restore" Margin="0,0,3,0">
+                                ToolTip="Maximize / Restore" AutomationProperties.Name="Maximize / Restore" Margin="0,0,3,0">
                             <Path x:Name="MaximizeGlyph" Data="M 0,0 L 9,0 L 9,9 L 0,9 Z"
                                   Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
                                   StrokeThickness="1.1" Stretch="None" />
                         </Button>
-                        <Button Style="{StaticResource CloseCaptionButton}" Click="OnClose" ToolTip="Close">
+                        <Button Style="{StaticResource CloseCaptionButton}" Click="OnClose" ToolTip="Close"
+                                AutomationProperties.Name="Close">
                             <Path Data="M 0,0 L 8,8 M 8,0 L 0,8" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
                                   StrokeThickness="1.15" Stretch="None" />
                         </Button>
@@ -3750,7 +3752,7 @@
                                                     <TextBlock Text="Background" FontSize="10" Foreground="{DynamicResource TextSecondaryBrush}" />
                                                     <TextBox x:Name="TxtThemeBgHex" Style="{StaticResource DarkTextBox}" Height="24" Padding="6,2" FontSize="11" FontFamily="Consolas" TextChanged="OnThemeHexChanged" />
                                                 </StackPanel>
-                                                <Button Grid.Column="2" Content="..." Style="{StaticResource GhostButton}" MinHeight="24" Height="24" Padding="8,2" Tag="bg" Click="OnPickThemeColorClick" VerticalAlignment="Bottom" />
+                                                <Button Grid.Column="2" Content="..." Style="{StaticResource GhostButton}" MinHeight="24" Height="24" Padding="8,2" Tag="bg" AutomationProperties.Name="Background" Click="OnPickThemeColorClick" VerticalAlignment="Bottom" />
                                             </Grid>
                                         </Border>
                                         <Border Background="#0D0D0F" BorderBrush="{DynamicResource BorderDefaultBrush}" BorderThickness="1" CornerRadius="10" Padding="10,8" Margin="0,0,8,8">
@@ -3765,7 +3767,7 @@
                                                     <TextBlock Text="Sidebar &amp; Topbar" FontSize="10" Foreground="{DynamicResource TextSecondaryBrush}" />
                                                     <TextBox x:Name="TxtThemeSurfaceHex" Style="{StaticResource DarkTextBox}" Height="24" Padding="6,2" FontSize="11" FontFamily="Consolas" TextChanged="OnThemeHexChanged" />
                                                 </StackPanel>
-                                                <Button Grid.Column="2" Content="..." Style="{StaticResource GhostButton}" MinHeight="24" Height="24" Padding="8,2" Tag="surface" Click="OnPickThemeColorClick" VerticalAlignment="Bottom" />
+                                                <Button Grid.Column="2" Content="..." Style="{StaticResource GhostButton}" MinHeight="24" Height="24" Padding="8,2" Tag="surface" AutomationProperties.Name="Sidebar &amp; Topbar" Click="OnPickThemeColorClick" VerticalAlignment="Bottom" />
                                             </Grid>
                                         </Border>
                                         <Border Background="#0D0D0F" BorderBrush="{DynamicResource BorderDefaultBrush}" BorderThickness="1" CornerRadius="10" Padding="10,8" Margin="0,0,0,8">
@@ -3780,7 +3782,7 @@
                                                     <TextBlock Text="Cards" FontSize="10" Foreground="{DynamicResource TextSecondaryBrush}" />
                                                     <TextBox x:Name="TxtThemeCardHex" Style="{StaticResource DarkTextBox}" Height="24" Padding="6,2" FontSize="11" FontFamily="Consolas" TextChanged="OnThemeHexChanged" />
                                                 </StackPanel>
-                                                <Button Grid.Column="2" Content="..." Style="{StaticResource GhostButton}" MinHeight="24" Height="24" Padding="8,2" Tag="card" Click="OnPickThemeColorClick" VerticalAlignment="Bottom" />
+                                                <Button Grid.Column="2" Content="..." Style="{StaticResource GhostButton}" MinHeight="24" Height="24" Padding="8,2" Tag="card" AutomationProperties.Name="Cards" Click="OnPickThemeColorClick" VerticalAlignment="Bottom" />
                                             </Grid>
                                         </Border>
                                         <Border Background="#0D0D0F" BorderBrush="{DynamicResource BorderDefaultBrush}" BorderThickness="1" CornerRadius="10" Padding="10,8" Margin="0,0,8,0">
@@ -3795,7 +3797,7 @@
                                                     <TextBlock Text="Accent &amp; Buttons" FontSize="10" Foreground="{DynamicResource TextSecondaryBrush}" />
                                                     <TextBox x:Name="TxtThemeAccentHex" Style="{StaticResource DarkTextBox}" Height="24" Padding="6,2" FontSize="11" FontFamily="Consolas" TextChanged="OnThemeHexChanged" />
                                                 </StackPanel>
-                                                <Button Grid.Column="2" Content="..." Style="{StaticResource GhostButton}" MinHeight="24" Height="24" Padding="8,2" Tag="accent" Click="OnPickThemeColorClick" VerticalAlignment="Bottom" />
+                                                <Button Grid.Column="2" Content="..." Style="{StaticResource GhostButton}" MinHeight="24" Height="24" Padding="8,2" Tag="accent" AutomationProperties.Name="Accent &amp; Buttons" Click="OnPickThemeColorClick" VerticalAlignment="Bottom" />
                                             </Grid>
                                         </Border>
                                         <Border Background="#0D0D0F" BorderBrush="{DynamicResource BorderDefaultBrush}" BorderThickness="1" CornerRadius="10" Padding="10,8" Margin="0,0,8,0">
@@ -3810,7 +3812,7 @@
                                                     <TextBlock Text="Primary Text" FontSize="10" Foreground="{DynamicResource TextSecondaryBrush}" />
                                                     <TextBox x:Name="TxtThemeTextHex" Style="{StaticResource DarkTextBox}" Height="24" Padding="6,2" FontSize="11" FontFamily="Consolas" TextChanged="OnThemeHexChanged" />
                                                 </StackPanel>
-                                                <Button Grid.Column="2" Content="..." Style="{StaticResource GhostButton}" MinHeight="24" Height="24" Padding="8,2" Tag="text" Click="OnPickThemeColorClick" VerticalAlignment="Bottom" />
+                                                <Button Grid.Column="2" Content="..." Style="{StaticResource GhostButton}" MinHeight="24" Height="24" Padding="8,2" Tag="text" AutomationProperties.Name="Primary Text" Click="OnPickThemeColorClick" VerticalAlignment="Bottom" />
                                             </Grid>
                                         </Border>
                                         <Border Background="#0D0D0F" BorderBrush="{DynamicResource BorderDefaultBrush}" BorderThickness="1" CornerRadius="10" Padding="10,8">
@@ -3825,7 +3827,7 @@
                                                     <TextBlock Text="Borders" FontSize="10" Foreground="{DynamicResource TextSecondaryBrush}" />
                                                     <TextBox x:Name="TxtThemeBorderHex" Style="{StaticResource DarkTextBox}" Height="24" Padding="6,2" FontSize="11" FontFamily="Consolas" TextChanged="OnThemeHexChanged" />
                                                 </StackPanel>
-                                                <Button Grid.Column="2" Content="..." Style="{StaticResource GhostButton}" MinHeight="24" Height="24" Padding="8,2" Tag="border" Click="OnPickThemeColorClick" VerticalAlignment="Bottom" />
+                                                <Button Grid.Column="2" Content="..." Style="{StaticResource GhostButton}" MinHeight="24" Height="24" Padding="8,2" Tag="border" AutomationProperties.Name="Borders" Click="OnPickThemeColorClick" VerticalAlignment="Bottom" />
                                             </Grid>
                                         </Border>
                                     </UniformGrid>
