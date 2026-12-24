@@ -487,6 +487,7 @@ internal sealed class BloatwareAndTasksManager
             if (proc.ExitCode == 0)
             {
                 var verb = enable ? "enabled" : "disabled";
+                ForgetTaskBackup(task.FullName, enable);
                 return new ManagerActionResult(true, $"Scheduled task '{task.FullName}' {verb}.", _backupFilePath);
             }
 
@@ -629,11 +630,13 @@ internal sealed class BloatwareAndTasksManager
                 {
                     // HKCU unblock is sufficient for user scope.
                 }
+                ForgetContextMenuBackup(entry.Id, isEnabled: true);
                 return new ManagerActionResult(true, $"Enabled Explorer context menu extension '{entry.Name}'.", _backupFilePath);
             }
             else
             {
                 blockedKey.SetValue(entry.Clsid, entry.Name, RegistryValueKind.String);
+                ForgetContextMenuBackup(entry.Id, isEnabled: false);
                 return new ManagerActionResult(true, $"Disabled Explorer context menu extension '{entry.Name}' via Blocked policy.", _backupFilePath);
             }
         }
@@ -680,6 +683,36 @@ internal sealed class BloatwareAndTasksManager
             items.Add(new ContextMenuBackupItem(id, clsid, registryRoot, wasEnabled, DateTimeOffset.UtcNow));
             SaveBackup(current with { SavedAtUtc = DateTimeOffset.UtcNow, ContextMenuExtensions = items });
         }
+    }
+
+    /// <summary>A task that is back in its first state has nothing left to undo.</summary>
+    internal void ForgetTaskBackup(string fullName, bool isEnabled)
+    {
+        var current = LoadBackup();
+        var tasks = current.Tasks
+            .Where(t => t.WasEnabled != isEnabled || !t.FullName.Equals(fullName, StringComparison.OrdinalIgnoreCase))
+            .ToList();
+        if (tasks.Count != current.Tasks.Count)
+            SaveBackup(current with { SavedAtUtc = DateTimeOffset.UtcNow, Tasks = tasks });
+    }
+
+    internal void ForgetContextMenuBackup(string id, bool isEnabled)
+    {
+        var current = LoadBackup();
+        var items = current.ContextMenuExtensions
+            .Where(c => c.WasEnabled != isEnabled || !c.Id.Equals(id, StringComparison.OrdinalIgnoreCase))
+            .ToList();
+        if (items.Count != current.ContextMenuExtensions.Count)
+            SaveBackup(current with { SavedAtUtc = DateTimeOffset.UtcNow, ContextMenuExtensions = items });
+    }
+
+    internal ManagerActionResult RestoreContextMenuExtension(ContextMenuBackupItem item)
+    {
+        ArgumentNullException.ThrowIfNull(item);
+        var name = item.Id.Split('\\')[^1];
+        return SetContextMenuExtensionEnabled(
+            new ContextMenuExtensionEntry(item.Id, name, item.Clsid, item.RegistryRoot, string.Empty, null, !item.WasEnabled, false),
+            item.WasEnabled);
     }
 
     private void SaveBackup(TasksAndContextBackup backup)
