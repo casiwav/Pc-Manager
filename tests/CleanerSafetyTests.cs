@@ -196,6 +196,9 @@ public sealed class CleanerSafetyTests : IDisposable
         Assert.Equal("export", seen[0]);
         Assert.Equal(@"HKLM\SYSTEM\CurrentControlSet\Services\demo", seen[1]);
         Assert.Equal(path, seen[2]);
+        // Repeated at once: an earlier export of the same service must never count as this one
+        for (var i = 0; i < 200; i++)
+            Assert.False(CheatRemnantCleaner.TryExportServiceKey("demo", _root, out _, out _, _ => (true, "")));
         Assert.False(CheatRemnantCleaner.TryExportServiceKey("demo", _root, out _, out var error, _ => (true, "")));
         Assert.NotEmpty(error);
     }

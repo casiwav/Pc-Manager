@@ -459,7 +459,7 @@ public static partial class CheatRemnantCleaner
         {
             Directory.CreateDirectory(backupDir);
             var safeName = string.Join("_", serviceName.Split(Path.GetInvalidFileNameChars()));
-            var target = Path.Combine(backupDir, $"{safeName}-{DateTimeOffset.UtcNow:yyyyMMddHHmmssfff}.reg");
+            var target = Path.Combine(backupDir, $"{safeName}-{DateTimeOffset.UtcNow:yyyyMMddHHmmssfff}-{Guid.NewGuid():N}.reg");
             var (success, runError) = (regRunnerOverride ?? RunRegExe)(
                 ["export", $@"HKLM\SYSTEM\CurrentControlSet\Services\{serviceName}", target, "/y"]);
 
