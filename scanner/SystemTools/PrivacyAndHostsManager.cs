@@ -1,6 +1,7 @@
 using System.IO;
 using System.Net;
 using System.Text;
+using Fosheptic.Scanner.UI;
 using Microsoft.Win32;
 
 namespace Fosheptic.Scanner.SystemTools;
@@ -289,7 +290,32 @@ internal sealed class PrivacyAndHostsManager
         return (okAll, restored);
     }
 
-    internal List<HostsEntry> ReadHostsEntries() => ReadHostsEntries(_hostsPath);
+    private sealed record HostsLine(string Text, string Ending);
+    private sealed record HostsDocument(byte[] Bytes, byte[] Preamble, Encoding Encoding, List<HostsLine> Lines);
+
+    /// <summary>HOSTS content as last shown to the user; null until read.</summary>
+    private byte[]? _loadedHosts;
+
+    internal List<HostsEntry> ReadHostsEntries()
+    {
+        if (!File.Exists(_hostsPath))
+        {
+            _loadedHosts = null;
+            return [];
+        }
+
+        try
+        {
+            var document = LoadHostsDocument(_hostsPath);
+            _loadedHosts = document.Bytes;
+            return ParseHostsDocument(document);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            _loadedHosts = []; // an unread file must never be saved over
+            return [];
+        }
+    }
 
     internal static List<HostsEntry> ReadHostsEntries(string? hostsPath)
     {
@@ -297,78 +323,135 @@ internal sealed class PrivacyAndHostsManager
         if (!File.Exists(path))
             return [];
 
-        string[] lines;
         try
         {
-            lines = File.ReadAllLines(path, Encoding.UTF8);
+            return ParseHostsDocument(LoadHostsDocument(path));
         }
-        catch
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             return [];
         }
+    }
 
-        var entries = new List<HostsEntry>();
-        for (var i = 0; i < lines.Length; i++)
+    private static List<HostsEntry> ParseHostsDocument(HostsDocument document) =>
+        document.Lines.SelectMany(static (line, i) => ParseHostsLine(line.Text, i + 1).Entries).ToList();
+
+    private static HostsDocument LoadHostsDocument(string path)
+    {
+        var bytes = File.ReadAllBytes(path);
+        Encoding encoding = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false);
+        byte[] preamble = [];
+        if (bytes.AsSpan().StartsWith(Encoding.UTF8.Preamble))
+            preamble = Encoding.UTF8.GetPreamble();
+        else if (bytes.AsSpan().StartsWith(Encoding.Unicode.Preamble))
+            (encoding, preamble) = (Encoding.Unicode, Encoding.Unicode.GetPreamble());
+        else if (bytes.AsSpan().StartsWith(Encoding.BigEndianUnicode.Preamble))
+            (encoding, preamble) = (Encoding.BigEndianUnicode, Encoding.BigEndianUnicode.GetPreamble());
+
+        var body = bytes.AsSpan(preamble.Length);
+        var text = encoding.GetString(body);
+        if (!body.SequenceEqual(encoding.GetBytes(text)))
         {
-            var raw = lines[i];
-            var trimmed = raw.Trim();
-            if (string.IsNullOrEmpty(trimmed))
-                continue;
-
-            var isEnabled = true;
-            var body = trimmed;
-            if (trimmed.StartsWith('#'))
-            {
-                isEnabled = false;
-                body = trimmed.TrimStart('#').TrimStart();
-            }
-
-            if (string.IsNullOrWhiteSpace(body))
-                continue;
-
-            string? comment = null;
-            var commentIdx = body.IndexOf('#');
-            if (commentIdx >= 0)
-            {
-                comment = body[(commentIdx + 1)..].Trim();
-                if (comment.Length == 0) comment = null;
-                body = body[..commentIdx].Trim();
-            }
-
-            var tokens = body.Split([' ', '\t'], StringSplitOptions.RemoveEmptyEntries);
-            if (tokens.Length < 2)
-                continue;
-
-            if (!IPAddress.TryParse(tokens[0], out var ip))
-                continue;
-
-            var ipText = ip.ToString();
-            for (var h = 1; h < tokens.Length; h++)
-            {
-                var host = tokens[h].Trim();
-                if (!IsValidHostnameToken(host))
-                    continue;
-
-                entries.Add(new HostsEntry(
-                    LineNumber: i + 1,
-                    IpAddress: ipText,
-                    Hostname: host,
-                    Comment: comment,
-                    IsEnabled: isEnabled,
-                    RawLine: raw));
-            }
+            // ANSI comments and the like: Latin-1 maps every byte to one character and back.
+            encoding = Encoding.Latin1;
+            text = encoding.GetString(body);
         }
 
-        return entries;
+        var lines = new List<HostsLine>();
+        var start = 0;
+        while (start < text.Length)
+        {
+            var end = text.AsSpan(start).IndexOfAny('\r', '\n');
+            if (end < 0)
+            {
+                lines.Add(new HostsLine(text[start..], string.Empty));
+                break;
+            }
+
+            end += start;
+            var length = text[end] == '\r' && end + 1 < text.Length && text[end + 1] == '\n' ? 2 : 1;
+            lines.Add(new HostsLine(text[start..end], text.Substring(end, length)));
+            start = end + length;
+        }
+
+        return new HostsDocument(bytes, preamble, encoding, lines);
+    }
+
+    private static (List<HostsEntry> Entries, List<string> SkippedTokens) ParseHostsLine(string raw, int lineNumber)
+    {
+        var entries = new List<HostsEntry>();
+        var skipped = new List<string>();
+        var trimmed = raw.Trim();
+        if (string.IsNullOrEmpty(trimmed))
+            return (entries, skipped);
+
+        var isEnabled = true;
+        var body = trimmed;
+        if (trimmed.StartsWith('#'))
+        {
+            isEnabled = false;
+            body = trimmed.TrimStart('#').TrimStart();
+        }
+
+        if (string.IsNullOrWhiteSpace(body))
+            return (entries, skipped);
+
+        string? comment = null;
+        var commentIdx = body.IndexOf('#');
+        if (commentIdx >= 0)
+        {
+            comment = body[(commentIdx + 1)..].Trim();
+            if (comment.Length == 0) comment = null;
+            body = body[..commentIdx].Trim();
+        }
+
+        var tokens = body.Split([' ', '\t'], StringSplitOptions.RemoveEmptyEntries);
+        if (tokens.Length < 2)
+            return (entries, skipped);
+
+        if (!IPAddress.TryParse(tokens[0], out var ip))
+            return (entries, skipped);
+
+        var ipText = ip.ToString();
+        for (var h = 1; h < tokens.Length; h++)
+        {
+            var host = tokens[h].Trim();
+            if (!IsValidHostnameToken(host))
+            {
+                skipped.Add(host);
+                continue;
+            }
+
+            entries.Add(new HostsEntry(
+                LineNumber: lineNumber,
+                IpAddress: ipText,
+                Hostname: host,
+                Comment: comment,
+                IsEnabled: isEnabled,
+                RawLine: raw));
+        }
+
+        return (entries, skipped);
     }
 
     internal HostsSaveResult SaveHostsWithBackup(IEnumerable<HostsEntry> entries) =>
-        SaveHostsWithBackup(entries, _hostsPath, _backupDir);
+        SaveHosts(entries, _hostsPath, _backupDir, _loadedHosts);
 
     internal static HostsSaveResult SaveHostsWithBackup(
         IEnumerable<HostsEntry> entries,
         string? hostsPath,
-        string? backupDir)
+        string? backupDir) =>
+        SaveHosts(entries, hostsPath, backupDir, expectedContent: null);
+
+    /// <summary>
+    /// Rewrites only the lines the user changed. Entries carrying a RawLine are matched to the line they
+    /// were read from; entries without one are appended.
+    /// </summary>
+    private static HostsSaveResult SaveHosts(
+        IEnumerable<HostsEntry> entries,
+        string? hostsPath,
+        string? backupDir,
+        byte[]? expectedContent)
     {
         ArgumentNullException.ThrowIfNull(entries);
         var targetHosts = string.IsNullOrWhiteSpace(hostsPath) ? GetDefaultHostsPath() : hostsPath;
@@ -392,6 +475,7 @@ internal sealed class PrivacyAndHostsManager
         }
 
         string? backupPath = null;
+        HostsDocument document;
         try
         {
             Directory.CreateDirectory(targetBackupDir);
@@ -399,29 +483,75 @@ internal sealed class PrivacyAndHostsManager
                 targetBackupDir,
                 $"hosts-{DateTimeOffset.UtcNow:yyyyMMdd-HHmmss-fff}-{Guid.NewGuid().ToString("N")[..6]}.bak");
 
-            var existingContent = File.Exists(targetHosts)
-                ? File.ReadAllText(targetHosts, Encoding.UTF8)
-                : string.Empty;
+            document = File.Exists(targetHosts)
+                ? LoadHostsDocument(targetHosts)
+                : new HostsDocument([], [], new UTF8Encoding(encoderShouldEmitUTF8Identifier: false), []);
 
-            File.WriteAllText(backupPath, existingContent, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
+            File.WriteAllBytes(backupPath, document.Bytes);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             return new(false, $"Could not create HOSTS backup before editing: {ex.Message}", null);
         }
 
-        var sb = new StringBuilder();
-        sb.AppendLine("# Copyright (c) Fosheptic Local Hosts Manager");
-        sb.AppendLine($"# Last updated: {DateTimeOffset.UtcNow:O}");
-        foreach (var entry in entryList)
+        var stale = new HostsSaveResult(false, UiText.Pick(
+            "HOSTS dosyası okunduktan sonra değişmiş. Listeyi yenileyip değişikliklerinizi tekrar yapın.",
+            "The HOSTS file changed after it was read. Reload the list and make your changes again."), backupPath);
+        if (expectedContent is not null && !expectedContent.AsSpan().SequenceEqual(document.Bytes))
+            return stale;
+
+        var fromFile = entryList.Where(static e => !string.IsNullOrEmpty(e.RawLine)).ToList();
+        if (fromFile.Any(e => e.LineNumber < 1 || e.LineNumber > document.Lines.Count ||
+                              document.Lines[e.LineNumber - 1].Text != e.RawLine))
         {
-            var ip = entry.IpAddress.Trim();
-            var host = entry.Hostname.Trim();
-            var comment = string.IsNullOrWhiteSpace(entry.Comment)
-                ? string.Empty
-                : " # " + entry.Comment.Replace("\r", " ", StringComparison.Ordinal).Replace("\n", " ", StringComparison.Ordinal).Trim();
-            var prefix = entry.IsEnabled ? string.Empty : "# ";
-            sb.AppendLine($"{prefix}{ip}\t{host}{comment}");
+            return stale;
+        }
+
+        var byLine = fromFile.ToLookup(static e => e.LineNumber);
+        var newline = document.Lines.FirstOrDefault(static l => l.Ending.Length > 0)?.Ending ?? "\r\n";
+        var output = new List<HostsLine>();
+
+        for (var i = 0; i < document.Lines.Count; i++)
+        {
+            var line = document.Lines[i];
+            var (parsed, skippedTokens) = ParseHostsLine(line.Text, i + 1);
+            var kept = byLine[i + 1].ToList();
+
+            // Comments, blank and unrecognised lines, and lines the user left alone stay as they are.
+            if (parsed.Count == 0 || parsed.Select(HostsIdentity).SequenceEqual(kept.Select(HostsIdentity)))
+            {
+                output.Add(line);
+                continue;
+            }
+
+            var replacement = kept.Select(FormatHostsEntry).ToList();
+            if (kept.Count > 0 && skippedTokens.Count > 0)
+            {
+                var prefix = parsed[0].IsEnabled ? string.Empty : "# ";
+                replacement.Add($"{prefix}{parsed[0].IpAddress}\t{string.Join(' ', skippedTokens)}");
+            }
+
+            for (var r = 0; r < replacement.Count; r++)
+                output.Add(new HostsLine(replacement[r], r == replacement.Count - 1 ? line.Ending : newline));
+        }
+
+        var added = entryList.Where(static e => string.IsNullOrEmpty(e.RawLine)).ToList();
+        if (added.Count > 0)
+        {
+            if (output.Count > 0 && output[^1].Ending.Length == 0)
+                output[^1] = output[^1] with { Ending = newline };
+            output.AddRange(added.Select(e => new HostsLine(FormatHostsEntry(e), newline)));
+        }
+
+        using var content = new MemoryStream();
+        content.Write(document.Preamble);
+        foreach (var line in output)
+        {
+            var text = line.Text + line.Ending;
+            var encoding = document.Encoding.CodePage == Encoding.Latin1.CodePage && text.Any(static ch => ch > 0xFF)
+                ? Encoding.UTF8
+                : document.Encoding;
+            content.Write(encoding.GetBytes(text));
         }
 
         try
@@ -433,8 +563,17 @@ internal sealed class PrivacyAndHostsManager
             var tmp = targetHosts + "." + Guid.NewGuid().ToString("N") + ".tmp";
             try
             {
-                File.WriteAllText(tmp, sb.ToString(), new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
-                File.Move(tmp, targetHosts, overwrite: true);
+                using (var stream = new FileStream(tmp, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+                {
+                    content.WriteTo(stream);
+                    stream.Flush(flushToDisk: true);
+                }
+
+                // Replace keeps the original file's permissions and attributes.
+                if (File.Exists(targetHosts))
+                    File.Replace(tmp, targetHosts, destinationBackupFileName: null);
+                else
+                    File.Move(tmp, targetHosts);
             }
             finally
             {
@@ -450,6 +589,18 @@ internal sealed class PrivacyAndHostsManager
         {
             return new(false, $"Administrator privileges are required to update HOSTS ({ex.Message}).", backupPath);
         }
+    }
+
+    private static (bool, string, string, string) HostsIdentity(HostsEntry e) =>
+        (e.IsEnabled, e.IpAddress.Trim(), e.Hostname.Trim(), e.Comment?.Trim() ?? string.Empty);
+
+    private static string FormatHostsEntry(HostsEntry entry)
+    {
+        var comment = string.IsNullOrWhiteSpace(entry.Comment)
+            ? string.Empty
+            : " # " + entry.Comment.Replace("\r", " ", StringComparison.Ordinal).Replace("\n", " ", StringComparison.Ordinal).Trim();
+        var prefix = entry.IsEnabled ? string.Empty : "# ";
+        return $"{prefix}{entry.IpAddress.Trim()}\t{entry.Hostname.Trim()}{comment}";
     }
 
     internal static bool IsExistingReparsePoint(string? path)
