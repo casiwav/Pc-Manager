@@ -9,13 +9,11 @@ internal sealed partial class QuickScan
     private static Task<Collection> WindowsSecurityEvidence(CancellationToken token)
     {
         token.ThrowIfCancellationRequested();
-        var records = new List<Evidence>
+        var records = NewRecords();
+        records.Add(new("windows-security", "collected", Environment.OSVersion.Version.Build.ToString(CultureInfo.InvariantCulture))
         {
-            new("windows-security", "collected", Environment.OSVersion.Version.Build.ToString(CultureInfo.InvariantCulture))
-            {
-                Name = "os-build", Provenance = "windows-os-version-api", ObservedAt = DateTimeOffset.UtcNow
-            }
-        };
+            Name = "os-build", Provenance = "windows-os-version-api", ObservedAt = DateTimeOffset.UtcNow
+        });
 
         try
         {

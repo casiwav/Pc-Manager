@@ -167,28 +167,27 @@ internal sealed partial class AppUninstallerAndLeftoverService
     internal static UninstallerLaunchResult LaunchUninstaller(InstalledProgramEntry? entry)
     {
         if (entry is null || string.IsNullOrWhiteSpace(entry.UninstallString))
-            return new UninstallerLaunchResult(false, "No uninstall command is registered for this program.");
+            return new UninstallerLaunchResult(false, UiText.Pick("Bu programın kayıtlı bir kaldırma komutu yok.", "No uninstall command is registered for this program."));
 
         if (!OperatingSystem.IsWindows())
             return new UninstallerLaunchResult(false, "Launching uninstallers is supported on Windows only.");
 
-        var (fileName, arguments) = SplitCommandLine(entry.UninstallString);
+        var (fileName, arguments) = SplitCommandLine(entry.UninstallString, File.Exists);
         if (string.IsNullOrWhiteSpace(fileName))
-            return new UninstallerLaunchResult(false, "Unable to parse uninstaller executable path.");
+            return new UninstallerLaunchResult(false, UiText.Pick("Kaldırma programının yolu okunamadı.", "Unable to parse uninstaller executable path."));
 
         try
         {
             var expanded = Environment.ExpandEnvironmentVariables(fileName).Trim().Trim('"');
             if (expanded.Any(char.IsControl) || arguments.Any(char.IsControl))
-                return new UninstallerLaunchResult(false, "Uninstaller command contains invalid control characters.");
+                return new UninstallerLaunchResult(false, UiText.Pick("Kaldırma komutu geçersiz karakter içeriyor.", "Uninstaller command contains invalid control characters."));
 
-            var resolvedExe = expanded.Equals("msiexec", StringComparison.OrdinalIgnoreCase) ||
-                              expanded.Equals("msiexec.exe", StringComparison.OrdinalIgnoreCase)
-                ? Path.Combine(Environment.SystemDirectory, "msiexec.exe")
+            var resolvedExe = SystemToolName(expanded) is { } tool
+                ? Path.Combine(Environment.SystemDirectory, tool)
                 : expanded;
 
             if (!Path.IsPathRooted(resolvedExe) || !File.Exists(resolvedExe))
-                return new UninstallerLaunchResult(false, $"Uninstaller executable not found: '{resolvedExe}'.");
+                return new UninstallerLaunchResult(false, UiText.Pick($"Kaldırma programı bulunamadı: '{resolvedExe}'.", $"Uninstaller executable not found: '{resolvedExe}'."));
 
             var psi = new ProcessStartInfo
             {
@@ -198,18 +197,22 @@ internal sealed partial class AppUninstallerAndLeftoverService
             };
             using var proc = Process.Start(psi);
             return proc is not null
-                ? new UninstallerLaunchResult(true, $"Launched uninstaller for '{entry.DisplayName}'.")
-                : new UninstallerLaunchResult(false, $"Failed to start uninstaller for '{entry.DisplayName}'.");
+                ? new UninstallerLaunchResult(true, UiText.Pick($"'{entry.DisplayName}' için kaldırma programı açıldı.", $"Launched uninstaller for '{entry.DisplayName}'."))
+                : new UninstallerLaunchResult(false, UiText.Pick($"'{entry.DisplayName}' için kaldırma programı başlatılamadı.", $"Failed to start uninstaller for '{entry.DisplayName}'."));
         }
         catch (Exception ex)
         {
-            return new UninstallerLaunchResult(false, $"Could not launch uninstaller: {ex.Message}");
+            return new UninstallerLaunchResult(false, UiText.Pick($"Kaldırma programı açılamadı: {ex.Message}", $"Could not launch uninstaller: {ex.Message}"));
         }
     }
 
     internal IReadOnlyList<LeftoverItemEntry> ScanProgramLeftovers(string appName, string? installLocation = null)
     {
         if (string.IsNullOrWhiteSpace(appName) || appName.Trim().Length < 3)
+            return [];
+
+        // An installed program's folders are not leftovers.
+        if (IsStillInstalled(appName, installLocation))
             return [];
 
         var names = BuildMatchNames(appName, installLocation);
@@ -281,9 +284,36 @@ internal sealed partial class AppUninstallerAndLeftoverService
             .ToList();
     }
 
-    internal LeftoverCleanResult CleanLeftoversToRecycleBin(IEnumerable<string> paths)
+    /// <summary>
+    /// Reads the uninstall entries again: true while this program (also another version of it, or anything
+    /// in the same install folder) is still registered.
+    /// </summary>
+    internal bool IsStillInstalled(string appName, string? installLocation = null)
+    {
+        var name = StripVersionSuffix(appName);
+        var location = NormalizeDirectory(installLocation);
+        return _installedPrograms().Any(p =>
+            StripVersionSuffix(p.DisplayName).Equals(name, StringComparison.OrdinalIgnoreCase) ||
+            (location.Length > 0 && NormalizeDirectory(p.InstallLocation).Equals(location, StringComparison.OrdinalIgnoreCase)));
+    }
+
+    internal static string StillInstalledMessage(string appName) => UiText.Pick(
+        $"'{appName}' hâlâ yüklü. Önce kaldırın, sonra artıkları tarayın.",
+        $"'{appName}' is still installed. Uninstall it first, then scan for leftovers.");
+
+    internal LeftoverCleanResult CleanLeftoversToRecycleBin(
+        IEnumerable<string> paths,
+        string? appName = null,
+        string? installLocation = null)
     {
         ArgumentNullException.ThrowIfNull(paths);
+        // Checked again here: the program may have been reinstalled since the scan.
+        if (!string.IsNullOrWhiteSpace(appName) && IsStillInstalled(appName, installLocation))
+        {
+            var count = paths.Count();
+            return new LeftoverCleanResult(0, count, 0, [], [StillInstalledMessage(appName)]);
+        }
+
         var moved = 0;
         var failed = 0;
         long freed = 0;
@@ -297,7 +327,7 @@ internal sealed partial class AppUninstallerAndLeftoverService
             if (!IsSafeLeftoverCandidate(leaf, norm))
             {
                 failed++;
-                errors.Add($"Blocked protected path: {norm}");
+                errors.Add(UiText.Pick($"Korunan yol, dokunulmadı: {norm}", $"Blocked protected path: {norm}"));
                 continue;
             }
 
@@ -519,7 +549,13 @@ internal sealed partial class AppUninstallerAndLeftoverService
         }
     }
 
-    internal static (string FileName, string Arguments) SplitCommandLine(string commandLine)
+    /// <summary>
+    /// Splits a registry uninstall command into program and arguments. For an unquoted path with spaces,
+    /// the path grows space by space until it names an existing file.
+    /// </summary>
+    internal static (string FileName, string Arguments) SplitCommandLine(
+        string commandLine,
+        Func<string, bool>? fileExists = null)
     {
         var trimmed = commandLine.Trim();
         if (trimmed.Length == 0)
@@ -536,10 +572,37 @@ internal sealed partial class AppUninstallerAndLeftoverService
             }
         }
 
+        // "MsiExec.exe /X{GUID}", also written without the space, and bare "RunDll32 x.dll,Entry".
+        var toolMatch = SystemToolRegex().Match(trimmed);
+        if (toolMatch.Success)
+            return (toolMatch.Groups[1].Value, trimmed[toolMatch.Length..].Trim());
+
+        var exists = fileExists ?? File.Exists;
+        for (var end = trimmed.IndexOf(' '); ; end = trimmed.IndexOf(' ', end + 1))
+        {
+            var candidate = (end < 0 ? trimmed : trimmed[..end]).TrimEnd();
+            var expanded = Environment.ExpandEnvironmentVariables(candidate);
+            if (Path.IsPathRooted(expanded) && Path.HasExtension(expanded) && exists(expanded))
+                return (candidate, end < 0 ? string.Empty : trimmed[end..].Trim());
+            if (end < 0)
+                break;
+        }
+
         var firstSpace = trimmed.IndexOf(' ');
         if (firstSpace < 0)
             return (trimmed, string.Empty);
 
         return (trimmed[..firstSpace].Trim(), trimmed[(firstSpace + 1)..].Trim());
     }
+
+    /// <summary>The System32 file name for a bare msiexec or rundll32 command, otherwise null.</summary>
+    internal static string? SystemToolName(string fileName) => fileName.ToLowerInvariant() switch
+    {
+        "msiexec" or "msiexec.exe" => "msiexec.exe",
+        "rundll32" or "rundll32.exe" => "rundll32.exe",
+        _ => null
+    };
+
+    [GeneratedRegex(@"^(msiexec(\.exe)?|rundll32(\.exe)?)(?=\s|/|$)", RegexOptions.IgnoreCase)]
+    private static partial Regex SystemToolRegex();
 }

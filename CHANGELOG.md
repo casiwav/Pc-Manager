@@ -1,5 +1,31 @@
 # Changelog
 
+## [v1.3.0] - 2026-12-25
+
+### English
+- **Clean my PC**: one page looks at temporary files, old updates, crash records, browser and app caches and the Recycle Bin, shows how much each holds, and deletes nothing until you say so. Afterwards it reports what was really freed and what was skipped. Passwords, sign-ins and history are never touched. The home screen button uses the same rules.
+- **Undo center**: every Windows setting the app has changed is in one list, with its old value. Put them back one by one or all together. The uninstaller now offers the same, so removing the app no longer leaves its settings behind.
+- **A more honest scan**: checks that could not finish, or antivirus that is off, no longer end in "Clean". Network connections and kernel drivers are now collectors of their own (20 in total), collectors run in parallel, and one that runs out of time keeps what it found.
+- **Fewer false alarms**: program updates and deleted programs make one notice instead of dozens, trusted folders and publishers are matched exactly, and programs built with Bun are not reported for their own temporary files.
+- **Safer tools**: the duplicate finder selects nothing by itself, checks the copy it keeps and leaves app and game folders alone. Actions that are hard to take back ask first. Long repairs can be cancelled, and buttons cannot start the same job twice.
+- **Quieter in the background**: the dock and overlay use less CPU, automatic RAM cleaning leaves the program you are using alone, and the graphics card fan returns to automatic after a crash.
+- **Honest tweaks**: three settings with no proven benefit left the presets, and their texts say so. Discord, OBS and Steam are not slowed down by Game Mode.
+- **Shareable reports**: HTML reports can be saved with names and paths hidden, and the command line gains `--export-html`, `--export-md` and `--save-baseline`.
+- **Turkish everywhere**: scan findings, tool results and the installer now speak Turkish too.
+- **Security**: an edited quarantine record can no longer make the app write to the Windows folder or delete another file.
+
+### Türkçe
+- **PC'mi Temizle**: tek sayfa; geçici dosyalara, eski güncellemelere, çökme kayıtlarına, tarayıcı ve uygulama önbelleklerine ve Geri Dönüşüm Kutusu'na bakıyor, her birinin ne kadar yer tuttuğunu gösteriyor ve sen onaylamadan hiçbir şey silmiyor. Sonunda gerçekten açılan alanı ve atlananları söylüyor. Parolalara, oturumlara ve geçmişe dokunmuyor. Ana sayfadaki düğme de aynı kurallarla çalışıyor.
+- **Geri Al Merkezi**: uygulamanın değiştirdiği bütün Windows ayarları, eski değerleriyle tek listede. Tek tek ya da hepsini birden geri alabilirsin. Kaldırma programı da artık bunu soruyor; uygulamayı kaldırınca ayarları geride kalmıyor.
+- **Daha dürüst tarama**: tamamlanamayan kontroller ya da kapalı antivirüs artık "Temiz" sonucu vermiyor. Ağ bağlantıları ve çekirdek sürücüleri ayrı birer toplayıcı oldu (toplam 20), toplayıcılar aynı anda çalışıyor ve süresi dolan toplayıcı bulduklarını koruyor.
+- **Daha az yanlış alarm**: program güncellemeleri ve silinen programlar onlarca uyarı yerine tek bildirim oluyor, güvenilen klasörler ve yayıncılar tam eşleşmeyle aranıyor, Bun ile yapılmış programlar kendi geçici dosyaları yüzünden bildirilmiyor.
+- **Daha güvenli araçlar**: çift dosya bulucu kendiliğinden hiçbir şey seçmiyor, sakladığı kopyayı yeniden kontrol ediyor, uygulama ve oyun klasörlerine dokunmuyor. Geri alması zor işlemler önce soruyor. Uzun onarımlar iptal edilebiliyor, düğmeler aynı işi iki kez başlatamıyor.
+- **Arka planda daha sessiz**: çubuk ve gösterge daha az işlemci kullanıyor, otomatik RAM temizliği kullandığın programa dokunmuyor, ekran kartı fanı çökmeden sonra otomatiğe dönüyor.
+- **Dürüst ayarlar**: yararı kanıtlanmamış üç ayar hazır profillerden çıktı ve açıklamaları bunu söylüyor. Discord, OBS ve Steam, Oyun Modu'nda yavaşlatılmıyor.
+- **Paylaşılabilir raporlar**: HTML raporu adlar ve yollar gizlenerek kaydedilebiliyor; komut satırına `--export-html`, `--export-md` ve `--save-baseline` eklendi.
+- **Her yerde Türkçe**: tarama bulguları, araç sonuçları ve kurulum programı da artık Türkçe.
+- **Güvenlik**: değiştirilmiş bir karantina kaydı artık uygulamaya Windows klasörüne dosya yazdıramıyor ya da başka bir dosyayı sildiremiyor.
+
 ## [v1.2.0] - 2026-12-25
 
 ### English

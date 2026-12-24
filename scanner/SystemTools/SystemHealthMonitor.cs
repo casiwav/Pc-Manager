@@ -18,7 +18,17 @@ internal sealed record SecurityPostureInfo(
     bool? TpmPresent,
     string? TpmVersion,
     bool? HvciEnabled,
-    bool? DefenderRealTimeEnabled);
+    bool? DefenderRealTimeEnabled,
+    string? OtherAntivirus = null);
+
+/// <summary>Raw facts about Microsoft Defender; null means "not found or not readable".</summary>
+internal sealed record DefenderSignals(
+    int? PolicyDisableAntiSpyware = null,
+    int? PolicyDisableAntiVirus = null,
+    int? PolicyDisableRealtime = null,
+    int? ServiceStartType = null,
+    bool? ServiceRunning = null,
+    int? DisableRealtime = null);
 
 internal sealed record SystemHealthSnapshot(
     DateTimeOffset CapturedAt,
@@ -1365,41 +1375,123 @@ internal static class SystemHealthMonitor
         }
         catch { }
 
-        bool? tpmPresent = null;
-        string? tpmVersion = null;
+        string? tpmSpec = null;
         try
         {
             using var tpmKey = Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Services\TPM\WMI");
-            if (tpmKey is not null)
-            {
-                var spec = tpmKey.GetValue("SpecVersion")?.ToString()?.Trim();
-                if (!string.IsNullOrWhiteSpace(spec))
-                {
-                    tpmPresent = true;
-                    tpmVersion = spec;
-                }
-            }
-            if (tpmPresent is null)
-            {
-                using var tpmSvc = Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Services\TPM");
-                if (tpmSvc?.GetValue("Start") is int st) tpmPresent = st != 4;
-            }
+            tpmSpec = tpmKey?.GetValue("SpecVersion")?.ToString();
         }
         catch { }
+        var (tpmPresent, tpmVersion) = ResolveTpm(tpmSpec);
 
-        bool? defenderRtp = null;
+        var otherAntivirus = ReadOtherAntivirus();
+        var defenderRtp = otherAntivirus is null ? ResolveDefenderRealTime(ReadDefenderSignals()) : null;
+
+        return new(secureBoot, tpmPresent, tpmVersion, hvci, defenderRtp, otherAntivirus);
+    }
+
+    /// <summary>Only the TPM's own spec version proves it is there; a driver start type does not.</summary>
+    internal static (bool? Present, string? Version) ResolveTpm(string? specVersion)
+    {
+        var spec = specVersion?.Trim();
+        return string.IsNullOrEmpty(spec) ? (null, null) : (true, spec);
+    }
+
+    /// <summary>Policy first, then the service, then the normal key. Null when nothing proves it is on.</summary>
+    internal static bool? ResolveDefenderRealTime(DefenderSignals s)
+    {
+        if (s.PolicyDisableAntiSpyware == 1 || s.PolicyDisableAntiVirus == 1 || s.PolicyDisableRealtime == 1)
+            return false;
+        if (s.ServiceStartType == 4 || s.ServiceRunning == false || s.DisableRealtime == 1)
+            return false;
+        // Windows leaves the value out while protection is on, so a running service is enough.
+        if (s.ServiceRunning == true || s.DisableRealtime == 0)
+            return true;
+        return null;
+    }
+
+    /// <summary>Name of the first antivirus in Windows Security Center that is not Microsoft Defender.</summary>
+    internal static string? PickOtherAntivirus(IEnumerable<string?> registeredNames) =>
+        registeredNames
+            .Select(n => n?.Trim())
+            .FirstOrDefault(n => !string.IsNullOrEmpty(n) &&
+                                 !n.Contains("Windows Defender", StringComparison.OrdinalIgnoreCase) &&
+                                 !n.Contains("Microsoft Defender", StringComparison.OrdinalIgnoreCase));
+
+    private static string? ReadOtherAntivirus()
+    {
+        if (!OperatingSystem.IsWindows()) return null;
         try
         {
-            using var defKey = Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Microsoft\Windows Defender\Real-Time Protection");
-            if (defKey?.GetValue("DisableRealtimeMonitoring") is int dis)
-                defenderRtp = dis == 0;
-            else if (Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Microsoft\Windows Defender") is not null)
-                defenderRtp = true;
+            using var searcher = new System.Management.ManagementObjectSearcher(
+                @"root\SecurityCenter2", "SELECT displayName FROM AntiVirusProduct");
+            searcher.Options.Timeout = TimeSpan.FromSeconds(3);
+            using var results = searcher.Get();
+            var names = new List<string?>();
+            foreach (var item in results)
+            {
+                using (item)
+                    names.Add(item["displayName"]?.ToString());
+            }
+            return PickOtherAntivirus(names);
+        }
+        catch
+        {
+            return null; // Windows Server has no Security Center.
+        }
+    }
+
+    private static DefenderSignals ReadDefenderSignals()
+    {
+        if (!OperatingSystem.IsWindows()) return new();
+
+        static int? ReadInt(string subKey, string name)
+        {
+            if (!OperatingSystem.IsWindows()) return null;
+            try
+            {
+                using var key = Registry.LocalMachine.OpenSubKey(subKey);
+                return key?.GetValue(name) is int value ? value : null;
+            }
+            catch
+            {
+                return null;
+            }
+        }
+
+        const string Policy = @"SOFTWARE\Policies\Microsoft\Windows Defender";
+        bool? running = null;
+        try
+        {
+            using var searcher = new System.Management.ManagementObjectSearcher(
+                "SELECT State FROM Win32_Service WHERE Name = 'WinDefend'");
+            searcher.Options.Timeout = TimeSpan.FromSeconds(3);
+            using var results = searcher.Get();
+            foreach (var item in results)
+            {
+                using (item)
+                    running = string.Equals(item["State"]?.ToString(), "Running", StringComparison.OrdinalIgnoreCase);
+            }
         }
         catch { }
 
-        return new(secureBoot, tpmPresent, tpmVersion, hvci, defenderRtp);
+        return new(
+            ReadInt(Policy, "DisableAntiSpyware"),
+            ReadInt(Policy, "DisableAntiVirus"),
+            ReadInt(Policy + @"\Real-Time Protection", "DisableRealtimeMonitoring"),
+            ReadInt(@"SYSTEM\CurrentControlSet\Services\WinDefend", "Start"),
+            running,
+            ReadInt(@"SOFTWARE\Microsoft\Windows Defender\Real-Time Protection", "DisableRealtimeMonitoring"));
     }
+
+    /// <summary>CPU and GPU temperatures only: no disk, SMART or security queries.</summary>
+    internal static Task<(double? CpuTempC, double? GpuTempC)> CaptureTemperaturesAsync(CancellationToken token = default) =>
+        Task.Run(() =>
+        {
+            var (cpu, _) = ReadCpuTemperature(GetCachedThermal(forceRefresh: false).Cpu);
+            var gpu = ReadGpuTelemetryLiveFast(null).TempC;
+            return (cpu, gpu);
+        }, token);
 
     [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
     private delegate int NvmlNoArgFn();

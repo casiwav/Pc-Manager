@@ -170,7 +170,7 @@ public sealed partial class UiAndHeuristicsTests
         UiText.Lang = "tr";
         window.ApplyLanguage();
         Assert.Equal("PC HIZLANDIRMA", Find<TextBlock>(window, "LblPcMgrBoostTitle").Text);
-        Assert.Equal("⚡ Hızlı Boost (RAM & Önbellek)", Find<Button>(window, "BtnPcMgrBoost").Content);
+        Assert.Equal("RAM'i boşalt", Find<Button>(window, "BtnPcMgrBoost").Content);
         Assert.Equal("Tema Stüdyosu", Find<Button>(window, "BtnOverviewOpenTheme").Content);
         Assert.Equal("Mini Oyun HUD", Find<Button>(window, "BtnOverviewToggleHud").Content);
         Assert.Equal("Ana Sayfa", Find<TextBlock>(window, "AttachedDockSectionTitle").Text);
@@ -182,8 +182,7 @@ public sealed partial class UiAndHeuristicsTests
         foreach (var expected in new[]
                  {
                      "BELLEK (RAM)", "İŞLEMCİ (CPU)", "CANLI SİSTEM NABZI & AKILLI BAKIM",
-                     "TARAMA ÖZETİ & MASAÜSTÜ KONTROLLERİ", "Güvenlik & Koruma", "Temizlik & Onarım",
-                     "Belleği boşaltın ve geçici sistem dosyalarını güvenle temizleyin (oyun önbellekleri korunur)."
+                     "TARAMA ÖZETİ & MASAÜSTÜ KONTROLLERİ", "Güvenlik & Koruma", "Temizlik & Onarım", "PC'mi Temizle"
                  })
             Assert.Contains(expected, strings);
     });

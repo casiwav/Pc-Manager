@@ -16,7 +16,7 @@ public partial class ScanWindow
         "overview" => "overview",
         "findings" or "evidence" or "thirdparty" or "usb" or "securitycenter" or "pro-guard" or "pro-privacy"
             or "anticheat" or "inspector" or "deepinspect" or "intel" => "sechub",
-        "clean-repair" or "clean-disk" or "clean-apps" or "clean-unlock" or "performance" or "startup"
+        "clean-guided" or "undo" or "clean-repair" or "clean-disk" or "clean-apps" or "clean-unlock" or "performance" or "startup"
             or "deeptweaks" => "cleanhub",
         "updateshub" => "updateshub",
         "health" or "fancontrol" or "pro-net" or "pro-boot" or "netgamediag" or "diff" or "history" => "syshub",

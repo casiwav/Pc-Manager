@@ -32,6 +32,13 @@ jobs:
       - name: Run unit tests (Release)
         run: dotnet run --project tests/Fosheptic.Scanner.Tests.csproj -c Release --no-build
 
+      - name: Ensure Inno Setup 6 is available
+        shell: pwsh
+        run: |
+          if (-not (Get-Command iscc -ErrorAction SilentlyContinue) -and -not (Test-Path "C:\Program Files (x86)\Inno Setup 6\ISCC.exe") -and -not (Test-Path "C:\Program Files\Inno Setup 6\ISCC.exe")) {
+            choco install innosetup -y --no-progress
+          }
+
       - name: Verify publish & installer build
         shell: pwsh
-        run: ./scripts/Build-Release.ps1 -Version "1.0.0" -SkipTests
+        run: ./scripts/Build-Release.ps1 -Version "1.0.0" -SkipTests -RequireInstaller

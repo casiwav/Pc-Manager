@@ -10,9 +10,10 @@ internal sealed partial class QuickScan
     private static async Task<Collection> PowerShellEvidence06(CancellationToken token)
     {
         const int maxTotal = 64;
-        var eventRecords = new List<Evidence>(maxTotal);
-        var priorityHistory = new List<Evidence>(maxTotal);
-        var otherHistory = new List<Evidence>(maxTotal);
+        var eventRecords = new RecordList();
+        var priorityHistory = new RecordList();
+        var otherHistory = new RecordList();
+        Publish(() => [.. eventRecords.Snapshot().Concat(priorityHistory.Snapshot()).Concat(otherHistory.Snapshot()).Take(maxTotal)]);
         var limited = false;
         var anySource = false;
         foreach (var channel in new[] { "Microsoft-Windows-PowerShell/Operational", "PowerShellCore/Operational" })

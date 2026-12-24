@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Text.Json;
 using Microsoft.Win32;
+using Fosheptic.Scanner.UI;
 
 namespace Fosheptic.Scanner.SystemTools;
 
@@ -179,32 +180,32 @@ internal sealed class BloatwareAndTasksManager
     {
         if (nonRemovable)
         {
-            reason = "ProtectedSystem guard: NonRemovable system package cannot be removed.";
+            reason = UiText.Pick("Korumalı: Windows bu paketin kaldırılmasına izin vermiyor.", "ProtectedSystem guard: NonRemovable system package cannot be removed.");
             return true;
         }
 
         if (string.Equals(signatureKind?.Trim(), "System", StringComparison.OrdinalIgnoreCase))
         {
-            reason = "ProtectedSystem guard: System-signed package cannot be removed.";
+            reason = UiText.Pick("Korumalı: sistem imzalı paket kaldırılamaz.", "ProtectedSystem guard: System-signed package cannot be removed.");
             return true;
         }
 
         if (isFramework)
         {
-            reason = "ProtectedSystem guard: AppX framework dependency cannot be removed directly.";
+            reason = UiText.Pick("Korumalı: başka uygulamaların kullandığı ortak bileşen kaldırılamaz.", "ProtectedSystem guard: AppX framework dependency cannot be removed directly.");
             return true;
         }
 
         if (!string.IsNullOrWhiteSpace(publisher) &&
             publisher.Contains("CN=Microsoft Windows", StringComparison.OrdinalIgnoreCase))
         {
-            reason = "ProtectedSystem guard: Package published by 'CN=Microsoft Windows' is a core OS component.";
+            reason = UiText.Pick("Korumalı: bu paket Windows'un temel bir parçası.", "ProtectedSystem guard: Package published by 'CN=Microsoft Windows' is a core OS component.");
             return true;
         }
 
         if (string.IsNullOrWhiteSpace(packageNameOrFullName))
         {
-            reason = "Empty package identifier is blocked.";
+            reason = UiText.Pick("Paket adı boş.", "Empty package identifier is blocked.");
             return true;
         }
 
@@ -215,13 +216,13 @@ internal sealed class BloatwareAndTasksManager
 
         if (Guid.TryParse(shortName, out _))
         {
-            reason = $"ProtectedSystem guard: GUID-named system package '{shortName}' cannot be removed.";
+            reason = UiText.Pick($"Korumalı: '{shortName}' sistem paketi kaldırılamaz.", $"ProtectedSystem guard: GUID-named system package '{shortName}' cannot be removed.");
             return true;
         }
 
         if (ProtectedExactNames.Contains(shortName) || ProtectedExactNames.Contains(trimmed))
         {
-            reason = $"ProtectedSystem guard: '{shortName}' is a core Windows component (Store/Defender/WebView2/Shell/Calculator) and cannot be removed.";
+            reason = UiText.Pick($"Korumalı: '{shortName}' temel bir Windows bileşeni, kaldırılamaz.", $"ProtectedSystem guard: '{shortName}' is a core Windows component (Store/Defender/WebView2/Shell/Calculator) and cannot be removed.");
             return true;
         }
 
@@ -229,7 +230,7 @@ internal sealed class BloatwareAndTasksManager
         {
             if (shortName.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
             {
-                reason = $"ProtectedSystem guard: '{shortName}' matches protected prefix '{prefix}' and cannot be removed.";
+                reason = UiText.Pick($"Korumalı: '{shortName}' bir Windows bileşeni ('{prefix}'), kaldırılamaz.", $"ProtectedSystem guard: '{shortName}' matches protected prefix '{prefix}' and cannot be removed.");
                 return true;
             }
         }
@@ -241,7 +242,7 @@ internal sealed class BloatwareAndTasksManager
             shortName.Contains("WindowsStore", StringComparison.OrdinalIgnoreCase) ||
             shortName.Contains("WindowsCalculator", StringComparison.OrdinalIgnoreCase))
         {
-            reason = $"ProtectedSystem guard: '{shortName}' is protected by system safety policy.";
+            reason = UiText.Pick($"Korumalı: '{shortName}' güvenlik kuralı gereği kaldırılamaz.", $"ProtectedSystem guard: '{shortName}' is protected by system safety policy.");
             return true;
         }
 
@@ -356,10 +357,10 @@ internal sealed class BloatwareAndTasksManager
         var (exitCode, _, stderr) = await RunPowerShellAsync(script, cancellationToken).ConfigureAwait(false);
 
         if (exitCode == 0)
-            return new AppxRemoveResult(true, packageFullName, $"Removed Appx package '{packageFullName}'.");
+            return new AppxRemoveResult(true, packageFullName, UiText.Pick($"'{packageFullName}' paketi kaldırıldı.", $"Removed Appx package '{packageFullName}'."));
 
-        var err = string.IsNullOrWhiteSpace(stderr) ? $"PowerShell exited with code {exitCode}." : stderr.Trim();
-        return new AppxRemoveResult(false, packageFullName, $"Failed to remove '{packageFullName}': {err}");
+        var err = string.IsNullOrWhiteSpace(stderr) ? UiText.Pick($"PowerShell {exitCode} koduyla kapandı.", $"PowerShell exited with code {exitCode}.") : stderr.Trim();
+        return new AppxRemoveResult(false, packageFullName, UiText.Pick($"'{packageFullName}' kaldırılamadı: {err}", $"Failed to remove '{packageFullName}': {err}"));
     }
 
     internal async Task<IReadOnlyList<ScheduledTaskEntry>> ListScheduledTasksAsync(
@@ -450,7 +451,7 @@ internal sealed class BloatwareAndTasksManager
     {
         ArgumentNullException.ThrowIfNull(task);
         if (string.IsNullOrWhiteSpace(task.FullName))
-            return new ManagerActionResult(false, "Scheduled task path is required.");
+            return new ManagerActionResult(false, UiText.Pick("Zamanlanmış görev seçilmedi.", "Scheduled task path is required."));
 
         if (!OperatingSystem.IsWindows())
             return new ManagerActionResult(false, "Scheduled tasks are supported on Windows only.");
@@ -479,15 +480,17 @@ internal sealed class BloatwareAndTasksManager
         {
             using var proc = Process.Start(psi);
             if (proc is null)
-                return new ManagerActionResult(false, "Unable to launch schtasks.exe.", _backupFilePath);
+                return new ManagerActionResult(false, UiText.Pick("schtasks.exe başlatılamadı.", "Unable to launch schtasks.exe."), _backupFilePath);
 
             var stderr = await proc.StandardError.ReadToEndAsync(cancellationToken).ConfigureAwait(false);
             await proc.WaitForExitAsync(cancellationToken).ConfigureAwait(false);
 
             if (proc.ExitCode == 0)
             {
-                var verb = enable ? "enabled" : "disabled";
-                return new ManagerActionResult(true, $"Scheduled task '{task.FullName}' {verb}.", _backupFilePath);
+                ForgetTaskBackup(task.FullName, enable);
+                return new ManagerActionResult(true, enable
+                    ? UiText.Pick($"Zamanlanmış görev açıldı: {task.FullName}", $"Scheduled task turned on: {task.FullName}")
+                    : UiText.Pick($"Zamanlanmış görev kapatıldı: {task.FullName}", $"Scheduled task turned off: {task.FullName}"), _backupFilePath);
             }
 
             return new ManagerActionResult(
@@ -499,7 +502,7 @@ internal sealed class BloatwareAndTasksManager
         }
         catch (Exception ex)
         {
-            return new ManagerActionResult(false, $"Failed to update scheduled task: {ex.Message}", _backupFilePath);
+            return new ManagerActionResult(false, UiText.Pick($"Zamanlanmış görev değiştirilemedi: {ex.Message}", $"Failed to update scheduled task: {ex.Message}"), _backupFilePath);
         }
     }
 
@@ -566,7 +569,7 @@ internal sealed class BloatwareAndTasksManager
     {
         if (entry is null)
         {
-            reason = "Shell extension entry is required.";
+            reason = UiText.Pick("Sağ tık öğesi seçilmedi.", "Shell extension entry is required.");
             return true;
         }
 
@@ -576,7 +579,7 @@ internal sealed class BloatwareAndTasksManager
             var dllName = Path.GetFileName(dllPath);
             if (ProtectedShellExtensionDllNames.Contains(dllName))
             {
-                reason = $"ProtectedSystem guard: Core Windows shell DLL '{dllName}' cannot be disabled.";
+                reason = UiText.Pick($"Korumalı: Windows bileşeni '{dllName}' kapatılamaz.", $"ProtectedSystem guard: Core Windows shell DLL '{dllName}' cannot be disabled.");
                 return true;
             }
 
@@ -586,7 +589,7 @@ internal sealed class BloatwareAndTasksManager
                 if (norm.StartsWith(@"C:\Windows\System32\", StringComparison.OrdinalIgnoreCase) ||
                     norm.StartsWith(@"C:\Windows\SysWOW64\", StringComparison.OrdinalIgnoreCase))
                 {
-                    reason = $"ProtectedSystem guard: Microsoft Windows system shell extension '{dllName}' cannot be disabled.";
+                    reason = UiText.Pick($"Korumalı: Windows'un kendi sağ tık öğesi '{dllName}' kapatılamaz.", $"ProtectedSystem guard: Microsoft Windows system shell extension '{dllName}' cannot be disabled.");
                     return true;
                 }
             }
@@ -600,7 +603,7 @@ internal sealed class BloatwareAndTasksManager
     {
         ArgumentNullException.ThrowIfNull(entry);
         if (string.IsNullOrWhiteSpace(entry.Clsid))
-            return new ManagerActionResult(false, "Shell extension CLSID is required.");
+            return new ManagerActionResult(false, UiText.Pick("Sağ tık öğesinin kimliği (CLSID) yok.", "Shell extension CLSID is required."));
 
         if (!enable && IsProtectedContextMenuExtension(entry, out var reason))
             return new ManagerActionResult(false, reason);
@@ -614,7 +617,7 @@ internal sealed class BloatwareAndTasksManager
         {
             using var blockedKey = Registry.CurrentUser.CreateSubKey(ShellExtensionsBlockedSubKey, writable: true);
             if (blockedKey is null)
-                return new ManagerActionResult(false, "Unable to open Shell Extensions Blocked key.", _backupFilePath);
+                return new ManagerActionResult(false, UiText.Pick("Engellenen sağ tık öğeleri listesi açılamadı.", "Unable to open Shell Extensions Blocked key."), _backupFilePath);
 
             if (enable)
             {
@@ -629,17 +632,19 @@ internal sealed class BloatwareAndTasksManager
                 {
                     // HKCU unblock is sufficient for user scope.
                 }
-                return new ManagerActionResult(true, $"Enabled Explorer context menu extension '{entry.Name}'.", _backupFilePath);
+                ForgetContextMenuBackup(entry.Id, isEnabled: true);
+                return new ManagerActionResult(true, UiText.Pick($"Sağ tık öğesi açıldı: '{entry.Name}'.", $"Enabled Explorer context menu extension '{entry.Name}'."), _backupFilePath);
             }
             else
             {
                 blockedKey.SetValue(entry.Clsid, entry.Name, RegistryValueKind.String);
-                return new ManagerActionResult(true, $"Disabled Explorer context menu extension '{entry.Name}' via Blocked policy.", _backupFilePath);
+                ForgetContextMenuBackup(entry.Id, isEnabled: false);
+                return new ManagerActionResult(true, UiText.Pick($"Sağ tık öğesi kapatıldı: '{entry.Name}'.", $"Disabled Explorer context menu extension '{entry.Name}' via Blocked policy."), _backupFilePath);
             }
         }
         catch (Exception ex)
         {
-            return new ManagerActionResult(false, $"Failed to update shell extension '{entry.Name}': {ex.Message}", _backupFilePath);
+            return new ManagerActionResult(false, UiText.Pick($"Sağ tık öğesi değiştirilemedi ('{entry.Name}'): {ex.Message}", $"Failed to update shell extension '{entry.Name}': {ex.Message}"), _backupFilePath);
         }
     }
 
@@ -680,6 +685,36 @@ internal sealed class BloatwareAndTasksManager
             items.Add(new ContextMenuBackupItem(id, clsid, registryRoot, wasEnabled, DateTimeOffset.UtcNow));
             SaveBackup(current with { SavedAtUtc = DateTimeOffset.UtcNow, ContextMenuExtensions = items });
         }
+    }
+
+    /// <summary>A task that is back in its first state has nothing left to undo.</summary>
+    internal void ForgetTaskBackup(string fullName, bool isEnabled)
+    {
+        var current = LoadBackup();
+        var tasks = current.Tasks
+            .Where(t => t.WasEnabled != isEnabled || !t.FullName.Equals(fullName, StringComparison.OrdinalIgnoreCase))
+            .ToList();
+        if (tasks.Count != current.Tasks.Count)
+            SaveBackup(current with { SavedAtUtc = DateTimeOffset.UtcNow, Tasks = tasks });
+    }
+
+    internal void ForgetContextMenuBackup(string id, bool isEnabled)
+    {
+        var current = LoadBackup();
+        var items = current.ContextMenuExtensions
+            .Where(c => c.WasEnabled != isEnabled || !c.Id.Equals(id, StringComparison.OrdinalIgnoreCase))
+            .ToList();
+        if (items.Count != current.ContextMenuExtensions.Count)
+            SaveBackup(current with { SavedAtUtc = DateTimeOffset.UtcNow, ContextMenuExtensions = items });
+    }
+
+    internal ManagerActionResult RestoreContextMenuExtension(ContextMenuBackupItem item)
+    {
+        ArgumentNullException.ThrowIfNull(item);
+        var name = item.Id.Split('\\')[^1];
+        return SetContextMenuExtensionEnabled(
+            new ContextMenuExtensionEntry(item.Id, name, item.Clsid, item.RegistryRoot, string.Empty, null, !item.WasEnabled, false),
+            item.WasEnabled);
     }
 
     private void SaveBackup(TasksAndContextBackup backup)
@@ -785,7 +820,7 @@ internal sealed class BloatwareAndTasksManager
         {
             using var proc = Process.Start(psi);
             if (proc is null)
-                return (-1, string.Empty, "Unable to launch powershell.exe.");
+                return (-1, string.Empty, UiText.Pick("powershell.exe başlatılamadı.", "Unable to launch powershell.exe."));
 
             var stdoutTask = proc.StandardOutput.ReadToEndAsync(cancellationToken);
             var stderrTask = proc.StandardError.ReadToEndAsync(cancellationToken);

@@ -79,7 +79,7 @@ public partial class ScanWindow
         SmartCareSummaryText.Text = UiText.Pick("Akıllı Bakım denetimi çalıştırılıyor...", "Running Smart Care audit...");
         try
         {
-            var report = await _smartCareService.RunSmartCareAuditAsync();
+            var report = await _smartCareService.RunSmartCareAuditAsync(_settings.Load().ExcludedCacheEntries);
             SmartCareScoreText.Text = $"{report.HealthScore}/100";
             SmartCareSummaryText.Text = report.Summary;
             ShowToast(UiText.Pick($"Akıllı Bakım Skoru: {report.HealthScore}/100", $"Smart Care Score: {report.HealthScore}/100"));
@@ -96,7 +96,7 @@ public partial class ScanWindow
         SmartCareSummaryText.Text = UiText.Pick("Akıllı Bakım temizliği uygulanıyor...", "Applying 1-Click Smart Care fix...");
         try
         {
-            var fix = await _smartCareService.RunSmartCareFixAsync();
+            var fix = await _smartCareService.RunSmartCareFixAsync(_settings.Load().ExcludedCacheEntries);
             SmartCareSummaryText.Text = fix.Summary;
             ShowToast(fix.Summary);
         }
@@ -246,6 +246,8 @@ public partial class ScanWindow
 
     private async void OnFirewallBlockClick(object sender, RoutedEventArgs args)
     {
+        using var busy = BusyButton.Hold(sender);
+        if (busy is null) return;
         var res = await _firewallNetService.BlockExecutableInternetAsync(TxtFirewallExePath.Text.Trim());
         ShowToast(res.Message);
         if (res.Success) await RefreshFirewallRulesAsync();
@@ -253,6 +255,8 @@ public partial class ScanWindow
 
     private async void OnFirewallUnblockClick(object sender, RoutedEventArgs args)
     {
+        using var busy = BusyButton.Hold(sender);
+        if (busy is null) return;
         if (FirewallRulesGrid.SelectedItem is not FirewallRuleEntry rule)
         {
             ShowToast(UiText.Pick("Kaldırılacak güvenlik duvarı kuralı seçin.", "Select a firewall rule to unblock."));
@@ -295,17 +299,20 @@ public partial class ScanWindow
             e.IsActiveNow ? activeFg : idleFg)).ToList();
     }
 
-    private void OnScanExtensionsClick(object sender, RoutedEventArgs args)
-    {
-        var exts = _privacyAuditService.ScanBrowserExtensions();
-        ExtensionsGrid.ItemsSource = exts.Select(e => new BrowserExtRowVm(
-            e.Browser,
-            e.Name,
-            e.Version,
-            e.IsHighRisk ? UiText.Pick("Yüksek Risk", "High Risk") : UiText.Pick("Normal", "Normal"),
-            e.RiskReason,
-            e)).ToList();
-    }
+    private async void OnScanExtensionsClick(object sender, RoutedEventArgs args) =>
+        await RunExclusiveAsync("extensions", async () =>
+        {
+            ExtensionsStatusText.Text = UiText.Pick("Tarayıcı eklentileri taranıyor...", "Scanning browser extensions...");
+            var exts = await Task.Run(() => _privacyAuditService.ScanBrowserExtensions());
+            ExtensionsGrid.ItemsSource = exts.Select(e => new BrowserExtRowVm(
+                e.Browser,
+                e.Name,
+                e.Version,
+                e.IsHighRisk ? UiText.Pick("Yüksek Risk", "High Risk") : UiText.Pick("Normal", "Normal"),
+                e.RiskReason,
+                e)).ToList();
+            ExtensionsStatusText.Text = UiText.Pick($"{exts.Count} eklenti bulundu.", $"Found {exts.Count} extension(s).");
+        }, BtnScanExtensions);
 
     private void OnRemoveExtensionClick(object sender, RoutedEventArgs args)
     {
@@ -361,10 +368,16 @@ public partial class ScanWindow
         ShowToast(UiText.Pick($"{findings.Count} şüpheli USB öğesi bulundu.", $"Found {findings.Count} suspicious USB item(s)."));
     }
 
-    private void OnLoadInstalledAppsClick(object sender, RoutedEventArgs args)
+    private Task RunUninstallerJobAsync(Func<Task> work) =>
+        RunExclusiveAsync("uninstaller", work, BtnLoadInstalledApps, BtnScanLeftovers, BtnCleanLeftovers);
+
+    private async void OnLoadInstalledAppsClick(object sender, RoutedEventArgs args) => await RunUninstallerJobAsync(async () =>
     {
-        InstalledAppsGrid.ItemsSource = _uninstallerService.ListInstalledPrograms();
-    }
+        UninstallerStatusText.Text = UiText.Pick("Yüklü uygulamalar okunuyor...", "Reading installed apps...");
+        var apps = await Task.Run(() => _uninstallerService.ListInstalledPrograms());
+        InstalledAppsGrid.ItemsSource = apps;
+        UninstallerStatusText.Text = UiText.Pick($"{apps.Count} uygulama listelendi.", $"Loaded {apps.Count} app(s).");
+    });
 
     private void OnLaunchUninstallerClick(object sender, RoutedEventArgs args)
     {
@@ -377,42 +390,56 @@ public partial class ScanWindow
         ShowToast(res.Message);
     }
 
-    private void OnScanAppLeftoversClick(object sender, RoutedEventArgs args)
+    private InstalledProgramEntry? _leftoverApp;
+
+    private async void OnScanAppLeftoversClick(object sender, RoutedEventArgs args) => await RunUninstallerJobAsync(async () =>
     {
         if (InstalledAppsGrid.SelectedItem is not InstalledProgramEntry app)
         {
             ShowToast(UiText.Pick("Artıkları taranacak uygulamayı seçin.", "Select an app to scan leftovers."));
             return;
         }
-        var leftovers = _uninstallerService.ScanProgramLeftovers(app.DisplayName, app.InstallLocation);
+        _leftoverApp = null;
+        LeftoversGrid.ItemsSource = null;
+        UninstallerStatusText.Text = UiText.Pick("Artıklar taranıyor...", "Scanning for leftovers...");
+        if (await Task.Run(() => _uninstallerService.IsStillInstalled(app.DisplayName, app.InstallLocation)))
+        {
+            var message = AppUninstallerAndLeftoverService.StillInstalledMessage(app.DisplayName);
+            UninstallerStatusText.Text = message;
+            ShowToast(message);
+            return;
+        }
+        var leftovers = await Task.Run(() => _uninstallerService.ScanProgramLeftovers(app.DisplayName, app.InstallLocation));
+        _leftoverApp = app;
         LeftoversGrid.ItemsSource = leftovers.Select(l => new LeftoverRowVm(l.Name, l.Scope, ShellHelpers.FormatBytes(l.SizeBytes), l.Path)).ToList();
-    }
+        UninstallerStatusText.Text = UiText.Pick($"{leftovers.Count} artık klasör bulundu.", $"Found {leftovers.Count} leftover folder(s).");
+    });
 
-    private void OnCleanAppLeftoversClick(object sender, RoutedEventArgs args)
+    private async void OnCleanAppLeftoversClick(object sender, RoutedEventArgs args) => await RunUninstallerJobAsync(async () =>
     {
         var selected = LeftoversGrid.SelectedItems.OfType<LeftoverRowVm>().Select(l => l.Path).ToList();
-        if (selected.Count == 0)
+        if (selected.Count == 0 || _leftoverApp is not { } app)
         {
             ShowToast(UiText.Pick("Temizlenecek artık öğe seçin.", "Select leftover item(s) to clean."));
             return;
         }
-        var confirm = MessageBox.Show(
-            this,
-            AppUninstallerAndLeftoverService.BuildCleanConfirmation(selected),
-            UiText.Pick("Artık Temizleme Onayı", "Confirm Leftover Cleanup"),
-            MessageBoxButton.YesNo,
-            MessageBoxImage.Warning,
-            MessageBoxResult.No);
-        if (confirm != MessageBoxResult.Yes) return;
+        if (!ConfirmChange(
+                AppUninstallerAndLeftoverService.BuildCleanConfirmation(selected),
+                UiText.Pick("Artık Temizleme Onayı", "Confirm Leftover Cleanup")))
+            return;
 
-        var res = _uninstallerService.CleanLeftoversToRecycleBin(selected);
+        UninstallerStatusText.Text = UiText.Pick("Artıklar taşınıyor...", "Moving leftovers...");
+        var res = await Task.Run(() => _uninstallerService.CleanLeftoversToRecycleBin(selected, app.DisplayName, app.InstallLocation));
         var summary = UiText.Pick(
             $"{res.MovedCount} artık geri dönüşüme taşındı ({ShellHelpers.FormatBytes(res.FreedBytes)}).",
             $"Moved {res.MovedCount} leftover(s) to Recycle Bin ({ShellHelpers.FormatBytes(res.FreedBytes)}).");
         if (res.FailedCount > 0)
             summary += " " + UiText.Pick($"{res.FailedCount} öğe taşınamadı: {res.Errors.FirstOrDefault()}", $"{res.FailedCount} item(s) were not moved: {res.Errors.FirstOrDefault()}");
+        if (LeftoversGrid.ItemsSource is IEnumerable<LeftoverRowVm> rows)
+            LeftoversGrid.ItemsSource = rows.Where(r => !res.MovedPaths.Contains(Path.GetFullPath(r.Path), StringComparer.OrdinalIgnoreCase)).ToList();
+        UninstallerStatusText.Text = summary;
         ShowToast(summary);
-    }
+    });
 
     private void OnUnlockBrowseClick(object sender, RoutedEventArgs args)
     {
@@ -607,14 +634,16 @@ public partial class ScanWindow
         }
     }
 
-    private void OnAnalyzeBootClick(object sender, RoutedEventArgs args)
-    {
-        var report = _bootDiskService.AnalyzeBootPerformance();
-        BootSummaryText.Text = report.Summary;
-        SlowBootAppsGrid.ItemsSource = report.SlowStartupApps
-            .Select(a => new SlowBootAppRowVm(a.FriendlyName ?? a.Name, $"{a.DegradationTimeMs} ms", $"{a.TotalTimeMs} ms"))
-            .ToList();
-    }
+    private async void OnAnalyzeBootClick(object sender, RoutedEventArgs args) =>
+        await RunExclusiveAsync("boot", async () =>
+        {
+            BootSummaryText.Text = UiText.Pick("Açılış günlükleri okunuyor...", "Reading boot logs...");
+            var report = await Task.Run(() => _bootDiskService.AnalyzeBootPerformance());
+            BootSummaryText.Text = report.Summary;
+            SlowBootAppsGrid.ItemsSource = report.SlowStartupApps
+                .Select(a => new SlowBootAppRowVm(a.FriendlyName ?? a.Name, $"{a.DegradationTimeMs} ms", $"{a.TotalTimeMs} ms"))
+                .ToList();
+        }, BtnAnalyzeBoot);
 
     private async void OnRunDiskBenchClick(object sender, RoutedEventArgs args)
     {
@@ -853,6 +882,7 @@ public partial class ScanWindow
         BtnOverviewToggleTopDock.Style = (Style)FindResource(enabled ? "PrimaryButton" : "GhostButton");
 
         _trayIcon?.SetCommandDockChecked(enabled);
+        ApplyToolSafetyLabels(); // ApplyLanguage calls this method, so the labels follow the language.
     }
 
     private void ToggleCommandDock()
@@ -888,13 +918,7 @@ public partial class ScanWindow
         BtnPcMgrBoost.IsEnabled = false;
         try
         {
-            var ramMsg = await CleanRamFromDockAsync();
-            var cfg = _settings.Load();
-            var cacheRes = await Task.Run(() => _perf.CleanCaches(null, cfg.ProtectGameShaderCaches, cfg.ExcludedCacheEntries));
-            var msg = UiText.Pick(
-                $"{ramMsg} · Önbellek: {ShellHelpers.FormatBytes(cacheRes.FreedBytes)} temizlendi.",
-                $"{ramMsg} · Cache: {ShellHelpers.FormatBytes(cacheRes.FreedBytes)} cleaned.");
-            ShowToast(msg);
+            ShowToast(await CleanRamFromDockAsync());
         }
         finally
         {
@@ -962,6 +986,8 @@ public partial class ScanWindow
     {
         _allCommands =
         [
+            new(UiText.Pick("PC'mi Temizle", "Clean My PC"), () => OnHomeCleanClick(this, new RoutedEventArgs())),
+            new(UiText.Pick("Geri Al Merkezi", "Undo Center"), () => SwitchTab("undo")),
             new(UiText.Pick("Hızlı Tarama Başlat", "Quick Scan"), () => OnRequestRescanClick(this, new RoutedEventArgs())),
             new(UiText.Pick("Akıllı Bakım Denetimi", "Smart Care Audit"), () => { NavOverview.IsChecked = true; SwitchTab("overview"); OnSmartCareAuditClick(this, new RoutedEventArgs()); }),
             new(UiText.Pick("1-Tık Akıllı Bakım Uygula", "1-Click Smart Care Fix"), () => { NavOverview.IsChecked = true; SwitchTab("overview"); OnSmartCareFixClick(this, new RoutedEventArgs()); }),

@@ -2,7 +2,9 @@ using System.Globalization;
 using System.IO;
 using System.Net;
 using System.Text;
+using System.Text.Encodings.Web;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 using Fosheptic.Scanner.Analysis;
 using Fosheptic.Scanner.UI;
@@ -22,40 +24,30 @@ internal static partial class PiiRedactor
 
         var result = text;
 
-        // 1. Mask C:\Users\<name> (both standard backslash and JSON-escaped double-backslash forms)
-        result = UsersPathRegex().Replace(result, "$1<REDACTED>");
-
-        // 2. Mask MAC addresses before IP/name passes
+        // 1. Mask MAC and private RFC1918 IPv4 addresses (10.x.x.x, 172.16-31.x.x, 192.168.x.x)
         result = MacAddressRegex().Replace(result, "<REDACTED_MAC>");
-
-        // 3. Mask private RFC1918 IPv4 addresses (10.x.x.x, 172.16-31.x.x, 192.168.x.x)
         result = PrivateIpv4Regex().Replace(result, "<REDACTED_IP>");
 
-        // 4. Mask MachineName and UserName if non-trivial (>= 2 chars)
-        if (!string.IsNullOrWhiteSpace(machineName) && machineName.Trim().Length >= 2)
-        {
-            var escapedHost = Regex.Escape(machineName.Trim());
-            result = Regex.Replace(
-                result,
-                $@"(?<![A-Za-z0-9]){escapedHost}(?![A-Za-z0-9])",
-                "<REDACTED_HOST>",
-                RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
-        }
+        // 2. This machine and this user first, so names with spaces are masked whole
+        result = MaskWord(result, machineName, "<REDACTED_HOST>");
+        result = MaskWord(result, userName, "<REDACTED_USER>");
 
-        if (!string.IsNullOrWhiteSpace(userName) && userName.Trim().Length >= 2)
-        {
-            var escapedUser = Regex.Escape(userName.Trim());
-            result = Regex.Replace(
-                result,
-                $@"(?<![A-Za-z0-9]){escapedUser}(?![A-Za-z0-9])",
-                "<REDACTED_USER>",
-                RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
-        }
-
-        return result;
+        // 3. Every profile folder, up to the next separator
+        return UsersPathRegex().Replace(result, "$1<REDACTED>");
     }
 
-    [GeneratedRegex(@"([A-Za-z]:\\{1,2}Users\\{1,2})([^\\/\s""',;:|<>]+)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static string MaskWord(string text, string? word, string mask)
+    {
+        var trimmed = word?.Trim();
+        if (trimmed is not { Length: >= 2 }) return text;
+        return Regex.Replace(
+            text,
+            $@"(?<![\p{{L}}\p{{N}}]){Regex.Escape(trimmed)}(?![\p{{L}}\p{{N}}])",
+            mask,
+            RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+    }
+
+    [GeneratedRegex(@"((?:[A-Za-z]:|HarddiskVolume\d{1,3})[\\/]{1,2}Users[\\/]{1,2})(?:<REDACTED_USER>|[^\\/""<>|:*?\r\n]+)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex UsersPathRegex();
 
     [GeneratedRegex(@"\b(?:[0-9A-Fa-f]{2}[:-]){5}[0-9A-Fa-f]{2}\b", RegexOptions.CultureInvariant)]
@@ -72,11 +64,25 @@ internal static class ReportExporter
         WriteIndented = true
     };
 
-    private static string E(string? value) => WebUtility.HtmlEncode(value ?? string.Empty);
+    // The file is not embedded in a web page, so names stay readable instead of \u escapes.
+    private static readonly JsonSerializerOptions RedactedJsonOptions = new(JsonOptions)
+    {
+        Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping
+    };
 
-    internal static string ToHtml(StoredScanRecord record, string language = "en")
+    // Redaction works on plain values, before HTML or JSON escaping turns "ö" into a code.
+    private static Func<string, string> Scrubber(string? recordMachine, string? userName, string? machineName) => value =>
+    {
+        var result = PiiRedactor.Redact(value, userName ?? Environment.UserName, machineName ?? Environment.MachineName);
+        return PiiRedactor.Redact(result, null, recordMachine);
+    };
+
+    internal static string ToHtml(StoredScanRecord record, string language = "en", bool redact = false,
+        string? userName = null, string? machineName = null)
     {
         ArgumentNullException.ThrowIfNull(record);
+        var scrub = redact ? Scrubber(record.MachineName, userName, machineName) : static value => value;
+        string E(string? value) => WebUtility.HtmlEncode(scrub(value ?? string.Empty));
         var tr = string.Equals(language, "tr", StringComparison.OrdinalIgnoreCase);
         var triage = SmartTriage.Evaluate(record.Report, record.Analysis);
         var usb = UsbForensics.Analyze(record.Report);
@@ -136,7 +142,7 @@ internal static class ReportExporter
             foreach (var f in triage.SuspiciousFindings)
             {
                 var sevCss = f.Severity is "critical" ? "sev-critical" : f.Severity == "high" ? "sev-high" : "sev-medium";
-                sb.AppendLine($"<tr><td><span class=\"pill {sevCss}\">{E(f.Severity.ToUpperInvariant())}</span></td><td><strong>{E(f.Title)}</strong><div class=\"muted\">{E(f.ClassificationReason)}</div></td><td>{E(f.Publisher)}</td><td>{E(f.SourceLabel)}</td><td class=\"mono\">{E(f.Path)}</td></tr>");
+                sb.AppendLine($"<tr><td><span class=\"pill {sevCss}\">{E(f.Severity.ToUpperInvariant())}</span></td><td><strong>{E(FindingText.Localize(f.Title, tr))}</strong><div class=\"muted\">{E(FindingText.Localize(f.ClassificationReason, tr))}</div></td><td>{E(f.Publisher)}</td><td>{E(ShellHelpers.LocalizeSource(f.SourceLabel, tr))}</td><td class=\"mono\">{E(f.Path)}</td></tr>");
             }
             sb.AppendLine("</tbody></table>");
         }
@@ -153,7 +159,7 @@ internal static class ReportExporter
             foreach (var t in triage.DualUseTools)
             {
                 var sevCss = t.Severity == "high" ? "sev-high" : "sev-medium";
-                sb.AppendLine($"<tr><td><span class=\"pill {sevCss}\">{E(t.Severity.ToUpperInvariant())}</span></td><td><strong>{E(t.Title)}</strong><div class=\"muted\">{E(t.ActionHint)}</div></td><td>{E(t.Subcategory)}</td><td class=\"mono\">{E(t.Path)}</td></tr>");
+                sb.AppendLine($"<tr><td><span class=\"pill {sevCss}\">{E(t.Severity.ToUpperInvariant())}</span></td><td><strong>{E(FindingText.Localize(t.Title, tr))}</strong><div class=\"muted\">{E(FindingText.Localize(t.ActionHint, tr))}</div></td><td>{E(FindingText.Localize(t.Subcategory, tr))}</td><td class=\"mono\">{E(t.Path)}</td></tr>");
             }
             sb.AppendLine("</tbody></table>");
         }
@@ -163,7 +169,7 @@ internal static class ReportExporter
         sb.AppendLine($"<table><thead><tr><th>{(tr ? "Toplayıcı" : "Collector")}</th><th>{(tr ? "Durum" : "Status")}</th><th>{(tr ? "Kayıt" : "Items")}</th><th>{(tr ? "Açıklama" : "Notes")}</th></tr></thead><tbody>");
         foreach (var c in record.Analysis.Coverage)
         {
-            sb.AppendLine($"<tr><td><strong>{E(c.Title)}</strong> <span class=\"mono muted\">({E(c.Id)})</span></td><td><span class=\"pill\">{E(EvidenceAnalysis.StatusLabel(c.Status))}</span></td><td>{c.Count}</td><td class=\"muted\">{E(c.Explanation)}</td></tr>");
+            sb.AppendLine($"<tr><td><strong>{E(ShellHelpers.LocalizeSource(c.Title, tr))}</strong> <span class=\"mono muted\">({E(c.Id)})</span></td><td><span class=\"pill\">{E(tr ? ShellHelpers.GetCollectorStatusVisual(c.Status).Label : EvidenceAnalysis.StatusLabel(c.Status))}</span></td><td>{c.Count}</td><td class=\"muted\">{E(FindingText.Localize(c.Explanation, tr))}</td></tr>");
         }
         sb.AppendLine("</tbody></table></div>");
 
@@ -187,25 +193,27 @@ internal static class ReportExporter
         return sb.ToString();
     }
 
-    internal static string ToMarkdown(StoredScanRecord record, string language = "en")
+    internal static string ToMarkdown(StoredScanRecord record, string language = "en", bool redact = false,
+        string? userName = null, string? machineName = null)
     {
         ArgumentNullException.ThrowIfNull(record);
+        var scrub = redact ? Scrubber(record.MachineName, userName, machineName) : static value => value;
         var tr = string.Equals(language, "tr", StringComparison.OrdinalIgnoreCase);
         var triage = SmartTriage.Evaluate(record.Report, record.Analysis);
         var usb = UsbForensics.Analyze(record.Report);
 
-        static string MdCell(string? v) => (v ?? "").Replace("|", "\\|", StringComparison.Ordinal).Replace("\r", " ", StringComparison.Ordinal).Replace("\n", " ", StringComparison.Ordinal);
+        string MdCell(string? v) => scrub(v ?? "").Replace("|", "\\|", StringComparison.Ordinal).Replace("\r", " ", StringComparison.Ordinal).Replace("\n", " ", StringComparison.Ordinal);
 
         var sb = new StringBuilder(4096);
         sb.AppendLine($"# FOSHEPTIC — {(tr ? "Sistem Tarama ve Sınıflandırma Raporu" : "Windows System Scan & Classification Report")}");
         sb.AppendLine();
         sb.AppendLine($"- **ID:** `{record.Id}`");
-        sb.AppendLine($"- **{(tr ? "Bilgisayar" : "Machine")}:** `{record.MachineName}`");
+        sb.AppendLine($"- **{(tr ? "Bilgisayar" : "Machine")}:** `{scrub(record.MachineName)}`");
         sb.AppendLine($"- **{(tr ? "Tarih" : "Timestamp")}:** {record.CreatedAt.ToLocalTime():yyyy-MM-dd HH:mm:ss}");
         sb.AppendLine($"- **{(tr ? "Süre" : "Duration")}:** {Math.Round(record.DurationMs / 1000.0, 2).ToString(CultureInfo.InvariantCulture)}s");
         sb.AppendLine($"- **{(tr ? "Karar" : "Verdict")}:** **{ShellHelpers.LocalizeVerdictTitle(triage.VerdictLabel, tr)}** (`{triage.RiskScore}/100`)");
         sb.AppendLine($"- **{(tr ? "Sınıflandırma" : "Classification Breakdown")}:** {triage.WindowsOsCount} OS | {triage.TrustedThirdPartyCount} {(tr ? "Güvenilir 3. Parti" : "Trusted 3rd-Party")} | {triage.UnsignedSoftwareCount} {(tr ? "İmzasız" : "Unsigned")} | {triage.SystemUtilityCount} {(tr ? "Araç" : "Utilities")} | {triage.SuspiciousCount} {(tr ? "Şüpheli" : "Suspicious")}");
-        sb.AppendLine($"- **{(tr ? "Özet" : "Summary")}:** {ShellHelpers.LocalizeVerdictSummary(triage.VerdictSummary, record.EvidenceCount, triage.SuspiciousCount, tr)}");
+        sb.AppendLine($"- **{(tr ? "Özet" : "Summary")}:** {scrub(ShellHelpers.LocalizeVerdictSummary(triage.VerdictSummary, record.EvidenceCount, triage.SuspiciousCount, tr))}");
         sb.AppendLine();
 
         sb.AppendLine($"## {(tr ? "Şüpheli & Anomali Bulguları" : "Suspicious & Anomalous Findings")} ({triage.SuspiciousFindings.Count})");
@@ -258,11 +266,11 @@ internal static class ReportExporter
         return sb.ToString();
     }
 
-    internal static void ExportHtmlToFile(StoredScanRecord record, string path, string language = "en") =>
-        WriteAtomicText(path, ToHtml(record, language));
+    internal static void ExportHtmlToFile(StoredScanRecord record, string path, string language = "en", bool redact = false) =>
+        WriteAtomicText(path, ToHtml(record, language, redact));
 
-    internal static void ExportMarkdownToFile(StoredScanRecord record, string path, string language = "en") =>
-        WriteAtomicText(path, ToMarkdown(record, language));
+    internal static void ExportMarkdownToFile(StoredScanRecord record, string path, string language = "en", bool redact = false) =>
+        WriteAtomicText(path, ToMarkdown(record, language, redact));
 
     internal static string ToJson(StoredScanRecord record)
     {
@@ -276,21 +284,40 @@ internal static class ReportExporter
     internal static string ToRedactedJson(StoredScanRecord record, string? userName = null, string? machineName = null)
     {
         ArgumentNullException.ThrowIfNull(record);
-        var json = JsonSerializer.Serialize(record, JsonOptions);
-        return PiiRedactor.Redact(
-            json,
-            userName ?? Environment.UserName,
-            machineName ?? Environment.MachineName);
+        return SerializeRedacted(record, Scrubber(record.MachineName, userName, machineName));
     }
 
     internal static string ToRedactedJson(ScanReport report, string? userName = null, string? machineName = null)
     {
         ArgumentNullException.ThrowIfNull(report);
-        var json = JsonSerializer.Serialize(report, JsonOptions);
-        return PiiRedactor.Redact(
-            json,
-            userName ?? Environment.UserName,
-            machineName ?? Environment.MachineName);
+        return SerializeRedacted(report, Scrubber(null, userName, machineName));
+    }
+
+    private static string SerializeRedacted<T>(T value, Func<string, string> scrub)
+    {
+        var node = JsonSerializer.SerializeToNode(value, JsonOptions)!;
+        ScrubStrings(node, scrub);
+        return node.ToJsonString(RedactedJsonOptions);
+    }
+
+    private static void ScrubStrings(JsonNode node, Func<string, string> scrub)
+    {
+        if (node is JsonObject map)
+        {
+            foreach (var (key, child) in map.ToList())
+            {
+                if (child is JsonValue leaf && leaf.TryGetValue<string>(out var text)) map[key] = scrub(text);
+                else if (child is not null) ScrubStrings(child, scrub);
+            }
+        }
+        else if (node is JsonArray list)
+        {
+            for (var i = 0; i < list.Count; i++)
+            {
+                if (list[i] is JsonValue leaf && leaf.TryGetValue<string>(out var text)) list[i] = scrub(text);
+                else if (list[i] is { } child) ScrubStrings(child, scrub);
+            }
+        }
     }
 
     internal static void ExportRedactedJson(StoredScanRecord record, string path, string? userName = null, string? machineName = null) =>

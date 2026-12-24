@@ -334,6 +334,23 @@ public sealed class NetworkAndDnsTool
         }
     }
 
+    /// <summary>Restored adapters leave the backup, so the next change captures the servers in use at that time.</summary>
+    private void ForgetRestoredAdapters(DnsBackupState backup, IReadOnlyList<DnsAdapterBackupEntry> restored)
+    {
+        var left = backup.Adapters
+            .Where(a => !restored.Any(r => r.InterfaceName.Equals(a.InterfaceName, StringComparison.OrdinalIgnoreCase)))
+            .ToList();
+        try
+        {
+            if (left.Count > 0) SaveDnsBackup(backup with { Adapters = left });
+            else File.Move(BackupPath, BackupPath + ".restored", overwrite: true);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // The servers are already restored; a leftover backup only offers the same undo again.
+        }
+    }
+
     public void SaveDnsBackup(DnsBackupState state)
     {
         ArgumentNullException.ThrowIfNull(state);
@@ -357,11 +374,11 @@ public sealed class NetworkAndDnsTool
     public NetworkOperationResult ApplyCustomDns(string interfaceName, string primaryIpv4, string? secondaryIpv4 = null)
     {
         if (string.IsNullOrWhiteSpace(interfaceName))
-            return new NetworkOperationResult(false, "Network interface name is required.");
+            return new NetworkOperationResult(false, UiText.Pick("Ağ bağdaştırıcısı seçilmedi.", "Network interface name is required."));
         if (!IsValidIpv4(primaryIpv4))
-            return new NetworkOperationResult(false, "Primary DNS must be a valid IPv4 address.");
+            return new NetworkOperationResult(false, UiText.Pick("Birincil DNS geçerli bir IPv4 adresi olmalı.", "Primary DNS must be a valid IPv4 address."));
         if (!string.IsNullOrWhiteSpace(secondaryIpv4) && !IsValidIpv4(secondaryIpv4))
-            return new NetworkOperationResult(false, "Secondary DNS must be a valid IPv4 address.");
+            return new NetworkOperationResult(false, UiText.Pick("İkincil DNS geçerli bir IPv4 adresi olmalı.", "Secondary DNS must be a valid IPv4 address."));
 
         CaptureAndSaveDnsBackup(overwrite: false);
 
@@ -376,25 +393,32 @@ public sealed class NetworkAndDnsTool
             return new NetworkOperationResult(
                 false,
                 string.IsNullOrWhiteSpace(err1)
-                    ? "Failed to set primary DNS (administrator privileges may be required)."
+                    ? UiText.Pick("Birincil DNS değiştirilemedi (yönetici izni gerekebilir).", "Failed to set primary DNS (administrator privileges may be required).")
                     : err1.Trim());
         }
 
         if (!string.IsNullOrWhiteSpace(secondaryIpv4))
         {
-            _runTool(
+            var (ok2, out2, err2) = _runTool(
                 "netsh.exe",
                 $"interface ipv4 add dnsservers name=\"{safeName}\" address={secondaryIpv4.Trim()} index=2 validate=no",
                 4000);
+            if (!ok2)
+            {
+                var detail = (string.IsNullOrWhiteSpace(err2) ? out2 : err2).Trim();
+                return new NetworkOperationResult(false, UiText.Pick(
+                    $"\"{safeName}\": birincil DNS ayarlandı ({primaryIpv4.Trim()}), ikincil DNS ({secondaryIpv4.Trim()}) ayarlanamadı. {detail}",
+                    $"\"{safeName}\": the primary DNS was set ({primaryIpv4.Trim()}), but the secondary DNS ({secondaryIpv4.Trim()}) failed. {detail}").TrimEnd());
+            }
         }
 
-        return new NetworkOperationResult(true, $"DNS updated on \"{safeName}\" ({primaryIpv4.Trim()}).");
+        return new NetworkOperationResult(true, UiText.Pick($"\"{safeName}\" için DNS değiştirildi ({primaryIpv4.Trim()}).", $"DNS updated on \"{safeName}\" ({primaryIpv4.Trim()})."));
     }
 
     public NetworkOperationResult RestoreDhcpDns(string interfaceName)
     {
         if (string.IsNullOrWhiteSpace(interfaceName))
-            return new NetworkOperationResult(false, "Network interface name is required.");
+            return new NetworkOperationResult(false, UiText.Pick("Ağ bağdaştırıcısı seçilmedi.", "Network interface name is required."));
 
         var safeName = interfaceName.Replace("\"", string.Empty, StringComparison.Ordinal).Trim();
         var (ok, _, err) = _runTool(
@@ -403,8 +427,8 @@ public sealed class NetworkAndDnsTool
             4000);
 
         return ok
-            ? new NetworkOperationResult(true, $"Restored automatic (DHCP) DNS on \"{safeName}\".")
-            : new NetworkOperationResult(false, string.IsNullOrWhiteSpace(err) ? "Failed to restore DHCP DNS." : err.Trim());
+            ? new NetworkOperationResult(true, UiText.Pick($"\"{safeName}\" yeniden otomatik (DHCP) DNS kullanıyor.", $"Restored automatic (DHCP) DNS on \"{safeName}\"."))
+            : new NetworkOperationResult(false, string.IsNullOrWhiteSpace(err) ? UiText.Pick("Otomatik (DHCP) DNS'e dönülemedi.", "Failed to restore DHCP DNS.") : err.Trim());
     }
 
     /// <summary>
@@ -458,6 +482,8 @@ public sealed class NetworkAndDnsTool
             }
         }
 
+        if (errors.Count == 0) ForgetRestoredAdapters(backup!, entries);
+
         return errors.Count == 0
             ? new NetworkOperationResult(true, UiText.Pick(
                 $"Önceki DNS ayarları geri yüklendi ({string.Join(" | ", restored)}).",
@@ -489,8 +515,8 @@ public sealed class NetworkAndDnsTool
 
         var allOk = steps.All(s => s.Success);
         var summary = allOk
-            ? "Network repair completed (DNS cache, Winsock, ARP cache). A reboot is recommended for Winsock changes."
-            : "Network repair finished with some steps requiring administrator privileges.";
+            ? UiText.Pick("Ağ onarımı bitti (DNS önbelleği, Winsock, ARP). Winsock için bilgisayarı yeniden başlatın.", "Network repair completed (DNS cache, Winsock, ARP cache). A reboot is recommended for Winsock changes.")
+            : UiText.Pick("Ağ onarımı bitti ama bazı adımlar yönetici izni istiyor.", "Network repair finished with some steps requiring administrator privileges.");
 
         return new NetworkRepairResult(allOk, RebootRecommended: winsockOk, steps, summary);
     }
@@ -549,7 +575,7 @@ public sealed class NetworkAndDnsTool
             };
             using var proc = Process.Start(psi);
             if (proc is null)
-                return (false, string.Empty, "Failed to start system utility.");
+                return (false, string.Empty, UiText.Pick("Windows aracı başlatılamadı.", "Failed to start system utility."));
 
             var stdout = proc.StandardOutput.ReadToEnd();
             var stderr = proc.StandardError.ReadToEnd();

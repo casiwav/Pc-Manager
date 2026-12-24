@@ -5,6 +5,7 @@ using System.Runtime.InteropServices;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using Microsoft.Win32;
+using Fosheptic.Scanner.UI;
 
 namespace Fosheptic.Scanner.SystemTools;
 
@@ -14,6 +15,9 @@ internal sealed record PowerPlanInfo(Guid Guid, string Name, bool IsActive);
 internal sealed record PerfBackupState(DateTimeOffset SavedAt, string? PreviousPowerPlanGuid, int? PreviousAutoGameMode, int? PreviousHwSchMode)
 {
     public PrivacyBackupState? PrivacyBackup { get; init; }
+
+    /// <summary>What the app really changed since the capture. Null in backups from older versions.</summary>
+    public IReadOnlyList<string>? ChangedSettings { get; init; }
 }
 internal sealed record RamTrimResult(int ProcessesTrimmed, long FreedWorkingSetBytes);
 internal sealed record PerfOperationOutcome(bool Success, string Message);
@@ -44,13 +48,22 @@ internal sealed partial class PerformanceOptimizer
 
     private readonly IPrivacyRegistryStore _registry;
 
+    private const string PowerPlanSetting = "power-plan";
+    private const string GameModeSetting = "game-mode";
+    private const string HagsSetting = "hags";
+    internal const string PrivacySetting = "privacy";
+
+    private readonly Func<string, string, (bool Success, string StdOut, string StdErr)> _runTool;
+
     internal string BackupPath { get; }
 
     internal PerformanceOptimizer(
         string? backupPath = null,
         IReadOnlyList<(string Id, string Label, string Path)>? cacheTargetsOverride = null,
-        IPrivacyRegistryStore? registryStore = null)
+        IPrivacyRegistryStore? registryStore = null,
+        Func<string, string, (bool Success, string StdOut, string StdErr)>? toolRunner = null)
     {
+        _runTool = toolRunner ?? ((exe, args) => RunSystemTool(exe, args, 3000));
         _registry = registryStore ?? WindowsPrivacyRegistryStore.Instance;
         BackupPath = string.IsNullOrWhiteSpace(backupPath)
             ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "FOSHEPTIC", "backups", "perf-backup.json")
@@ -137,7 +150,8 @@ internal sealed partial class PerformanceOptimizer
     internal CacheCleanResult CleanCaches(
         IEnumerable<string>? categoryIds = null,
         bool protectGameShaderCaches = false,
-        IReadOnlyList<string>? excludedEntries = null)
+        IReadOnlyList<string>? excludedEntries = null,
+        DateTime? olderThanUtc = null)
     {
         var selected = categoryIds is null
             ? null
@@ -154,7 +168,7 @@ internal sealed partial class PerformanceOptimizer
             if (CacheExclusionPolicy.IsExcluded(id, label, null, path, protectGameShaderCaches, excludedEntries)) continue;
             if (IsProtectedSystemPath(path) || !Directory.Exists(path)) continue;
 
-            var (catBytes, catDeleted, catSkipped) = CleanDirectoryContents(path, protectGameShaderCaches, excludedEntries);
+            var (catBytes, catDeleted, catSkipped) = CleanDirectoryContents(path, protectGameShaderCaches, excludedEntries, olderThanUtc);
             freedBytes += catBytes;
             deletedFiles += catDeleted;
             skippedLocked += catSkipped;
@@ -163,6 +177,20 @@ internal sealed partial class PerformanceOptimizer
 
         return new(freedBytes, deletedFiles, skippedLocked, cleaned);
     }
+
+    private static readonly string[] BoostCategories = ["user-temp", "windows-temp"];
+    private static readonly string[] CrashDumpExtensions = [".dmp", ".mdmp", ".hdmp"];
+    private static readonly TimeSpan BoostMinimumAge = TimeSpan.FromHours(24);
+
+    /// <summary>
+    /// The one-click path: only temporary files older than a day. No crash dumps and no shader caches.
+    /// </summary>
+    internal CacheCleanResult CleanCachesForBoost(IReadOnlyList<string>? excludedEntries = null, DateTime? nowUtc = null) =>
+        CleanCaches(
+            BoostCategories,
+            protectGameShaderCaches: true,
+            excludedEntries,
+            olderThanUtc: (nowUtc ?? DateTime.UtcNow) - BoostMinimumAge);
 
     internal static bool IsProtectedSystemPath(string? path)
     {
@@ -193,17 +221,18 @@ internal sealed partial class PerformanceOptimizer
 
     internal IReadOnlyList<PowerPlanInfo> GetPowerPlans()
     {
-        var (ok, output, _) = RunSystemTool("powercfg.exe", "/list", 3000);
+        var (ok, output, _) = _runTool("powercfg.exe", "/list");
         return ok ? ParsePowerCfgList(output) : [];
     }
 
     internal PerfOperationOutcome SetPowerPlan(Guid targetGuid)
     {
         EnsureBackupSaved();
-        var (ok, _, err) = RunSystemTool("powercfg.exe", $"/setactive {targetGuid:D}", 3000);
+        var (ok, _, err) = _runTool("powercfg.exe", $"/setactive {targetGuid:D}");
+        if (ok) MarkChanged(PowerPlanSetting);
         return ok
-            ? new(true, $"Active Windows power plan changed ({targetGuid:D}).")
-            : new(false, string.IsNullOrWhiteSpace(err) ? "Failed to switch power plan." : err.Trim());
+            ? new(true, UiText.Pick($"Etkin güç planı değiştirildi ({targetGuid:D}).", $"Active Windows power plan changed ({targetGuid:D})."))
+            : new(false, string.IsNullOrWhiteSpace(err) ? UiText.Pick("Güç planı değiştirilemedi.", "Failed to switch power plan.") : err.Trim());
     }
 
     internal PerfOperationOutcome ActivatePresetPlan(string preset)
@@ -222,14 +251,14 @@ internal sealed partial class PerformanceOptimizer
             if (existing is not null)
                 return SetPowerPlan(existing.Guid);
 
-            var (ok, output, err) = RunSystemTool("powercfg.exe", $"-duplicatescheme {UltimatePerformancePlanGuid:D}", 3000);
+            var (ok, output, err) = _runTool("powercfg.exe", $"-duplicatescheme {UltimatePerformancePlanGuid:D}");
             if (!ok)
-                return new(false, string.IsNullOrWhiteSpace(err) ? "Failed to create Ultimate Performance scheme." : err.Trim());
+                return new(false, string.IsNullOrWhiteSpace(err) ? UiText.Pick("Nihai Performans planı oluşturulamadı.", "Failed to create Ultimate Performance scheme.") : err.Trim());
             var m = GuidOnlyRegex().Match(output);
             var createdGuid = m.Success && Guid.TryParse(m.Groups[1].Value, out var parsed) ? parsed : UltimatePerformancePlanGuid;
             return SetPowerPlan(createdGuid);
         }
-        return new(false, "Unknown power plan preset.");
+        return new(false, UiText.Pick("Bilinmeyen güç planı.", "Unknown power plan preset."));
     }
 
     internal static bool? GetGameModeEnabled()
@@ -248,16 +277,10 @@ internal sealed partial class PerformanceOptimizer
     {
         if (!OperatingSystem.IsWindows()) return new(false, "Supported on Windows only.");
         EnsureBackupSaved();
-        try
-        {
-            using var key = Registry.CurrentUser.CreateSubKey(GameBarSubKey);
-            key.SetValue(GameBarValue, enabled ? 1 : 0, RegistryValueKind.DWord);
-            return new(true, enabled ? "Windows Game Mode enabled." : "Windows Game Mode disabled.");
-        }
-        catch (Exception ex) when (ex is UnauthorizedAccessException or IOException)
-        {
-            return new(false, "Unable to update Game Mode: " + ex.Message);
-        }
+        if (!_registry.TryWriteDword(localMachine: false, GameBarSubKey, GameBarValue, enabled ? 1 : 0, out var error))
+            return new(false, "Unable to update Game Mode: " + error);
+        MarkChanged(GameModeSetting);
+        return new(true, enabled ? UiText.Pick("Windows Oyun Modu açıldı.", "Windows Game Mode enabled.") : UiText.Pick("Windows Oyun Modu kapatıldı.", "Windows Game Mode disabled."));
     }
 
     internal static bool? GetHagsEnabled()
@@ -276,19 +299,12 @@ internal sealed partial class PerformanceOptimizer
     {
         if (!OperatingSystem.IsWindows()) return new(false, "Supported on Windows only.");
         EnsureBackupSaved();
-        try
-        {
-            using var key = Registry.LocalMachine.OpenSubKey(HagsSubKey, writable: true)
-                            ?? Registry.LocalMachine.CreateSubKey(HagsSubKey);
-            key.SetValue(HagsValue, enabled ? 2 : 1, RegistryValueKind.DWord);
-            return new(true, enabled
-                ? "Hardware-Accelerated GPU Scheduling (HAGS) enabled (reboot required)."
-                : "Hardware-Accelerated GPU Scheduling (HAGS) disabled (reboot required).");
-        }
-        catch (Exception ex) when (ex is UnauthorizedAccessException or System.Security.SecurityException or IOException)
-        {
-            return new(false, "Administrator privileges are required to modify HAGS.");
-        }
+        if (!_registry.TryWriteDword(localMachine: true, HagsSubKey, HagsValue, enabled ? 2 : 1, out _))
+            return new(false, UiText.Pick("HAGS ayarını değiştirmek yönetici izni ister.", "Administrator privileges are required to modify HAGS."));
+        MarkChanged(HagsSetting);
+        return new(true, enabled
+            ? "Hardware-Accelerated GPU Scheduling (HAGS) enabled (reboot required)."
+            : "Hardware-Accelerated GPU Scheduling (HAGS) disabled (reboot required).");
     }
 
     internal static RamTrimResult TrimWorkingSets()
@@ -342,9 +358,9 @@ internal sealed partial class PerformanceOptimizer
             if (!OperatingSystem.IsWindows()) return new PerfOperationOutcome(false, "Supported on Windows only.");
             var (ok, stdout, stderr) = RunSystemTool("ipconfig.exe", "/flushdns", 3000, token);
             if (ok)
-                return new PerfOperationOutcome(true, "Windows DNS resolver cache flushed successfully.");
+                return new PerfOperationOutcome(true, UiText.Pick("DNS önbelleği boşaltıldı.", "Windows DNS resolver cache flushed successfully."));
             var detail = string.IsNullOrWhiteSpace(stderr) ? stdout : stderr;
-            return new PerfOperationOutcome(false, string.IsNullOrWhiteSpace(detail) ? "Failed to flush DNS cache." : detail.Trim());
+            return new PerfOperationOutcome(false, string.IsNullOrWhiteSpace(detail) ? UiText.Pick("DNS önbelleği boşaltılamadı.", "Failed to flush DNS cache.") : detail.Trim());
         }, token);
 
     internal PerfBackupState? ReadBackup()
@@ -373,18 +389,14 @@ internal sealed partial class PerformanceOptimizer
         var active = GetPowerPlans().FirstOrDefault(p => p.IsActive);
         if (active is not null) activePlan = active.Guid.ToString("D");
 
-        int? gameMode = null;
-        int? hags = null;
-        if (OperatingSystem.IsWindows())
-        {
-            try { using var k = Registry.CurrentUser.OpenSubKey(GameBarSubKey); if (k?.GetValue(GameBarValue) is int gm) gameMode = gm; } catch { }
-            try { using var k = Registry.LocalMachine.OpenSubKey(HagsSubKey); if (k?.GetValue(HagsValue) is int hg) hags = hg; } catch { }
-        }
+        var gameMode = _registry.ReadDword(localMachine: false, GameBarSubKey, GameBarValue).Value;
+        var hags = _registry.ReadDword(localMachine: true, HagsSubKey, HagsValue).Value;
 
-        var privacy = PrivacyAndHostsManager.CaptureCurrentPrivacyState();
+        var privacy = PrivacyAndHostsManager.CaptureCurrentPrivacyState(_registry);
         var state = new PerfBackupState(DateTimeOffset.UtcNow, activePlan, gameMode, hags)
         {
-            PrivacyBackup = privacy
+            PrivacyBackup = privacy,
+            ChangedSettings = []
         };
         WriteBackup(state);
         return state;
@@ -410,14 +422,17 @@ internal sealed partial class PerformanceOptimizer
     internal PerfOperationOutcome RestoreBackup()
     {
         var backup = ReadBackup();
-        if (backup is null) return new(false, "No saved performance baseline backup found.");
+        if (backup is null) return new(false, UiText.Pick("Kayıtlı performans yedeği yok.", "No saved performance baseline backup found."));
 
         var notes = new List<string>();
         var okAll = true;
 
-        if (!string.IsNullOrWhiteSpace(backup.PreviousPowerPlanGuid) && Guid.TryParse(backup.PreviousPowerPlanGuid, out var guid))
+        // Older backups have no change list: everything they captured is restored.
+        bool Changed(string setting) => backup.ChangedSettings?.Contains(setting) ?? true;
+
+        if (Changed(PowerPlanSetting) && !string.IsNullOrWhiteSpace(backup.PreviousPowerPlanGuid) && Guid.TryParse(backup.PreviousPowerPlanGuid, out var guid))
         {
-            var (ok, _, _) = RunSystemTool("powercfg.exe", $"/setactive {guid:D}", 3000);
+            var (ok, _, _) = _runTool("powercfg.exe", $"/setactive {guid:D}");
             if (!ok) okAll = false;
             else notes.Add("Power Plan");
         }
@@ -425,17 +440,23 @@ internal sealed partial class PerformanceOptimizer
         if (OperatingSystem.IsWindows())
         {
             // null means the value did not exist when the backup was taken, so ours has to go.
-            if (RestoreDword(localMachine: false, GameBarSubKey, GameBarValue, backup.PreviousAutoGameMode))
-                notes.Add("Game Mode");
-            else
-                okAll = false;
+            if (Changed(GameModeSetting))
+            {
+                if (RestoreDword(localMachine: false, GameBarSubKey, GameBarValue, backup.PreviousAutoGameMode))
+                    notes.Add("Game Mode");
+                else
+                    okAll = false;
+            }
 
-            if (RestoreDword(localMachine: true, HagsSubKey, HagsValue, backup.PreviousHwSchMode))
-                notes.Add("HAGS");
-            else
-                okAll = false;
+            if (Changed(HagsSetting))
+            {
+                if (RestoreDword(localMachine: true, HagsSubKey, HagsValue, backup.PreviousHwSchMode))
+                    notes.Add("HAGS");
+                else
+                    okAll = false;
+            }
 
-            if (backup.PrivacyBackup is not null)
+            if (Changed(PrivacySetting) && backup.PrivacyBackup is not null)
             {
                 var (privOk, privNotes) = PrivacyAndHostsManager.RestorePrivacyState(backup.PrivacyBackup, _registry);
                 if (!privOk) okAll = false;
@@ -443,9 +464,38 @@ internal sealed partial class PerformanceOptimizer
             }
         }
 
-        return new(okAll, notes.Count > 0
+        if (!okAll)
+        {
+            // The backup stays so the restore can be tried again.
+            return new(false, notes.Count > 0
+                ? $"Only part of the baseline was restored ({string.Join(", ", notes)})."
+                : "Could not restore previous settings.");
+        }
+
+        RetireBackup();
+        return new(true, notes.Count > 0
             ? $"Previous baseline restored ({string.Join(", ", notes)})."
-            : "Could not restore previous settings.");
+            : "Nothing had been changed, so there was nothing to restore.");
+    }
+
+    // Kept beside the backup for reference; the next change captures a fresh baseline.
+    private void RetireBackup()
+    {
+        try
+        {
+            File.Move(BackupPath, BackupPath + ".restored", overwrite: true);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            Entry.WriteCrashLog("PerfBackup.Retire", ex);
+        }
+    }
+
+    internal void MarkChanged(string setting)
+    {
+        var backup = ReadBackup();
+        if (backup?.ChangedSettings is not { } changed || changed.Contains(setting)) return;
+        WriteBackup(backup with { ChangedSettings = [.. changed, setting] });
     }
 
     private bool RestoreDword(bool localMachine, string subKey, string valueName, int? previous)
@@ -520,7 +570,8 @@ internal sealed partial class PerformanceOptimizer
     private static (long Freed, int Deleted, int Skipped) CleanDirectoryContents(
         string dir,
         bool protectGameShaderCaches = false,
-        IReadOnlyList<string>? excludedEntries = null)
+        IReadOnlyList<string>? excludedEntries = null,
+        DateTime? olderThanUtc = null)
     {
         if (IsReparsePoint(dir)) return (0, 0, 0);
         long freed = 0;
@@ -549,6 +600,14 @@ internal sealed partial class PerformanceOptimizer
                         skipped++;
                         continue;
                     }
+                    // Unpacked files keep old write times, so the creation time must be old as well.
+                    if (olderThanUtc is { } cutoff &&
+                        (fi.LastWriteTimeUtc > cutoff || fi.CreationTimeUtc > cutoff ||
+                         CrashDumpExtensions.Contains(fi.Extension, StringComparer.OrdinalIgnoreCase)))
+                    {
+                        skipped++;
+                        continue;
+                    }
                     var len = fi.Length;
                     fi.IsReadOnly = false;
                     fi.Delete();
@@ -568,6 +627,7 @@ internal sealed partial class PerformanceOptimizer
                         continue;
                     var di = new DirectoryInfo(sub);
                     if ((di.Attributes & FileAttributes.ReparsePoint) != 0) continue;
+                    if (olderThanUtc is { } cutoff && di.CreationTimeUtc > cutoff) continue;
                     Directory.Delete(sub, false);
                 }
                 catch { }
@@ -592,7 +652,7 @@ internal sealed partial class PerformanceOptimizer
                 WorkingDirectory = Environment.SystemDirectory
             };
             using var proc = Process.Start(psi);
-            if (proc is null) return (false, "", "Failed to start system utility.");
+            if (proc is null) return (false, "", UiText.Pick("Windows aracı başlatılamadı.", "Failed to start system utility."));
             var stdoutTask = proc.StandardOutput.ReadToEndAsync(token);
             var stderrTask = proc.StandardError.ReadToEndAsync(token);
             if (!proc.WaitForExit(timeoutMs))

@@ -62,20 +62,20 @@ internal static partial class FindingCleaner
     {
         if (string.IsNullOrWhiteSpace(path))
         {
-            reason = "No target file path was provided.";
+            reason = UiText.Pick("Dosya yolu yok.", "No target file path was provided.");
             return false;
         }
 
         var trimmed = path.Trim().Trim('"');
         if (trimmed.Any(char.IsControl))
         {
-            reason = "Target path contains invalid control characters.";
+            reason = UiText.Pick("Yol geçersiz karakter içeriyor.", "Target path contains invalid control characters.");
             return false;
         }
 
         if (!Path.IsPathRooted(trimmed))
         {
-            reason = "Only full rooted file paths can be cleaned.";
+            reason = UiText.Pick("Yalnızca tam dosya yolları temizlenebilir.", "Only full rooted file paths can be cleaned.");
             return false;
         }
 
@@ -86,25 +86,25 @@ internal static partial class FindingCleaner
         }
         catch (Exception ex)
         {
-            reason = $"Invalid file path: {ex.Message}";
+            reason = UiText.Pick($"Geçersiz dosya yolu: {ex.Message}", $"Invalid file path: {ex.Message}");
             return false;
         }
 
         if (normalized.Length <= 3 || normalized.EndsWith(':'))
         {
-            reason = "Drive roots cannot be deleted.";
+            reason = UiText.Pick("Sürücünün kendisi silinemez.", "Drive roots cannot be deleted.");
             return false;
         }
 
         if (FileTrust.IsWindowsSystemDirectoryPath(normalized))
         {
-            reason = "Protected Windows OS directory files cannot be deleted.";
+            reason = UiText.Pick("Windows sistem dosyaları silinemez.", "Protected Windows OS directory files cannot be deleted.");
             return false;
         }
 
         if (IsUnderProtectedWindowsPath(normalized))
         {
-            reason = "Protected Windows system paths cannot be deleted.";
+            reason = UiText.Pick("Windows sistem klasörleri silinemez.", "Protected Windows system paths cannot be deleted.");
             return false;
         }
 
@@ -113,23 +113,23 @@ internal static partial class FindingCleaner
             (normalized.Equals(appBase, StringComparison.OrdinalIgnoreCase) ||
              normalized.StartsWith(appBase + "\\", StringComparison.OrdinalIgnoreCase)))
         {
-            reason = "Fosheptic application files cannot be deleted.";
+            reason = UiText.Pick("Fosheptic'in kendi dosyaları silinemez.", "Fosheptic application files cannot be deleted.");
             return false;
         }
 
         if (!File.Exists(normalized) && !Directory.Exists(normalized))
         {
-            reason = "Target path does not exist on disk.";
+            reason = UiText.Pick("Dosya diskte yok.", "Target path does not exist on disk.");
             return false;
         }
 
         if (HasReparsePointInChain(normalized))
         {
-            reason = "Symbolic links and NTFS junctions are blocked for safety.";
+            reason = UiText.Pick("Güvenlik için bağlantılar silinmez.", "Symbolic links and NTFS junctions are blocked for safety.");
             return false;
         }
 
-        reason = "Safe to move to Windows Recycle Bin.";
+        reason = UiText.Pick("Geri Dönüşüm Kutusu'na taşınabilir.", "Safe to move to Windows Recycle Bin.");
         return true;
     }
 
@@ -158,7 +158,7 @@ internal static partial class FindingCleaner
     {
         if (cls == FileClassification.WindowsOS)
         {
-            reason = "Windows OS execution traces are protected and cannot be cleaned.";
+            reason = UiText.Pick("Windows'un kendi çalıştırma izleri korunur, temizlenemez.", "Windows OS execution traces are protected and cannot be cleaned.");
             return false;
         }
 
@@ -167,14 +167,14 @@ internal static partial class FindingCleaner
             var trimmedPath = path.Trim().Trim('"');
             if (trimmedPath.Any(char.IsControl))
             {
-                reason = "Trace path contains invalid control characters.";
+                reason = UiText.Pick("İz yolu geçersiz karakter içeriyor.", "Trace path contains invalid control characters.");
                 return false;
             }
 
             if (FileTrust.IsWindowsSystemDirectoryPath(trimmedPath) ||
                 (Path.IsPathRooted(trimmedPath) && IsUnderProtectedWindowsPath(TryNormalize(trimmedPath))))
             {
-                reason = "Protected Windows directory traces cannot be cleaned.";
+                reason = UiText.Pick("Windows klasörüne ait izler temizlenemez.", "Protected Windows directory traces cannot be cleaned.");
                 return false;
             }
         }
@@ -182,17 +182,17 @@ internal static partial class FindingCleaner
         var baseName = ExtractTraceBaseName(path, name);
         if (string.IsNullOrWhiteSpace(baseName) || baseName.Length < 2)
         {
-            reason = "No valid executable or artifact name found for trace cleanup.";
+            reason = UiText.Pick("Temizlenecek geçerli bir dosya adı yok.", "No valid executable or artifact name found for trace cleanup.");
             return false;
         }
 
         if (ProtectedSystemBaseNames.Contains(baseName))
         {
-            reason = $"System binary trace '{baseName}' is protected.";
+            reason = UiText.Pick($"'{baseName}' bir Windows dosyası, izi korunur.", $"System binary trace '{baseName}' is protected.");
             return false;
         }
 
-        reason = "Safe to clean matching Prefetch, Recent shortcut, and historical trace records.";
+        reason = UiText.Pick("Eşleşen Prefetch, son kullanılanlar ve geçmiş kayıtları temizlenebilir.", "Safe to clean matching Prefetch, Recent shortcut, and historical trace records.");
         return true;
     }
 
@@ -228,7 +228,9 @@ internal static partial class FindingCleaner
         var traceKey = BuildTraceKey(path, name, source);
         RecordCleanedTrace(tracesPath, new CleanedTraceEntry(traceKey, baseName, source, path, DateTimeOffset.UtcNow));
 
-        var msg = $"Trace cleaned for '{baseName}': {recycledPrefetch} Prefetch, {recycledRecent} Recent shortcut(s) recycled{(skipped > 0 ? $", {skipped} skipped" : "")}; marked cleared in cleaned-traces.json.";
+        var msg = UiText.Pick(
+            $"'{baseName}' izi temizlendi: {recycledPrefetch} Prefetch dosyası ve {recycledRecent} kısayol Geri Dönüşüm Kutusu'na taşındı{(skipped > 0 ? $", {skipped} öğe atlandı" : "")}.",
+            $"Trace cleaned for '{baseName}': {recycledPrefetch} Prefetch file(s) and {recycledRecent} shortcut(s) moved to the Recycle Bin{(skipped > 0 ? $", {skipped} skipped" : "")}.");
         return new(true, msg, traceKey);
     }
 
@@ -303,7 +305,7 @@ internal static partial class FindingCleaner
                 }
                 else
                 {
-                    var lockMsg = "Administrator privileges required to restart DPS service and flush in-memory telemetry.";
+                    var lockMsg = UiText.Pick("DPS hizmetini yeniden başlatmak yönetici izni ister.", "Administrator privileges required to restart DPS service and flush in-memory telemetry.");
                     errors.Add(lockMsg);
                     lockedReasons.Add(lockMsg);
                 }
@@ -322,7 +324,7 @@ internal static partial class FindingCleaner
             deletedRecent += lnkCount;
             if (skippedFiles > 0)
             {
-                var skipMsg = $"Skipped {skippedFiles} locked or protected trace file(s) for '{baseName}'.";
+                var skipMsg = UiText.Pick($"'{baseName}' için {skippedFiles} kilitli ya da korunan iz dosyası atlandı.", $"Skipped {skippedFiles} locked or protected trace file(s) for '{baseName}'.");
                 errors.Add(skipMsg);
                 lockedReasons.Add(skipMsg);
             }
@@ -342,7 +344,7 @@ internal static partial class FindingCleaner
             }
             else
             {
-                var noMatchMsg = $"No removable OS trace artifacts found for '{baseName}' (may be locked or require elevation).";
+                var noMatchMsg = UiText.Pick($"'{baseName}' için temizlenebilir iz yok (kilitli olabilir ya da yönetici izni gerekir).", $"No removable OS trace artifacts found for '{baseName}' (may be locked or require elevation).");
                 lockedReasons.Add(noMatchMsg);
             }
         }
@@ -363,7 +365,7 @@ internal static partial class FindingCleaner
         }
         else if (pendingUsnTargets.Count > 0)
         {
-            lockedReasons.Add("USN journal reset was not enabled.");
+            lockedReasons.Add(UiText.Pick("USN günlüğünü sıfırlama seçilmedi.", "USN journal reset was not enabled."));
         }
 
         var totalArtifacts = deletedPrefetch + deletedRecent + deletedRegTraces + dpsRestartedCount + (usnReset ? 1 : 0);
@@ -373,7 +375,7 @@ internal static partial class FindingCleaner
             ? $"OS traces cleaned: {deletedPrefetch} Prefetch, {deletedRecent} Recent, {deletedRegTraces} Registry" +
               (dpsRestartedCount > 0 ? ", DPS flushed" : "") +
               (usnReset ? ", USN journal reset" : "") + "."
-            : remainingReason ?? "No OS traces were removed.";
+            : remainingReason ?? UiText.Pick("Hiçbir iz silinmedi.", "No OS traces were removed.");
 
         return new BatchTraceCleanResult(
             cleanedItems,
@@ -403,7 +405,7 @@ internal static partial class FindingCleaner
 
         if (trimmed.Length != 2 || !char.IsAsciiLetter(trimmed[0]) || trimmed[1] != ':')
         {
-            message = "Invalid drive letter for USN journal reset.";
+            message = UiText.Pick("Sürücü harfi geçersiz.", "Invalid drive letter for USN journal reset.");
             return false;
         }
 
@@ -433,7 +435,7 @@ internal static partial class FindingCleaner
             using var proc = Process.Start(psi);
             if (proc is null)
             {
-                message = "Failed to launch fsutil.exe.";
+                message = UiText.Pick("fsutil.exe başlatılamadı.", "Failed to launch fsutil.exe.");
                 return false;
             }
 
@@ -808,7 +810,7 @@ internal static partial class FindingCleaner
                 };
                 foreach (var a in args) psi.ArgumentList.Add(a);
                 using var proc = Process.Start(psi);
-                if (proc is null) return (-1, string.Empty, "Failed to launch sc.exe.");
+                if (proc is null) return (-1, string.Empty, UiText.Pick("sc.exe başlatılamadı.", "Failed to launch sc.exe."));
                 var stdout = proc.StandardOutput.ReadToEnd();
                 var stderr = proc.StandardError.ReadToEnd();
                 if (!proc.WaitForExit(8000))
@@ -832,7 +834,7 @@ internal static partial class FindingCleaner
             var (startCode, _, startErr) = RunSc(scPath, systemDir, "start", "DPS");
             if (startCode == 0 || startCode == 1056 /* already running */)
             {
-                message = "DPS service restarted and in-memory telemetry flushed.";
+                message = UiText.Pick("DPS hizmeti yeniden başlatıldı.", "DPS service restarted and in-memory telemetry flushed.");
                 return true;
             }
 

@@ -1,6 +1,8 @@
 using System.IO;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using Fosheptic.Scanner.Analysis;
+using Fosheptic.Scanner.UI;
 using Fosheptic.Wire;
 
 namespace Fosheptic.Scanner.Storage;
@@ -15,7 +17,24 @@ internal sealed record BaselineDiffResult(
     IReadOnlyList<Evidence> RemovedItems,
     IReadOnlyList<BaselineItemChange> ChangedItems,
     int NewSuspiciousCount,
-    int NewStartupOrDriverCount);
+    int NewStartupOrDriverCount)
+{
+    /// <summary>New, changed and removed items in one list, ready to bind to a grid.</summary>
+    public IReadOnlyList<BaselineDiffRow> Rows { get; init; } = [];
+
+    /// <summary>Collector ids that did not succeed on both sides and were not compared.</summary>
+    public IReadOnlyList<string> SkippedCollectors { get; init; } = [];
+}
+
+/// <summary><see cref="Change"/> is "new", "changed" or "removed".</summary>
+internal sealed record BaselineDiffRow(
+    string Change,
+    string ChangeLabel,
+    string Name,
+    string Path,
+    string SourceTitle,
+    string ChangedFields,
+    Evidence Item);
 
 internal sealed record BaselineSnapshot(
     DateTimeOffset SavedAt,
@@ -79,7 +98,7 @@ internal sealed class BaselineManager
                 return null;
 
             if (TryGetProperty(root, "report", out var reportEl) && reportEl.ValueKind == JsonValueKind.Object)
-                return reportEl.Deserialize<ScanReport>(JsonOptions);
+                return reportEl.Deserialize<ScanReport>(JsonOptions) is { Evidence: not null } nested ? nested : null;
 
             if (TryGetProperty(root, "evidence", out var evEl) && evEl.ValueKind == JsonValueKind.Array)
                 return JsonSerializer.Deserialize<ScanReport>(json, JsonOptions);
@@ -130,16 +149,35 @@ internal sealed class BaselineManager
         return baseline is null ? null : CompareWithBaseline(baseline, current);
     }
 
-    internal static BaselineDiffResult CompareWithBaseline(ScanReport baseline, ScanReport current)
+    internal static BaselineDiffResult CompareWithBaseline(
+        ScanReport baseline,
+        ScanReport current,
+        IReadOnlyList<AllowlistRule>? allowlistRules = null)
     {
         ArgumentNullException.ThrowIfNull(baseline);
         ArgumentNullException.ThrowIfNull(current);
+        var rules = allowlistRules ?? SmartTriage.LoadAllowlistRulesSafe();
 
-        var baseEvidence = baseline.Evidence ?? [];
-        var currEvidence = current.Evidence ?? [];
+        // A collector that failed on either side would make everything look new or removed.
+        var skipped = new SortedSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var c in (baseline.Collectors ?? []).Concat(current.Collectors ?? []))
+        {
+            if (c.Status is "unavailable" or "restricted" || c.Limitation == "time_budget")
+                skipped.Add(c.Id);
+        }
 
-        var baseMap = BuildKeyedMap(baseEvidence);
-        var currMap = BuildKeyedMap(currEvidence);
+        ScanReport Comparable(ScanReport report) => report with
+        {
+            Evidence = (report.Evidence ?? [])
+                .Where(e => !skipped.Contains(CollectorOf(e)) && !skipped.Contains(e.Source))
+                .Where(e => rules.Count == 0 || !SmartTriage.IsItemAllowlisted(e, rules))
+                .ToArray()
+        };
+
+        var before = Comparable(baseline);
+        var after = Comparable(current);
+        var baseMap = BuildKeyedMap(before.Evidence);
+        var currMap = BuildKeyedMap(after.Evidence);
 
         var added = new List<Evidence>();
         var removed = new List<Evidence>();
@@ -164,15 +202,41 @@ internal sealed class BaselineManager
                 removed.Add(baseItem);
         }
 
-        var newSuspiciousCount = CountNewSuspicious(baseline, current, added, changed);
-        var newStartupOrDriverCount = CountStartupOrDriverItems(added) + CountStartupOrDriverItems(changed.Select(c => c.CurrentItem));
+        static BaselineDiffRow Row(string change, string label, Evidence item, string fields = "") => new(
+            change, label, item.Name ?? item.Value ?? "", item.FullPath ?? "",
+            ShellHelpers.LocalizeSource(EvidenceAnalysis.TitleFor(CollectorOf(item))), fields, item);
 
         return new BaselineDiffResult(
             added,
             removed,
             changed,
-            newSuspiciousCount,
-            newStartupOrDriverCount);
+            CountNewSuspicious(before, after, added, changed, rules),
+            CountStartupOrDriverItems(added) + CountStartupOrDriverItems(changed.Select(c => c.CurrentItem)))
+        {
+            Rows =
+            [
+                .. added.Select(e => Row("new", UiText.Pick("Yeni", "New"), e)),
+                .. changed.Select(c => Row("changed", UiText.Pick("Değişti", "Changed"), c.CurrentItem, string.Join(", ", c.ChangedFields))),
+                .. removed.Select(e => Row("removed", UiText.Pick("Kaldırıldı", "Removed"), e))
+            ],
+            SkippedCollectors = [.. skipped]
+        };
+    }
+
+    private static string CollectorOf(Evidence e) =>
+        e.Value == "network-connection" ? "network-connections"
+        : e.Provenance == "windows-kernel-driver-audit" ? "kernel-drivers"
+        : e.Source;
+
+    // Remote endpoints, memory addresses and region sizes differ on every run.
+    private static string Stable(Evidence e, string? text)
+    {
+        if (string.IsNullOrEmpty(text)) return string.Empty;
+        if (e.Value == "network-connection")
+            text = Regex.Replace(text, @"\s*\([^()]*:\d+\)$", "", RegexOptions.CultureInvariant);
+        text = Regex.Replace(text, @"\b(?:\d{1,3}\.){3}\d{1,3}:\d+\b", "ip:port", RegexOptions.CultureInvariant);
+        text = Regex.Replace(text, "0x[0-9A-Fa-f]+", "0x#", RegexOptions.CultureInvariant);
+        return Regex.Replace(text, @"\d+ KB\b", "# KB", RegexOptions.CultureInvariant);
     }
 
     private static Dictionary<string, Evidence> BuildKeyedMap(Evidence[] items)
@@ -180,20 +244,21 @@ internal sealed class BaselineManager
         var map = new Dictionary<string, Evidence>(StringComparer.OrdinalIgnoreCase);
         var counts = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
 
-        foreach (var item in items)
+        foreach (var item in items.OrderBy(e => e.Sha256, StringComparer.OrdinalIgnoreCase).ThenBy(e => e.SizeBytes))
         {
             var baseKey = IdentityKey(item);
             counts.TryGetValue(baseKey, out var n);
+            // The number of open connections or memory regions of one program is not a change.
+            if (n > 0 && item.Value is "network-connection" or "unbacked-exec-memory" or "private-rwx-memory") continue;
             counts[baseKey] = n + 1;
-            var uniqueKey = n == 0 ? baseKey : $"{baseKey}#{n}";
-            map[uniqueKey] = item;
+            map[n == 0 ? baseKey : $"{baseKey}#{n}"] = item;
         }
 
         return map;
     }
 
     private static string IdentityKey(Evidence e) =>
-        $"{e.Source}|{e.Value ?? ""}|{e.Name ?? ""}|{e.FullPath ?? ""}";
+        $"{e.Source}|{e.Value ?? ""}|{Stable(e, e.Name)}|{Stable(e, e.FullPath)}";
 
     private static IReadOnlyList<string> GetChangedFields(Evidence a, Evidence b)
     {
@@ -203,7 +268,7 @@ internal sealed class BaselineManager
         if (a.SizeBytes != b.SizeBytes) fields.Add(nameof(Evidence.SizeBytes));
         if (!string.Equals(a.Coverage, b.Coverage, StringComparison.OrdinalIgnoreCase)) fields.Add(nameof(Evidence.Coverage));
         if (!string.Equals(a.Code, b.Code, StringComparison.OrdinalIgnoreCase)) fields.Add(nameof(Evidence.Code));
-        if (!string.Equals(a.RelatedName, b.RelatedName, StringComparison.OrdinalIgnoreCase)) fields.Add(nameof(Evidence.RelatedName));
+        if (!string.Equals(Stable(a, a.RelatedName), Stable(b, b.RelatedName), StringComparison.OrdinalIgnoreCase)) fields.Add(nameof(Evidence.RelatedName));
         if (!string.Equals(a.LocationClass, b.LocationClass, StringComparison.OrdinalIgnoreCase)) fields.Add(nameof(Evidence.LocationClass));
         return fields;
     }
@@ -212,21 +277,22 @@ internal sealed class BaselineManager
         ScanReport baseline,
         ScanReport current,
         List<Evidence> added,
-        List<BaselineItemChange> changed)
+        List<BaselineItemChange> changed,
+        IReadOnlyList<AllowlistRule> rules)
     {
         var baseAnalysis = EvidenceAnalysis.Create(baseline);
         var currAnalysis = EvidenceAnalysis.Create(current);
-        var baseTriage = SmartTriage.Evaluate(baseline, baseAnalysis);
-        var currTriage = SmartTriage.Evaluate(current, currAnalysis);
+        var baseTriage = SmartTriage.Evaluate(baseline, baseAnalysis, rules);
+        var currTriage = SmartTriage.Evaluate(current, currAnalysis, rules);
 
         var baseKeys = new HashSet<string>(
-            baseTriage.SuspiciousFindings.Select(f => $"{f.SourceId}|{f.Title}|{f.Path}"),
+            baseTriage.SuspiciousFindings.Select(f => $"{f.SourceId}|{f.Title}|{Stable(f.Item, f.Path)}"),
             StringComparer.OrdinalIgnoreCase);
 
         var newFindingKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var f in currTriage.SuspiciousFindings)
         {
-            var key = $"{f.SourceId}|{f.Title}|{f.Path}";
+            var key = $"{f.SourceId}|{f.Title}|{Stable(f.Item, f.Path)}";
             if (!baseKeys.Contains(key))
                 newFindingKeys.Add(key);
         }

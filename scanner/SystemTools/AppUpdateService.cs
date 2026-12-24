@@ -263,7 +263,7 @@ public sealed class AppUpdateService : IDisposable
         errorMessage = null;
         if (string.IsNullOrWhiteSpace(json))
         {
-            errorMessage = "Release JSON payload is empty.";
+            errorMessage = UiText.Pick("GitHub boş bir yanıt verdi.", "Release JSON payload is empty.");
             return null;
         }
 
@@ -273,20 +273,20 @@ public sealed class AppUpdateService : IDisposable
             var root = doc.RootElement;
             if (root.ValueKind != JsonValueKind.Object)
             {
-                errorMessage = "Release JSON root must be an object.";
+                errorMessage = UiText.Pick("GitHub yanıtı beklenen biçimde değil.", "Release JSON root must be an object.");
                 return null;
             }
 
             if (TryGetBool(root, "draft") || TryGetBool(root, "prerelease"))
             {
-                errorMessage = "Latest release is marked as draft or prerelease.";
+                errorMessage = UiText.Pick("Son sürüm taslak ya da ön sürüm olarak işaretli.", "Latest release is marked as draft or prerelease.");
                 return null;
             }
 
             var tagName = TryGetString(root, "tag_name");
             if (string.IsNullOrWhiteSpace(tagName) || !TryParseVersion(tagName, out var parsedVersion) || parsedVersion is null)
             {
-                errorMessage = "Release JSON is missing a valid tag_name.";
+                errorMessage = UiText.Pick("GitHub yanıtında geçerli bir sürüm numarası yok.", "Release JSON is missing a valid tag_name.");
                 return null;
             }
 
@@ -305,7 +305,7 @@ public sealed class AppUpdateService : IDisposable
 
             if (!root.TryGetProperty("assets", out var assetsElement) || assetsElement.ValueKind != JsonValueKind.Array)
             {
-                errorMessage = "Release JSON does not contain an assets array.";
+                errorMessage = UiText.Pick("Son sürümde indirilecek dosya yok.", "Release JSON does not contain an assets array.");
                 return null;
             }
 
@@ -346,13 +346,13 @@ public sealed class AppUpdateService : IDisposable
 
             if (installerAsset is null)
             {
-                errorMessage = "Release does not contain a valid Fosheptic-Setup-*.exe asset from an allowed host.";
+                errorMessage = UiText.Pick("Son sürümde geçerli bir Fosheptic kurulum dosyası yok.", "Release does not contain a valid Fosheptic-Setup-*.exe asset from an allowed host.");
                 return null;
             }
 
             if (checksumAsset is null)
             {
-                errorMessage = "Release does not contain a valid SHA256SUMS.txt asset from an allowed host.";
+                errorMessage = UiText.Pick("Son sürümde doğrulama dosyası (SHA256SUMS.txt) yok.", "Release does not contain a valid SHA256SUMS.txt asset from an allowed host.");
                 return null;
             }
 
@@ -368,7 +368,7 @@ public sealed class AppUpdateService : IDisposable
         }
         catch (JsonException ex)
         {
-            errorMessage = $"Failed to parse release JSON: {ex.Message}";
+            errorMessage = UiText.Pick($"GitHub yanıtı okunamadı: {ex.Message}", $"Failed to parse release JSON: {ex.Message}");
             return null;
         }
     }
@@ -427,7 +427,7 @@ public sealed class AppUpdateService : IDisposable
         errorMessage = null;
         if (string.IsNullOrWhiteSpace(installerPath))
         {
-            errorMessage = "Installer path is required.";
+            errorMessage = UiText.Pick("Kurulum dosyasının yolu boş.", "Installer path is required.");
             return false;
         }
 
@@ -436,7 +436,7 @@ public sealed class AppUpdateService : IDisposable
         if (!fileName.StartsWith("Fosheptic-Setup-", StringComparison.OrdinalIgnoreCase)
             || !fileName.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
         {
-            errorMessage = "Installer filename does not match Fosheptic-Setup-*.exe.";
+            errorMessage = UiText.Pick("Kurulum dosyasının adı beklenen biçimde değil.", "Installer filename does not match Fosheptic-Setup-*.exe.");
             return false;
         }
 
@@ -508,7 +508,7 @@ public sealed class AppUpdateService : IDisposable
                     UpdateAvailable: false,
                     CurrentVersion: currentString,
                     LatestRelease: null,
-                    ErrorMessage: $"GitHub API returned HTTP {(int)response.StatusCode} ({response.ReasonPhrase}).");
+                    ErrorMessage: UiText.Pick($"GitHub hata döndürdü: HTTP {(int)response.StatusCode} ({response.ReasonPhrase}).", $"GitHub API returned HTTP {(int)response.StatusCode} ({response.ReasonPhrase})."));
             }
 
             var json = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
@@ -520,7 +520,7 @@ public sealed class AppUpdateService : IDisposable
                     UpdateAvailable: false,
                     CurrentVersion: currentString,
                     LatestRelease: null,
-                    ErrorMessage: parseError ?? "Unable to parse release metadata.");
+                    ErrorMessage: parseError ?? UiText.Pick("Sürüm bilgisi okunamadı.", "Unable to parse release metadata."));
             }
 
             var updateAvailable = IsUpdateAvailable(currentString, release.TagName);
@@ -573,7 +573,7 @@ public sealed class AppUpdateService : IDisposable
                 FilePath: null,
                 ExpectedSha256: null,
                 ActualSha256: null,
-                ErrorMessage: "Invalid installer asset filename.");
+                ErrorMessage: UiText.Pick("Kurulum dosyasının adı geçersiz.", "Invalid installer asset filename."));
         }
 
         string expectedSha256;
@@ -592,7 +592,7 @@ public sealed class AppUpdateService : IDisposable
                     FilePath: null,
                     ExpectedSha256: null,
                     ActualSha256: null,
-                    ErrorMessage: $"Failed to download SHA256SUMS.txt (HTTP {(int)sumsResponse.StatusCode}).");
+                    ErrorMessage: UiText.Pick($"Doğrulama dosyası indirilemedi (HTTP {(int)sumsResponse.StatusCode}).", $"Failed to download SHA256SUMS.txt (HTTP {(int)sumsResponse.StatusCode})."));
             }
 
             var sumsContent = await sumsResponse.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
@@ -616,7 +616,7 @@ public sealed class AppUpdateService : IDisposable
                 FilePath: null,
                 ExpectedSha256: null,
                 ActualSha256: null,
-                ErrorMessage: $"Failed to fetch checksums: {ex.Message}");
+                ErrorMessage: UiText.Pick($"Doğrulama dosyası alınamadı: {ex.Message}", $"Failed to fetch checksums: {ex.Message}"));
         }
 
         var targetDir = string.IsNullOrWhiteSpace(destinationDirectory)
@@ -642,7 +642,7 @@ public sealed class AppUpdateService : IDisposable
                     FilePath: null,
                     ExpectedSha256: expectedSha256,
                     ActualSha256: null,
-                    ErrorMessage: $"Failed to download installer (HTTP {(int)installerResponse.StatusCode}).");
+                    ErrorMessage: UiText.Pick($"Kurulum dosyası indirilemedi (HTTP {(int)installerResponse.StatusCode}).", $"Failed to download installer (HTTP {(int)installerResponse.StatusCode})."));
             }
 
             var totalBytes = installerResponse.Content.Headers.ContentLength
@@ -677,7 +677,7 @@ public sealed class AppUpdateService : IDisposable
                 FilePath: null,
                 ExpectedSha256: expectedSha256,
                 ActualSha256: null,
-                ErrorMessage: $"Installer download failed: {ex.Message}");
+                ErrorMessage: UiText.Pick($"Kurulum dosyası indirilemedi: {ex.Message}", $"Installer download failed: {ex.Message}"));
         }
 
         if (!VerifyFileSha256(targetPath, expectedSha256, out var actualSha256, deleteOnMismatch: true))

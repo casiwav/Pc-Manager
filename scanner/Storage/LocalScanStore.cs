@@ -74,7 +74,7 @@ internal sealed class LocalScanStore
             computedTriage = SmartTriage.Evaluate(report, analysis);
 
         var finalRisk = riskScore ?? computedTriage!.RiskScore;
-        var finalVerdict = verdict ?? analysis.Overall;
+        var finalVerdict = verdict ?? SmartTriage.CanonicalVerdict(computedTriage!, analysis);
         var finalTitle = verdictTitle ?? computedTriage?.VerdictLabel ?? analysis.Title;
         var finalSummary = summary ?? analysis.Summary;
 
@@ -275,7 +275,7 @@ internal sealed class LocalScanStore
                 {
                     EvidenceCount = keptEvidence.Count,
                     IndicatorCount = finalAnalysis.Indicators.Length,
-                    Verdict = finalAnalysis.Overall,
+                    Verdict = SmartTriage.CanonicalVerdict(triage, finalAnalysis),
                     VerdictTitle = triage.VerdictLabel,
                     Summary = finalAnalysis.Summary,
                     Report = updatedReport,
@@ -368,7 +368,7 @@ internal sealed class LocalScanStore
             var duration = GetDouble(root, "durationMs") ?? Math.Max(0, (report.FinishedAt - report.StartedAt).TotalMilliseconds);
             var machine = GetString(root, "machineName") ?? "İçe Aktarılan";
             var riskScore = GetInt(root, "riskScore") ?? triage.RiskScore;
-            var verdict = GetString(root, "verdict") ?? analysis.Overall;
+            var verdict = GetString(root, "verdict") ?? SmartTriage.CanonicalVerdict(triage, analysis);
             var verdictTitle = GetString(root, "verdictTitle") ?? triage.VerdictLabel;
             var summary = GetString(root, "summary") ?? analysis.Summary;
 
@@ -407,7 +407,7 @@ internal sealed class LocalScanStore
                 created,
                 Math.Round(duration, 1),
                 "İçe Aktarılan",
-                analysis.Overall,
+                SmartTriage.CanonicalVerdict(triage, analysis),
                 triage.VerdictLabel,
                 analysis.Summary,
                 report.Evidence?.Length ?? 0,

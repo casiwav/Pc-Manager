@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using System.IO;
 using System.Security.Cryptography;
 using Fosheptic.Scanner.Analysis;
+using Fosheptic.Scanner.UI;
 
 namespace Fosheptic.Scanner.SystemTools;
 
@@ -153,6 +154,19 @@ internal sealed class DiskAndDuplicateAnalyzer
             [".bak"] = LargeFileCategory.CodeAndData
         };
 
+    // Game libraries and per-user app data: equal copies there are wanted by the program that owns them.
+    private static readonly HashSet<string> LibraryFolderNames = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "AppData", "steamapps", "Steam", "SteamLibrary", "Epic Games", "Riot Games", "XboxGames", "GOG Games",
+        "EA Games", "Origin Games", "Ubisoft Game Launcher", "Battle.net", "Rockstar Games"
+    };
+
+    // Only meaningful directly under a drive: a user folder may well be called "Windows".
+    private static readonly HashSet<string> SystemTopFolderNames = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "Windows", "Windows.old", "Program Files", "Program Files (x86)", "ProgramData"
+    };
+
     private readonly Func<string, FindingCleanResult> _recycleMover;
 
     internal DiskAndDuplicateAnalyzer(Func<string, FindingCleanResult>? recycleMoverOverride = null)
@@ -167,6 +181,23 @@ internal sealed class DiskAndDuplicateAnalyzer
 
         var norm = extension.StartsWith('.') ? extension : "." + extension;
         return ExtensionCategories.GetValueOrDefault(norm, LargeFileCategory.Other);
+    }
+
+    /// <summary>
+    /// True when duplicates in this folder must not be offered. Only the part below the picked root counts,
+    /// so a root the user picked inside such a folder is still searched.
+    /// </summary>
+    internal static bool IsExcludedFromDuplicates(string directory, string root)
+    {
+        var rootDepth = root.Split(['\\', '/'], StringSplitOptions.RemoveEmptyEntries).Length;
+        var parts = directory.Split(['\\', '/'], StringSplitOptions.RemoveEmptyEntries);
+        for (var i = rootDepth; i < parts.Length; i++)
+        {
+            if (LibraryFolderNames.Contains(parts[i]) || (i == 1 && SystemTopFolderNames.Contains(parts[i])))
+                return true;
+        }
+
+        return false;
     }
 
     internal Task<DiskAnalysisResult> AnalyzeAsync(
@@ -454,7 +485,7 @@ internal sealed class DiskAndDuplicateAnalyzer
             }
 
             var dir = stack.Pop();
-            if (FileTrust.IsWindowsSystemDirectoryPath(dir))
+            if (FileTrust.IsWindowsSystemDirectoryPath(dir) || IsExcludedFromDuplicates(dir, normalizedRoot))
                 continue;
 
             try
@@ -651,24 +682,43 @@ internal sealed class DiskAndDuplicateAnalyzer
             if (toDeleteInGroup.Count == 0)
                 continue;
 
-            // Safety guard: never delete every copy in a duplicate group.
-            if (toDeleteInGroup.Count >= groupPaths.Count)
-            {
-                var keepPath = group.Files.FirstOrDefault(f => f.IsRecommendedKeep)?.Path ?? groupPaths[0];
-                keepPath = Path.GetFullPath(keepPath);
-                toDeleteInGroup = toDeleteInGroup
-                    .Where(p => !p.Equals(keepPath, StringComparison.OrdinalIgnoreCase))
-                    .ToList();
+            // Safety guard: at least one copy of every group stays, and it must still be there.
+            var shortId = group.Sha256[..Math.Min(8, group.Sha256.Length)];
+            var kept = group.Files
+                .OrderByDescending(f => f.IsRecommendedKeep)
+                .Select(f => Path.GetFullPath(f.Path))
+                .ToList();
+            var allSelected = toDeleteInGroup.Count >= groupPaths.Count;
+            if (!allSelected)
+                kept.RemoveAll(selectedSet.Contains);
 
-                if (toDeleteInGroup.Count == 0)
-                {
-                    errors.Add($"Skipped deleting all copies in duplicate group {group.Sha256[..Math.Min(8, group.Sha256.Length)]}.");
-                    continue;
-                }
+            var keeper = kept.FirstOrDefault(p => IsSameSize(p, group.FileSizeBytes));
+            if (keeper is null)
+            {
+                failed += toDeleteInGroup.Count;
+                errors.Add(UiText.Pick(
+                    $"{shortId} grubu atlandı: korunacak kopya artık yok veya değişmiş.",
+                    $"Skipped group {shortId}: the copy to keep is gone or has changed."));
+                continue;
+            }
+
+            if (allSelected)
+            {
+                toDeleteInGroup.RemoveAll(p => p.Equals(keeper, StringComparison.OrdinalIgnoreCase));
+                errors.Add(UiText.Pick(
+                    $"{shortId} grubunda bir kopya korundu: tüm kopyalar silinmez.",
+                    $"Kept one copy in group {shortId}: not every copy is removed."));
             }
 
             foreach (var path in toDeleteInGroup)
             {
+                if (!IsSameSize(path, group.FileSizeBytes))
+                {
+                    failed++;
+                    errors.Add(UiText.Pick($"Dosya değişmiş veya yok: {path}", $"File changed or gone: {path}"));
+                    continue;
+                }
+
                 var res = _recycleMover(path);
                 if (res.Success)
                 {
@@ -685,6 +735,36 @@ internal sealed class DiskAndDuplicateAnalyzer
         }
 
         return new DuplicateCleanResult(moved, failed, freedBytes, movedPaths, errors);
+    }
+
+    /// <summary>Groups without the moved files; a group with one file left is no longer a duplicate.</summary>
+    internal static IReadOnlyList<DuplicateGroup> RemoveFromGroups(
+        IEnumerable<DuplicateGroup> groups,
+        IEnumerable<string> movedPaths)
+    {
+        var moved = new HashSet<string>(movedPaths, StringComparer.OrdinalIgnoreCase);
+        var result = new List<DuplicateGroup>();
+        foreach (var group in groups)
+        {
+            var files = group.Files.Where(f => !moved.Contains(Path.GetFullPath(f.Path))).ToList();
+            if (files.Count >= 2)
+                result.Add(group with { Files = files, ReclaimableBytes = group.FileSizeBytes * (files.Count - 1) });
+        }
+
+        return result;
+    }
+
+    private static bool IsSameSize(string path, long size)
+    {
+        try
+        {
+            var info = new FileInfo(path);
+            return info.Exists && info.Length == size;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return false;
+        }
     }
 
     internal static bool TryComputePartialHash(string filePath, long fileLength, out string sha256Hex)

@@ -16,7 +16,7 @@ public sealed class DeepInspectionFeaturesTests
 
         if (!OperatingSystem.IsWindows()) return;
 
-        var live = NetworkConnectionMapper.GetLiveConnections();
+        var live = NetworkConnectionMapper.GetLiveConnections(TestContext.Current.CancellationToken);
         Assert.NotNull(live);
         Assert.Contains(live, c => c.Protocol is "TCP" or "UDP" && c.LocalPort >= 0);
         Assert.All(live, c =>
@@ -137,7 +137,7 @@ public sealed class DeepInspectionFeaturesTests
 
         if (!OperatingSystem.IsWindows()) return;
 
-        var liveDrivers = KernelDriverAuditor.AuditLoadedDrivers();
+        var liveDrivers = KernelDriverAuditor.AuditLoadedDrivers(TestContext.Current.CancellationToken);
         Assert.NotEmpty(liveDrivers);
         Assert.DoesNotContain(liveDrivers, d => d.IsWindowsSigned && d.Classification == FileClassification.Suspicious);
     }

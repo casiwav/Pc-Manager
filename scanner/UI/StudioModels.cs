@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using System.Globalization;
 using System.Windows.Media;
 using Fosheptic.Scanner.Analysis;
@@ -53,6 +54,9 @@ internal sealed record FindingRowVm(
     public bool HasMultiple => OccurrenceCount > 1;
     public string OccurrenceBadge => OccurrenceCount > 1 ? $"×{OccurrenceCount}" : string.Empty;
 
+    /// <summary>The untranslated title. Trace cleaning and the allowlist use it as a key.</summary>
+    public string RawTitle { get; init; } = string.Empty;
+
     public static FindingRowVm From(TriageFindingItem f)
     {
         var sev = ShellHelpers.GetSeverityVisual(f.Severity);
@@ -64,26 +68,29 @@ internal sealed record FindingRowVm(
             f.Classification,
             f.SourceId,
             sev.Label, sev.Bg, sev.Border, sev.Fg,
-            string.IsNullOrWhiteSpace(f.ClassificationLabel) ? cls.Label : f.ClassificationLabel,
+            UiText.IsTurkish || string.IsNullOrWhiteSpace(f.ClassificationLabel) ? cls.Label : f.ClassificationLabel,
             cls.Bg, cls.Border, cls.Fg,
-            f.ClassificationReason ?? string.Empty,
-            f.Title,
-            f.WhyDangerous,
-            f.ActionHint,
-            f.DetailNote,
-            f.DetectionMethod,
-            f.VerifySteps,
+            FindingText.Localize(f.ClassificationReason),
+            FindingText.Localize(f.Title),
+            FindingText.Localize(f.WhyDangerous),
+            FindingText.Localize(f.ActionHint),
+            FindingText.Localize(f.DetailNote),
+            FindingText.Localize(f.DetectionMethod),
+            FindingText.Localize(f.VerifySteps),
             path,
             string.IsNullOrWhiteSpace(f.Publisher) ? "—" : f.Publisher,
             SmartTriage.SignatureLabel(f.SignatureStatus),
             string.IsNullOrWhiteSpace(f.Sha256) ? "—" : f.Sha256,
-            string.IsNullOrWhiteSpace(f.Provenance) ? "—" : f.Provenance,
+            string.IsNullOrWhiteSpace(f.Provenance) ? "—" : ShellHelpers.LocalizeProvenance(f.Provenance),
             f.ObservedAt.HasValue ? ShellHelpers.FormatTimestamp(f.ObservedAt.Value) : "—",
-            string.IsNullOrWhiteSpace(f.SourceTitle) ? f.SourceLabel : f.SourceTitle,
+            ShellHelpers.LocalizeSource(string.IsNullOrWhiteSpace(f.SourceTitle) ? f.SourceLabel : f.SourceTitle),
             string.IsNullOrWhiteSpace(f.Extension) ? "—" : f.Extension,
             cmds.ExplorerCommand,
             cmds.PowerShellCommand,
-            cmds.UsnQueryCommand);
+            cmds.UsnQueryCommand)
+        {
+            RawTitle = f.Title
+        };
     }
 
     public static FindingRowVm FromIndicator(EvidenceIndicator ind, int count)
@@ -96,9 +103,9 @@ internal sealed record FindingRowVm(
             ind.Source,
             sev.Label, sev.Bg, sev.Border, sev.Fg,
             cls.Label, cls.Bg, cls.Border, cls.Fg,
-            ind.Description,
-            ind.Title,
-            ind.Description,
+            FindingText.Localize(ind.Description),
+            FindingText.Localize(ind.Title),
+            FindingText.Localize(ind.Description),
             UiText.Pick("İlgili toplayıcı kayıtlarını inceleyin.", "Review related collector records."),
             $"{UiText.Pick("Kural", "Rule")}: {ind.Code} · {UiText.Pick("Eşleşen kanıt", "Matched records")}: {count}",
             UiText.Pick("Kural tabanlı sistem değerlendirmesi", "Rule-based system evaluation"),
@@ -109,9 +116,12 @@ internal sealed record FindingRowVm(
             "—",
             "—",
             "—",
-            EvidenceAnalysis.TitleFor(ind.Source),
+            ShellHelpers.LocalizeSource(EvidenceAnalysis.TitleFor(ind.Source)),
             "—",
-            null, null, null);
+            null, null, null)
+        {
+            RawTitle = ind.Title
+        };
     }
 }
 
@@ -157,7 +167,7 @@ internal sealed record EvidenceRowVm(
             string.IsNullOrWhiteSpace(r.Extension) ? "—" : r.Extension,
             UiText.IsTurkish || string.IsNullOrWhiteSpace(r.ClassificationLabel) ? cls.Label : r.ClassificationLabel,
             cls.Bg, cls.Border, cls.Fg,
-            r.ClassificationReason ?? string.Empty,
+            FindingText.Localize(r.ClassificationReason),
             string.IsNullOrWhiteSpace(r.Publisher) ? "—" : r.Publisher,
             ShellHelpers.LocalizeSignature(string.IsNullOrWhiteSpace(r.SignatureStatus) ? r.SignatureLabel : SmartTriage.SignatureLabel(r.SignatureStatus)),
             string.IsNullOrWhiteSpace(r.Sha256) ? "—" : r.Sha256,
@@ -190,20 +200,20 @@ internal sealed record ThirdPartyAppVm(
     public static ThirdPartyAppVm From(ThirdPartyAppGroup g)
     {
         var cls = ShellHelpers.GetClassificationVisual(g.Classification.ToString());
-        var sources = string.Join(", ", g.Sources.Select(EvidenceAnalysis.TitleFor).Distinct(StringComparer.OrdinalIgnoreCase));
+        var sources = string.Join(", ", g.Sources.Select(s => ShellHelpers.LocalizeSource(EvidenceAnalysis.TitleFor(s))).Distinct(StringComparer.OrdinalIgnoreCase));
         var bestPath = !string.IsNullOrWhiteSpace(g.FullPath) ? g.FullPath : (g.BestPath ?? string.Empty);
         return new ThirdPartyAppVm(
             g.DisplayName,
             string.IsNullOrWhiteSpace(g.Extension) ? "—" : g.Extension,
-            string.IsNullOrWhiteSpace(g.ClassificationLabel) ? cls.Label : g.ClassificationLabel,
+            UiText.IsTurkish || string.IsNullOrWhiteSpace(g.ClassificationLabel) ? cls.Label : g.ClassificationLabel,
             cls.Bg, cls.Border, cls.Fg,
-            g.ClassificationReason ?? string.Empty,
+            FindingText.Localize(g.ClassificationReason),
             string.IsNullOrWhiteSpace(g.Publisher) ? "—" : g.Publisher,
             sources,
             bestPath,
-            SmartTriage.SignatureLabel(string.IsNullOrWhiteSpace(g.SignatureStatus) ? g.Signature : g.SignatureStatus),
+            ShellHelpers.LocalizeSignature(SmartTriage.SignatureLabel(string.IsNullOrWhiteSpace(g.SignatureStatus) ? g.Signature : g.SignatureStatus)),
             string.IsNullOrWhiteSpace(g.Sha256) ? "—" : g.Sha256,
-            string.IsNullOrWhiteSpace(g.Provenance) ? "—" : g.Provenance,
+            string.IsNullOrWhiteSpace(g.Provenance) ? "—" : ShellHelpers.LocalizeProvenance(g.Provenance),
             g.RunCount.HasValue ? g.RunCount.Value.ToString(CultureInfo.InvariantCulture) : "—",
             g.LastObservedAt.HasValue ? ShellHelpers.FormatTimestamp(g.LastObservedAt.Value) : "—",
             g.Count);
@@ -286,14 +296,14 @@ internal sealed record IntelSignatureVm(
             s.Id,
             s.Name,
             s.Category,
-            s.CategoryLabel,
+            FindingText.Localize(s.CategoryLabel),
             sev.Label, sev.Bg, sev.Border, sev.Fg,
             string.Join(", ", s.Aliases),
             string.Join(" ", s.Extensions),
-            string.Join(", ", s.Collectors.Select(EvidenceAnalysis.TitleFor)),
-            s.Description,
-            s.DetectionMethod,
-            s.VerifySteps);
+            string.Join(", ", s.Collectors.Select(c => ShellHelpers.LocalizeSource(EvidenceAnalysis.TitleFor(c)))),
+            FindingText.Localize(s.Description),
+            FindingText.Localize(s.DetectionMethod),
+            FindingText.Localize(s.VerifySteps));
     }
 }
 
@@ -365,11 +375,31 @@ internal sealed record DiffEvidenceVm(
             : ShellHelpers.GetSeverityVisual("high") with { Label = UiText.Pick("KALDIRILDI", "REMOVED") };
         return new DiffEvidenceVm(
             vis.Label, vis.Bg, vis.Border, vis.Fg,
-            EvidenceAnalysis.TitleFor(e.Source),
+            ShellHelpers.LocalizeSource(EvidenceAnalysis.TitleFor(e.Source)),
             e.Name ?? "—",
             SmartTriage.ValueLabel(e.Value),
             e.FullPath ?? "—");
     }
+
+    /// <summary>A row of the comparison with the saved baseline. For a changed item the type column says what changed.</summary>
+    internal static DiffEvidenceVm From(BaselineDiffRow row)
+    {
+        if (row.Change != "changed") return From(row.Item, added: row.Change == "new") with { SourceLabel = row.SourceTitle };
+        var vis = ShellHelpers.GetSeverityVisual("medium") with { Label = UiText.Pick("DEĞİŞTİ", "CHANGED") };
+        var fields = row.ChangedFields.Split(", ", StringSplitOptions.RemoveEmptyEntries).Select(FieldLabel).Distinct();
+        return new DiffEvidenceVm(vis.Label, vis.Bg, vis.Border, vis.Fg, row.SourceTitle,
+            row.Name.Length == 0 ? "—" : row.Name, string.Join(", ", fields), row.Path.Length == 0 ? "—" : row.Path);
+    }
+
+    private static string FieldLabel(string field) => field switch
+    {
+        nameof(Evidence.Sha256) => UiText.Pick("içerik", "content"),
+        nameof(Evidence.Signature) => UiText.Pick("imza", "signature"),
+        nameof(Evidence.SizeBytes) => UiText.Pick("boyut", "size"),
+        nameof(Evidence.LocationClass) => UiText.Pick("konum", "location"),
+        nameof(Evidence.RelatedName) => UiText.Pick("ayrıntı", "detail"),
+        _ => UiText.Pick("durum", "status")
+    };
 }
 
 internal sealed record CollectorDeltaVm(
@@ -450,11 +480,21 @@ internal sealed record StartupEntryVm(
         return new StartupEntryVm(
             e,
             e.Name,
-            e.RegistryRoot,
+            SourceLabel(e.Source),
             st.Label, st.Bg, st.Border, st.Fg,
             sigStr, sigVis.Bg, sigVis.Border, sigVis.Fg,
             e.Command);
     }
+
+    internal static string SourceLabel(StartupSourceKind source) => source switch
+    {
+        StartupSourceKind.UserRun => "HKCU Run",
+        StartupSourceKind.MachineRun => "HKLM Run",
+        StartupSourceKind.MachineRun32 => "HKLM Run (32)",
+        StartupSourceKind.UserFolder => UiText.Pick("Klasör (siz)", "Folder (you)"),
+        StartupSourceKind.CommonFolder => UiText.Pick("Klasör (herkes)", "Folder (all)"),
+        _ => UiText.Pick("Oturum görevi", "Logon task")
+    };
 }
 
 internal sealed record DiskHealthVm(
@@ -786,6 +826,23 @@ internal sealed record DeepTweakRowVm(
         _ => cat.ToString()
     };
 
+    // Tweak details mix a state word with the raw value; only the word is translated.
+    internal static string LocalizeDetail(string detail)
+    {
+        if (!UiText.IsTurkish) return detail;
+        foreach (var (en, tr) in new[]
+                 {
+                     ("Default Visuals", "Varsayılan görünüm"), ("Slimmed", "Sadeleştirildi"), ("Unknown", "Bilinmiyor"),
+                     ("Hibernation Enabled", "Hazırda bekletme açık"), ("Hibernation Off", "Hazırda bekletme kapalı"),
+                     ("System Managed", "Sistem yönetiyor"), ("Locked in RAM", "RAM'de tutuluyor"),
+                     ("Disabled on AC", "Prizdeyken kapalı"), ("Enabled on AC", "Prizdeyken açık"), ("AC Default", "Prizde varsayılan"),
+                     ("Allowed (Default)", "İzinli (varsayılan)"), ("Automatic", "Otomatik"), ("Manual", "Elle"),
+                     ("Disabled", "Kapalı"), ("Enabled", "Açık"), ("Default", "Varsayılan"), (" NIC(s)", " bağdaştırıcıda")
+                 })
+            detail = detail.Replace(en, tr, StringComparison.Ordinal);
+        return detail;
+    }
+
     public static DeepTweakRowVm From(DeepTweakState st)
     {
         var d = st.Definition;
@@ -805,7 +862,7 @@ internal sealed record DeepTweakRowVm(
             CategoryTitle(d.Category),
             UiText.IsTurkish ? d.TitleTr : d.TitleEn,
             UiText.IsTurkish ? d.NoteTr : d.NoteEn,
-            string.IsNullOrWhiteSpace(st.CurrentDetail) ? "—" : st.CurrentDetail,
+            string.IsNullOrWhiteSpace(st.CurrentDetail) ? "—" : LocalizeDetail(st.CurrentDetail),
             st.IsApplied,
             vis.Label, vis.Bg, vis.Border, vis.Fg,
             presetTag,
@@ -890,9 +947,26 @@ internal sealed record DiskLargeFileRowVm(
     string ModifiedText,
     string Path);
 
-internal sealed class DuplicateFileRowVm
+internal sealed class DuplicateFileRowVm : INotifyPropertyChanged
 {
-    public bool IsSelected { get; set; }
+    private bool _isSelected;
+
+    public event PropertyChangedEventHandler? PropertyChanged;
+
+    // Never pre-selected: the user ticks what should go.
+    public bool IsSelected
+    {
+        get => _isSelected;
+        set
+        {
+            if (_isSelected == value) return;
+            _isSelected = value;
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(IsSelected)));
+        }
+    }
+
+    public bool IsKeep { get; init; }
+    public long SizeBytes { get; init; }
     public string FileName { get; init; } = string.Empty;
     public string Directory { get; init; } = string.Empty;
     public string SizeText { get; init; } = string.Empty;
@@ -903,7 +977,17 @@ internal sealed class DuplicateFileRowVm
 
 internal sealed class DeepCleanTargetRowVm
 {
-    public bool IsSelected { get; set; } = true;
+    private bool _isSelected;
+
+    /// <summary>False for protected targets: they can never be ticked.</summary>
+    public bool CanSelect { get; init; } = true;
+
+    public bool IsSelected
+    {
+        get => _isSelected && CanSelect;
+        set => _isSelected = value;
+    }
+
     public string Id { get; init; } = string.Empty;
     public string Name { get; init; } = string.Empty;
     public string Category { get; init; } = string.Empty;
@@ -968,3 +1052,80 @@ internal sealed record ThirdPartyDriverRowVm(
     string ClassName,
     string DriverVersion,
     string SignerName);
+
+/// <summary>Allows one run of each named job at a time. Used on the UI thread and in tests.</summary>
+internal sealed class SingleRunGuard
+{
+    private readonly HashSet<string> _running = new(StringComparer.Ordinal);
+
+    /// <summary>Returns null when the job is already running; dispose the lease to finish the job.</summary>
+    internal IDisposable? TryEnter(string job)
+    {
+        lock (_running)
+        {
+            return _running.Add(job) ? new Lease(this, job) : null;
+        }
+    }
+
+    private sealed class Lease(SingleRunGuard owner, string job) : IDisposable
+    {
+        private bool _disposed;
+
+        public void Dispose()
+        {
+            lock (owner._running)
+            {
+                if (_disposed) return;
+                _disposed = true;
+                owner._running.Remove(job);
+            }
+        }
+    }
+}
+
+/// <summary>Texts of the confirmations shown before changes that are hard to undo. Every one names what changes.</summary>
+internal static class ToolConfirmations
+{
+    private const int MaxListed = 15;
+
+    internal static string MoveDuplicates(int count, long totalBytes) => UiText.Pick(
+        $"{count} dosya ({ShellHelpers.FormatBytes(totalBytes)}) Geri Dönüşüm Kutusu'na taşınacak. Her gruptan en az bir kopya kalır. Devam edilsin mi?",
+        $"{count} file(s) ({ShellHelpers.FormatBytes(totalBytes)}) will be moved to the Recycle Bin. At least one copy of every group stays. Continue?");
+
+    internal static string RemoveAppx(IReadOnlyList<string> names) => UiText.Pick(
+        $"Bu uygulama paketleri kaldırılacak:\n\n{List(names)}\n\nUygulama verileri de silinebilir. Devam edilsin mi?",
+        $"These app packages will be removed:\n\n{List(names)}\n\nTheir app data may be deleted too. Continue?");
+
+    internal static string DeleteQuarantined(IReadOnlyList<string> names) => UiText.Pick(
+        $"Bu karantina kayıtları KALICI olarak silinecek:\n\n{List(names)}\n\nGeri yüklenemezler. Devam edilsin mi?",
+        $"These quarantined items will be PERMANENTLY deleted:\n\n{List(names)}\n\nThey cannot be restored. Continue?");
+
+    internal static string NetworkRepair() => UiText.Pick(
+        "Ağ onarımı DNS önbelleğini ve ARP önbelleğini temizler ve Winsock kataloğunu sıfırlar.\n\nVPN veya güvenlik yazılımlarının yeniden kurulması gerekebilir. Bilgisayarı yeniden başlatmanız gerekir. Devam edilsin mi?",
+        "Network repair flushes the DNS cache and ARP cache and resets the Winsock catalog.\n\nVPN or security software may need to be reinstalled. A restart is needed. Continue?");
+
+    internal static string RemoveExclusions(IReadOnlyList<string> entries) => UiText.Pick(
+        $"Bu Defender dışlamaları kaldırılacak:\n\n{List(entries)}\n\nDefender bu öğeleri yeniden tarayacak. Devam edilsin mi?",
+        $"These Defender exclusions will be removed:\n\n{List(entries)}\n\nDefender will scan these items again. Continue?");
+
+    internal static string CleanIfeo(IReadOnlyList<string> entries) => UiText.Pick(
+        $"Bu IFEO kayıt defteri girdileri kaldırılacak:\n\n{List(entries)}\n\nÖnce yedek alınır. Devam edilsin mi?",
+        $"These IFEO registry entries will be removed:\n\n{List(entries)}\n\nA backup is saved first. Continue?");
+
+    internal static string CleanWmi(IReadOnlyList<string> entries) => UiText.Pick(
+        $"Bu WMI abonelikleri silinecek:\n\n{List(entries)}\n\nBazı üretici araçları bunları kullanır. Devam edilsin mi?",
+        $"These WMI subscriptions will be deleted:\n\n{List(entries)}\n\nSome vendor tools use them. Continue?");
+
+    internal static string Shred(string path) => UiText.Pick(
+        $"'{path}' dosyası 3 geçişli üzerine yazma ile KALICI olarak silinecek. SSD sürücülerde tüm blokların silinmesi garanti edilemez. Devam edilsin mi?",
+        $"'{path}' will be PERMANENTLY shredded (3-pass overwrite). On SSDs, old blocks may remain. Continue?");
+
+    private static string List(IReadOnlyList<string> items)
+    {
+        var lines = string.Join(Environment.NewLine, items.Take(MaxListed));
+        var more = items.Count - MaxListed;
+        return more > 0
+            ? lines + Environment.NewLine + UiText.Pick($"... ve {more} öğe daha", $"... and {more} more")
+            : lines;
+    }
+}
