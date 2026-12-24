@@ -150,18 +150,18 @@ internal sealed record EvidenceRowVm(
             r.Index,
             r.Classification,
             r.SourceId,
-            string.IsNullOrWhiteSpace(r.SourceTitle) ? r.SourceLabel : r.SourceTitle,
+            ShellHelpers.LocalizeSource(string.IsNullOrWhiteSpace(r.SourceTitle) ? r.SourceLabel : r.SourceTitle),
             r.Title,
             r.ValueLabel,
             r.Description,
             string.IsNullOrWhiteSpace(r.Extension) ? "—" : r.Extension,
-            string.IsNullOrWhiteSpace(r.ClassificationLabel) ? cls.Label : r.ClassificationLabel,
+            UiText.IsTurkish || string.IsNullOrWhiteSpace(r.ClassificationLabel) ? cls.Label : r.ClassificationLabel,
             cls.Bg, cls.Border, cls.Fg,
             r.ClassificationReason ?? string.Empty,
             string.IsNullOrWhiteSpace(r.Publisher) ? "—" : r.Publisher,
-            string.IsNullOrWhiteSpace(r.SignatureStatus) ? r.SignatureLabel : SmartTriage.SignatureLabel(r.SignatureStatus),
+            ShellHelpers.LocalizeSignature(string.IsNullOrWhiteSpace(r.SignatureStatus) ? r.SignatureLabel : SmartTriage.SignatureLabel(r.SignatureStatus)),
             string.IsNullOrWhiteSpace(r.Sha256) ? "—" : r.Sha256,
-            string.IsNullOrWhiteSpace(r.Provenance) ? r.ProvenanceLabel : r.Provenance,
+            ShellHelpers.LocalizeProvenance(string.IsNullOrWhiteSpace(r.Provenance) ? r.ProvenanceLabel : r.Provenance),
             fullPath,
             observed);
     }
@@ -504,7 +504,7 @@ internal sealed record SmartDiskVm(
 
         var temp = s.TemperatureC.HasValue ? $"{s.TemperatureC.Value} °C" : "—";
         var wear = s.WearPercent.HasValue ? $"{s.WearPercent.Value}%" : "—";
-        var poh = s.PowerOnHours.HasValue ? $"{s.PowerOnHours.Value}h" : "—";
+        var poh = s.PowerOnHours.HasValue ? $"{s.PowerOnHours.Value}{UiText.Pick(" sa", "h")}" : "—";
         var errs = (s.ReadErrorsTotal.HasValue || s.WriteErrorsTotal.HasValue)
             ? $"R:{s.ReadErrorsTotal ?? 0} / W:{s.WriteErrorsTotal ?? 0}"
             : "—";
@@ -512,7 +512,14 @@ internal sealed record SmartDiskVm(
         return new SmartDiskVm(
             string.IsNullOrWhiteSpace(s.Model) ? "Physical Disk" : s.Model,
             $"{s.MediaType} · {s.BusType}",
-            vis.Label, vis.Bg, vis.Border, vis.Fg,
+            vis.Label switch
+            {
+                "Healthy" => UiText.Pick("Sağlıklı", "Healthy"),
+                "Warning" => UiText.Pick("Uyarı", "Warning"),
+                "Unknown" => UiText.Pick("Bilinmiyor", "Unknown"),
+                var other => other
+            },
+            vis.Bg, vis.Border, vis.Fg,
             temp, wear, poh, errs,
             string.IsNullOrWhiteSpace(s.WarningSummary) ? "—" : s.WarningSummary);
     }

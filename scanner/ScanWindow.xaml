@@ -653,30 +653,30 @@
                                             <UniformGrid Columns="4" Margin="0,0,0,12">
                                                 <Border Background="#0E0E12" BorderBrush="#26262C" BorderThickness="1" CornerRadius="8" Padding="10,8" Margin="0,0,6,0">
                                                     <StackPanel>
-                                                        <TextBlock x:Name="LblKpiEvidence" Text="EVIDENCE" FontSize="9.5" FontWeight="SemiBold" Foreground="#A3A3A3" />
+                                                        <TextBlock x:Name="LblKpiEvidence" Text="EVIDENCE" FontSize="9.5" FontWeight="SemiBold" Foreground="#A3A3A3" TextWrapping="Wrap" />
                                                         <TextBlock x:Name="KpiTotalEvidence" Text="0" FontSize="19" FontWeight="Bold" FontFamily="Consolas" Foreground="#EDEDED" Margin="0,3,0,1" />
-                                                        <TextBlock x:Name="KpiOsNoiseNote" Text="OS: 0" FontSize="10" Foreground="#737373" TextTrimming="CharacterEllipsis" />
+                                                        <TextBlock x:Name="KpiOsNoiseNote" Text="OS: 0" FontSize="10" Foreground="#737373" TextWrapping="Wrap" />
                                                     </StackPanel>
                                                 </Border>
                                                 <Border Background="#0E0E12" BorderBrush="#26262C" BorderThickness="1" CornerRadius="8" Padding="10,8" Margin="0,0,6,0">
                                                     <StackPanel>
-                                                        <TextBlock x:Name="LblKpiIndicators" Text="ANOMALIES" FontSize="9.5" FontWeight="SemiBold" Foreground="#A3A3A3" />
+                                                        <TextBlock x:Name="LblKpiIndicators" Text="ANOMALIES" FontSize="9.5" FontWeight="SemiBold" Foreground="#A3A3A3" TextWrapping="Wrap" />
                                                         <TextBlock x:Name="KpiIndicators" Text="0" FontSize="19" FontWeight="Bold" FontFamily="Consolas" Foreground="#FCD34D" Margin="0,3,0,1" />
-                                                        <TextBlock x:Name="KpiDirectMatchesNote" Text="Suspicious: 0" FontSize="10" Foreground="#737373" TextTrimming="CharacterEllipsis" />
+                                                        <TextBlock x:Name="KpiDirectMatchesNote" Text="Suspicious: 0" FontSize="10" Foreground="#737373" TextWrapping="Wrap" />
                                                     </StackPanel>
                                                 </Border>
                                                 <Border Background="#0E0E12" BorderBrush="#26262C" BorderThickness="1" CornerRadius="8" Padding="10,8" Margin="0,0,6,0">
                                                     <StackPanel>
-                                                        <TextBlock x:Name="LblKpiCollectors" Text="COLLECTORS" FontSize="9.5" FontWeight="SemiBold" Foreground="#A3A3A3" />
+                                                        <TextBlock x:Name="LblKpiCollectors" Text="COLLECTORS" FontSize="9.5" FontWeight="SemiBold" Foreground="#A3A3A3" TextWrapping="Wrap" />
                                                         <TextBlock x:Name="KpiCollectors" Text="0/18" FontSize="19" FontWeight="Bold" FontFamily="Consolas" Foreground="#F4F4F5" Margin="0,3,0,1" />
-                                                        <TextBlock x:Name="LblKpiCollectorsSub" Text="Local sources" FontSize="10" Foreground="#737373" TextTrimming="CharacterEllipsis" />
+                                                        <TextBlock x:Name="LblKpiCollectorsSub" Text="Local sources" FontSize="10" Foreground="#737373" TextWrapping="Wrap" />
                                                     </StackPanel>
                                                 </Border>
                                                 <Border Background="#0E0E12" BorderBrush="#26262C" BorderThickness="1" CornerRadius="8" Padding="10,8">
                                                     <StackPanel>
-                                                        <TextBlock x:Name="LblKpiDuration" Text="DURATION" FontSize="9.5" FontWeight="SemiBold" Foreground="#A3A3A3" />
+                                                        <TextBlock x:Name="LblKpiDuration" Text="DURATION" FontSize="9.5" FontWeight="SemiBold" Foreground="#A3A3A3" TextWrapping="Wrap" />
                                                         <TextBlock x:Name="KpiDuration" Text="0.0s" FontSize="19" FontWeight="Bold" FontFamily="Consolas" Foreground="#EDEDED" Margin="0,3,0,1" />
-                                                        <TextBlock x:Name="KpiMachineName" Text="—" FontSize="10" Foreground="#737373" TextTrimming="CharacterEllipsis" />
+                                                        <TextBlock x:Name="KpiMachineName" Text="—" FontSize="10" Foreground="#737373" TextWrapping="Wrap" />
                                                     </StackPanel>
                                                 </Border>
                                             </UniformGrid>
@@ -962,7 +962,7 @@
                                 <DataGridTextColumn Header="FINDING" Binding="{Binding Title}" Width="220" FontWeight="SemiBold" />
                                 <DataGridTextColumn Header="SOURCE" Binding="{Binding SourceLabel}" Width="150" Foreground="#A3A3A3" />
                                 <DataGridTextColumn Header="PATH" Binding="{Binding Path}" Width="*" FontFamily="Consolas" Foreground="#A3A3A3" />
-                                <DataGridTextColumn Header="TIMESTAMP" Binding="{Binding ObservedAtText}" Width="135" FontFamily="Consolas" Foreground="#A3A3A3" />
+                                <DataGridTextColumn Header="TIMESTAMP" Binding="{Binding ObservedAtText}" Width="150" FontFamily="Consolas" Foreground="#A3A3A3" />
                             </DataGrid.Columns>
                         </DataGrid>
 
@@ -1011,11 +1011,11 @@
                         </Grid.RowDefinitions>
 
                         <Grid Grid.Row="0" Margin="0,0,0,10">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="Auto" />
-                            </Grid.ColumnDefinitions>
-                            <WrapPanel Grid.Column="0" VerticalAlignment="Center">
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                            </Grid.RowDefinitions>
+                            <WrapPanel Grid.Row="0">
                                 <ComboBox x:Name="CollectorFilterCombo" Style="{StaticResource DarkComboBox}"
                                           Width="220" Height="32" Margin="0,0,8,6"
                                           SelectionChanged="OnEvidenceFilterChanged" />
@@ -1028,22 +1028,22 @@
                                 <ToggleButton x:Name="EvidenceOnlyPathToggle" Content="With Path Only"
                                               Style="{StaticResource FilterChipToggle}" IsChecked="False" Click="OnEvidenceFilterChanged" />
                             </WrapPanel>
-                            <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Top">
+                            <WrapPanel Grid.Row="1">
                                 <Button Content="Copy Path" Style="{StaticResource GhostButton}" Height="32"
-                                        Click="OnCopySelectedEvidencePathClick" Margin="0,0,6,0" />
+                                        Click="OnCopySelectedEvidencePathClick" Margin="0,0,6,6" />
                                 <Button Content="Open Folder" Style="{StaticResource GhostButton}" Height="32"
-                                        Click="OnOpenSelectedEvidenceFolderClick" Margin="0,0,6,0" />
+                                        Click="OnOpenSelectedEvidenceFolderClick" Margin="0,0,6,6" />
                                 <Button Content="Allowlist" Style="{StaticResource GhostButton}" Height="32"
-                                        Click="OnAllowlistSelectedEvidenceClick" Margin="0,0,6,0" ToolTip="Add selected file/hash to local allowlist" />
+                                        Click="OnAllowlistSelectedEvidenceClick" Margin="0,0,6,6" ToolTip="Add selected file/hash to local allowlist" />
                                 <Button x:Name="BtnEvidenceRecycle" Content="Move to Recycle Bin" Style="{StaticResource DangerButton}" Height="32"
-                                        Click="OnRecycleSelectedEvidenceClick" Margin="0,0,6,0" IsEnabled="False" />
+                                        Click="OnRecycleSelectedEvidenceClick" Margin="0,0,6,6" IsEnabled="False" />
                                 <Button x:Name="BtnEvidenceCleanTrace" Content="Clean Trace / Log" Style="{StaticResource GhostButton}"
-                                        Click="OnCleanTraceSelectedEvidenceClick" Margin="0,0,6,0" IsEnabled="False" />
+                                        Click="OnCleanTraceSelectedEvidenceClick" Margin="0,0,6,6" IsEnabled="False" />
                                 <Button Content="Select All" Style="{StaticResource GhostButton}"
-                                        Click="OnSelectAllEvidenceClick" Margin="0,0,6,0" />
+                                        Click="OnSelectAllEvidenceClick" Margin="0,0,6,6" />
                                 <Button Content="Inspect File" Style="{StaticResource PrimaryButton}" Height="32"
                                         Click="OnInspectSelectedEvidenceClick" />
-                            </StackPanel>
+                            </WrapPanel>
                         </Grid>
 
                         <StackPanel Grid.Row="1" Margin="0,0,0,8">
@@ -1064,11 +1064,11 @@
                                         </DataTemplate>
                                     </DataGridTemplateColumn.CellTemplate>
                                 </DataGridTemplateColumn>
-                                <DataGridTextColumn Header="COLLECTOR" Binding="{Binding SourceLabel}" Width="155" Foreground="#A3A3A3" />
+                                <DataGridTextColumn Header="COLLECTOR" Binding="{Binding SourceLabel}" Width="215" Foreground="#A3A3A3" />
                                 <DataGridTextColumn Header="NAME / TITLE" Binding="{Binding Title}" Width="195" FontWeight="SemiBold" />
                                 <DataGridTextColumn Header="SIGNATURE" Binding="{Binding SignatureLabel}" Width="115" Foreground="#A3A3A3" />
                                 <DataGridTextColumn Header="FULL PATH" Binding="{Binding FullPath}" Width="*" FontFamily="Consolas" Foreground="#A3A3A3" />
-                                <DataGridTextColumn Header="TIME" Binding="{Binding ObservedAtText}" Width="135" FontFamily="Consolas" Foreground="#A3A3A3" />
+                                <DataGridTextColumn Header="TIME" Binding="{Binding ObservedAtText}" Width="150" FontFamily="Consolas" Foreground="#A3A3A3" />
                             </DataGrid.Columns>
                         </DataGrid>
 
@@ -1267,7 +1267,7 @@
                                     <DataGridTextColumn Header="FILE / DRIVE" Binding="{Binding NameOrDrive}" Width="200" />
                                     <DataGridTextColumn Header="EXT" Binding="{Binding Extension}" Width="75" FontFamily="Consolas" />
                                     <DataGridTextColumn Header="FULL PATH" Binding="{Binding FullPath}" Width="*" FontFamily="Consolas" Foreground="#A3A3A3" />
-                                    <DataGridTextColumn Header="TIME" Binding="{Binding ObservedAtText}" Width="135" FontFamily="Consolas" Foreground="#A3A3A3" />
+                                    <DataGridTextColumn Header="TIME" Binding="{Binding ObservedAtText}" Width="150" FontFamily="Consolas" Foreground="#A3A3A3" />
                                 </DataGrid.Columns>
                             </DataGrid>
                         </Grid>

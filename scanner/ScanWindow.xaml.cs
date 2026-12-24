@@ -635,7 +635,7 @@ public partial class ScanWindow : Window
         BadgeUsbText.Text = _activeUsb.Devices.Count.ToString(CultureInfo.InvariantCulture);
 
         KpiTotalEvidence.Text = record.EvidenceCount.ToString(CultureInfo.InvariantCulture);
-        KpiOsNoiseNote.Text = $"{UiText.Pick("Doğrulanmış Windows OS", "Verified Windows OS")}: {_activeTriage.WindowsOsCount}";
+        KpiOsNoiseNote.Text = $"{UiText.Pick("Windows dosyası", "Windows files")}: {_activeTriage.WindowsOsCount}";
         KpiIndicators.Text = record.IndicatorCount.ToString(CultureInfo.InvariantCulture);
         KpiDirectMatchesNote.Text = $"{UiText.Pick("Şüpheli", "Suspicious")}: {_activeTriage.SuspiciousCount}";
         KpiCollectors.Text = $"{record.AssessedCollectors}/{record.TotalCollectors}";
@@ -706,7 +706,7 @@ public partial class ScanWindow : Window
             new("ALL", $"{UiText.Pick("Tüm Toplayıcılar", "All Collectors")} ({record.Analysis.Coverage.Length})")
         };
         foreach (var cov in record.Analysis.Coverage)
-            collectorOptions.Add(new CollectorOptionVm(cov.Id, $"{cov.Title} ({cov.Count})"));
+            collectorOptions.Add(new CollectorOptionVm(cov.Id, $"{ShellHelpers.LocalizeSource(cov.Title)} ({cov.Count})"));
         CollectorFilterCombo.ItemsSource = collectorOptions;
         CollectorFilterCombo.SelectedIndex = 0;
         _suppressSelectionEvents = false;
@@ -1139,7 +1139,8 @@ public partial class ScanWindow : Window
         EvDetailClassText.Text = guidance.SafetyBadge;
         EvDetailClassText.Foreground = row.ClassFg;
         EvDetailClassPill.Visibility = Visibility.Visible;
-        EvDetailReason.Text = $"{guidance.PlainExplanation}  ·  {row.ClassificationReason}";
+        // The classifier's reason is English only; the guidance sentence already covers it in Turkish.
+        EvDetailReason.Text = UiText.IsTurkish ? guidance.PlainExplanation : $"{guidance.PlainExplanation}  ·  {row.ClassificationReason}";
         EvDetailPath.Text = $"{UiText.Pick("Yol", "Path")}: {(row.HasPath ? row.FullPath : "—")}";
         EvDetailMeta.Text = $"{UiText.Pick("Yayıncı", "Publisher")}: {row.Publisher} · {UiText.Pick("İmza", "Signature")}: {ShellHelpers.LocalizeSignature(row.SignatureLabel)} · {UiText.Pick("Köken", "Provenance")}: {row.ProvenanceLabel} · {UiText.Pick("Zaman", "Time")}: {row.ObservedAtText} · SHA-256: {row.Sha256}";
     }

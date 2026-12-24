@@ -162,9 +162,9 @@ public partial class ScanWindow
         LblNavProSuite.Text = UiText.Pick("Pro Guard & Araçlar", "Pro Guard & Tools");
 
         LblKpiEvidence.Text = UiText.Pick("TOPLAM KANIT", "TOTAL EVIDENCE");
-        LblKpiIndicators.Text = UiText.Pick("ANOMALİ & GÖSTERGELER", "ANOMALIES & INDICATORS");
+        LblKpiIndicators.Text = UiText.Pick("ANOMALİ", "ANOMALIES");
         LblKpiCollectors.Text = UiText.Pick("TOPLAYICILAR", "COLLECTORS");
-        LblKpiCollectorsSub.Text = UiText.Pick("Yerel teşhis kaynakları", "Local diagnostic sources");
+        LblKpiCollectorsSub.Text = UiText.Pick("Yerel kaynaklar", "Local sources");
         LblKpiDuration.Text = UiText.Pick("TARAMA SÜRESİ", "SCAN DURATION");
         BtnCopySummary.Content = UiText.Pick("Özeti Kopyala", "Copy Summary");
         BtnJumpFindings.Content = UiText.Pick("Bulguları İncele", "Review Findings");
