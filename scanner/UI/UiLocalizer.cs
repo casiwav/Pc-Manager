@@ -9,6 +9,7 @@ internal static class UiLocalizer
     private static readonly (string En, string Tr)[] Pairs =
     [
         // Texts shown before a page has its first result
+        ("App or folder to skip...", "Atlanacak uygulama ya da klasör..."),
         ("Ready.", "Hazır."),
         ("READY", "HAZIR"),
         ("Initializing local collectors...", "Yerel toplayıcılar hazırlanıyor..."),
@@ -125,10 +126,10 @@ internal static class UiLocalizer
         ("With Path Only", "Sadece Konumu Olanlar"),
 
         // Deep Inspect Sub-tabs & Actions
-        ("Live Network (#1)", "Canlı Ağ (#1)"),
-        ("Kernel Drivers & BYOVD (#5)", "Çekirdek Sürücüleri & BYOVD (#5)"),
-        ("Memory Anomalies (#2)", "Bellek Anomalileri (#2)"),
-        ("Process Tree & File-Lock (#6)", "İşlem Ağacı & Dosya Kilidi (#6)"),
+        ("Live Network", "Canlı Ağ"),
+        ("Kernel Drivers & BYOVD", "Çekirdek Sürücüleri & BYOVD"),
+        ("Memory Anomalies", "Bellek Anomalileri"),
+        ("Process Tree & File-Lock", "İşlem Ağacı & Dosya Kilidi"),
         ("100% passive local inspection", "%100 pasif yerel inceleme"),
         ("Audit Drivers", "Sürücüleri Denetle"),
         ("Scan Memory Now", "Belleği Şimdi Tara"),
@@ -326,7 +327,6 @@ internal static class UiLocalizer
 
         // 3. Storage & Repair
         ("Storage & Repair", "Depolama & Onarım"),
-        ("STORAGE, DEEP CLEANER & SYSTEM REPAIR", "DEPOLAMA, DERİN TEMİZLİK & SİSTEM ONARIMI"),
         ("DISK & LARGE FILE ANALYZER + DUPLICATE FINDER", "DİSK & BÜYÜK DOSYA ANALİZÖRÜ + ÇİFT DOSYA BULUCU"),
         ("Analyze Disk", "Diski Analiz Et"),
         ("Find Duplicates", "Çift Dosyaları Bul"),
@@ -455,7 +455,6 @@ internal static class UiLocalizer
 
         // Pro Suite, Smart Care, Update Remnants, Mini HUD & Ctrl+K
         ("Pro Guard & Tools", "Pro Guard & Araçlar"),
-        ("PRO GUARD, PRIVACY SHIELD & POWER TOOLS", "PRO GUARD, GİZLİLİK KALKANI & GÜÇLÜ ARAÇLAR"),
         ("1-CLICK SMART CARE", "1-TIK AKILLI BAKIM"),
         ("Smart Care Audit", "Akıllı Bakım Denetimi"),
         ("1-Click Smart Fix", "1-Tık Akıllı Bakım"),
@@ -528,7 +527,7 @@ internal static class UiLocalizer
         ("System & Performance", "Sistem & Performans"),
         ("Findings", "Bulgular"),
         ("Defender & IOC", "Defender & IOC"),
-        ("Persistence & Firewall", "Kalıcılık & Firewall"),
+        ("Persistence & Firewall", "Kalıcılık & Güvenlik Duvarı"),
         ("System Integrity", "Sistem Bütünlüğü"),
         ("Windows Repair & Disk", "Windows Onarım & Disk"),
         ("Cache & Privacy", "Önbellek & Gizlilik"),
@@ -598,7 +597,7 @@ internal static class UiLocalizer
 
         // Focused Sub-Tabs & Friendly Card Headers/Subtitles
         ("Defender & Quarantine", "Defender & Karantina"),
-        ("Startup & Firewall", "Başlangıç & Firewall"),
+        ("Startup & Firewall", "Başlangıç & Güvenlik Duvarı"),
         ("Privacy, Camera & USB", "Gizlilik, Kamera & USB"),
         ("Windows Repair", "Windows Onarım"),
         ("Disk & Duplicates", "Disk & Çift Dosya"),
