@@ -239,7 +239,7 @@ public partial class ScanWindow
 
         var plan = WindowsAutoStartService.Plan(
             data.StartWithWindowsInTray, data.AutoStartChoiceRecorded, state, Environment.ProcessPath, System.IO.File.Exists);
-        var taskEnabled = state.Exists;
+        var taskEnabled = state is { Exists: true, Enabled: true };
         if (plan.Action == AutoStartAction.Register)
             taskEnabled = WindowsAutoStartService.SetEnabledDetailed(true, plan.TargetPath).IsEnabled;
         else if (plan.Action == AutoStartAction.Remove)
