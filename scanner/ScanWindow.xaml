@@ -1156,7 +1156,7 @@
                                 <DataGridTextColumn Header="PUBLISHER" Binding="{Binding Publisher}" Width="165" Foreground="#D4D4D4" />
                                 <DataGridTextColumn Header="SIGNATURE" Binding="{Binding Signature}" Width="115" Foreground="#A3A3A3" />
                                 <DataGridTextColumn Header="PATH" Binding="{Binding BestPath}" Width="*" FontFamily="Consolas" Foreground="#A3A3A3" />
-                                <DataGridTextColumn Header="LAST SEEN" Binding="{Binding LastObservedText}" Width="135" FontFamily="Consolas" Foreground="#A3A3A3" />
+                                <DataGridTextColumn Header="LAST SEEN" Binding="{Binding LastObservedText}" Width="155" FontFamily="Consolas" Foreground="#A3A3A3" />
                             </DataGrid.Columns>
                         </DataGrid>
 
@@ -1256,8 +1256,8 @@
                                     <DataGridTextColumn Header="DEVICE" Binding="{Binding Name}" Width="200" FontWeight="SemiBold" />
                                     <DataGridTextColumn Header="VENDOR" Binding="{Binding Vendor}" Width="200" />
                                     <DataGridTextColumn Header="VID / PID" Binding="{Binding VidPidDisplay}" Width="140" FontFamily="Consolas" Foreground="#D4D4D4" />
-                                    <DataGridTextColumn Header="FIRST SEEN" Binding="{Binding FirstSeen}" Width="130" FontFamily="Consolas" Foreground="#A3A3A3" />
-                                    <DataGridTextColumn Header="LAST SEEN" Binding="{Binding LastSeen}" Width="130" FontFamily="Consolas" Foreground="#A3A3A3" />
+                                    <DataGridTextColumn Header="FIRST SEEN" Binding="{Binding FirstSeen}" Width="155" FontFamily="Consolas" Foreground="#A3A3A3" />
+                                    <DataGridTextColumn Header="LAST SEEN" Binding="{Binding LastSeen}" Width="155" FontFamily="Consolas" Foreground="#A3A3A3" />
                                     <DataGridTextColumn Header="SUMMARY" Binding="{Binding Summary}" Width="*" Foreground="#A3A3A3" />
                                 </DataGrid.Columns>
                             </DataGrid>
@@ -1432,7 +1432,7 @@
                         <DataGrid x:Name="HistoryGrid" Grid.Row="1" Style="{StaticResource DarkDataGrid}"
                                   MouseDoubleClick="OnHistoryGridDoubleClick" SelectionChanged="OnHistorySelectionChanged">
                             <DataGrid.Columns>
-                                <DataGridTextColumn Header="DATE / TIME" Binding="{Binding CreatedAtText}" Width="145" FontFamily="Consolas" />
+                                <DataGridTextColumn Header="DATE / TIME" Binding="{Binding CreatedAtText}" Width="155" FontFamily="Consolas" />
                                 <DataGridTemplateColumn Header="VERDICT" Width="130">
                                     <DataGridTemplateColumn.CellTemplate>
                                         <DataTemplate>
@@ -1949,7 +1949,7 @@
                                             <DataGridTextColumn Header="FOLDER" Binding="{Binding FolderName}" Width="165" IsReadOnly="True" FontWeight="SemiBold" />
                                             <DataGridTextColumn Header="ROOT" Binding="{Binding RootCategory}" Width="110" IsReadOnly="True" Foreground="#A3A3A3" />
                                             <DataGridTextColumn Header="SIZE" Binding="{Binding SizeText}" Width="85" IsReadOnly="True" FontFamily="Consolas" />
-                                            <DataGridTextColumn Header="LAST MODIFIED" Binding="{Binding LastModifiedText}" Width="130" IsReadOnly="True" FontFamily="Consolas" Foreground="#A3A3A3" />
+                                            <DataGridTextColumn Header="LAST MODIFIED" Binding="{Binding LastModifiedText}" Width="155" IsReadOnly="True" FontFamily="Consolas" Foreground="#A3A3A3" />
                                             <DataGridTextColumn Header="REASON" Binding="{Binding Reason}" Width="200" IsReadOnly="True" Foreground="#A3A3A3" />
                                             <DataGridTextColumn Header="PATH" Binding="{Binding Path}" Width="*" IsReadOnly="True" FontFamily="Consolas" Foreground="#737373" />
                                         </DataGrid.Columns>
@@ -2713,7 +2713,7 @@
                                             <DataGridTextColumn Header="FILE" Binding="{Binding FileName}" Width="150" />
                                             <DataGridTextColumn Header="ORIGINAL PATH" Binding="{Binding OriginalPath}" Width="*" />
                                             <DataGridTextColumn Header="REASON" Binding="{Binding Reason}" Width="170" />
-                                            <DataGridTextColumn Header="QUARANTINED AT" Binding="{Binding QuarantinedAtText}" Width="140" />
+                                            <DataGridTextColumn Header="QUARANTINED AT" Binding="{Binding QuarantinedAtText}" Width="155" />
                                         </DataGrid.Columns>
                                     </DataGrid>
                                 </StackPanel>
@@ -2796,7 +2796,7 @@
                                             <DataGridTextColumn Header="MODE" Binding="{Binding ModeText}" Width="95" />
                                             <DataGridTextColumn Header="RESTORED" Binding="{Binding RestoredText}" Width="120" />
                                             <DataGridTextColumn Header="ORIGINAL PATH" Binding="{Binding OriginalPath}" Width="*" />
-                                            <DataGridTextColumn Header="TIMESTAMP" Binding="{Binding RemovedAtText}" Width="140" />
+                                            <DataGridTextColumn Header="TIMESTAMP" Binding="{Binding RemovedAtText}" Width="155" />
                                         </DataGrid.Columns>
                                     </DataGrid>
                                 </StackPanel>

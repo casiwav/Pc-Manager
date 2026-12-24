@@ -116,6 +116,16 @@ internal static class ShellHelpers
         return $"{val.ToString("0.00", CultureInfo.InvariantCulture)} GB";
     }
 
+    /// <summary>The scan stores these remarks in English; everything else in the field is a company name.</summary>
+    public static string DisplayPublisher(string? publisher) => publisher switch
+    {
+        null or "" => "—",
+        "Unverified Publisher" => UiText.Pick("Doğrulanmamış yayıncı", "Unverified publisher"),
+        "Broken / Modified Signature" => UiText.Pick("Bozuk ya da değiştirilmiş imza", "Broken or changed signature"),
+        "Unverified Chain" => UiText.Pick("Doğrulanmamış imza zinciri", "Unverified signature chain"),
+        _ => string.IsNullOrWhiteSpace(publisher) ? "—" : publisher
+    };
+
     public static string FormatDuration(double durationMs)
     {
         if (durationMs <= 0) return UiText.Pick("0.0 sn", "0.0s");

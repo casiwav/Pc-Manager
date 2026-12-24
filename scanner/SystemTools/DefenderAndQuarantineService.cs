@@ -589,6 +589,9 @@ internal sealed class DefenderAndQuarantineService
         return RestoreGuard.IsSafeFileTarget(fallback) ? fallback : null;
     }
 
+    /// <summary>The place to show before a restore; null when the record would be refused.</summary>
+    internal string? PreviewRestoreTarget(QuarantineEntry entry) => RestoreTarget(entry);
+
     internal QuarantineOperationResult RestoreFile(string entryId, bool overwrite = false)
     {
         if (string.IsNullOrWhiteSpace(entryId))
