@@ -565,19 +565,28 @@ internal sealed class DefenderAndQuarantineService
         }
     }
 
-    private static bool IsRestorable(QuarantineEntry entry)
+    /// <summary>Where files from the Windows folder go when they leave quarantine.</summary>
+    internal string FallbackRestoreFolder { get; init; } = Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
+
+    /// <summary>
+    /// The list lives in the user's profile, where any program of the user can edit it, and this app runs as
+    /// administrator. So nothing is written to the Windows folder: a file that came from there is handed to the
+    /// user on the desktop, and a record that cannot be real is refused.
+    /// </summary>
+    private string? RestoreTarget(QuarantineEntry entry)
     {
-        try
+        if (entry.VaultFileName is null || entry.VaultFileName != Path.GetFileName(entry.VaultFileName)) return null;
+        if (RestoreGuard.IsSafeFileTarget(entry.OriginalPath)) return entry.OriginalPath;
+        if (string.IsNullOrWhiteSpace(entry.OriginalPath) || entry.OriginalPath.Any(char.IsControl) ||
+            !Path.IsPathFullyQualified(entry.OriginalPath) ||
+            !RestoreGuard.IsInWindowsFolder(entry.OriginalPath) ||
+            FileTrust.IsWindowsSystemDirectoryPath(entry.OriginalPath))
         {
-            return entry.VaultFileName == Path.GetFileName(entry.VaultFileName) &&
-                   Path.IsPathFullyQualified(entry.OriginalPath) &&
-                   !entry.OriginalPath.StartsWith(@"\\", StringComparison.Ordinal) &&
-                   !FileTrust.IsWindowsSystemDirectoryPath(Path.GetFullPath(entry.OriginalPath));
+            return null;
         }
-        catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException)
-        {
-            return false;
-        }
+
+        var fallback = Path.Combine(FallbackRestoreFolder, Path.GetFileName(entry.OriginalPath));
+        return RestoreGuard.IsSafeFileTarget(fallback) ? fallback : null;
     }
 
     internal QuarantineOperationResult RestoreFile(string entryId, bool overwrite = false)
@@ -594,9 +603,7 @@ internal sealed class DefenderAndQuarantineService
             if (entry is null)
                 return new QuarantineOperationResult(false, UiText.Pick("Karantina kaydı listede yok.", "Quarantine entry not found in manifest."));
 
-            // The list lives in the user's profile, where any program of the user can edit it, and this app runs
-            // as administrator. Nothing is ever quarantined from Windows, so nothing may be restored there.
-            if (!IsRestorable(entry))
+            if (RestoreTarget(entry) is not { } target)
                 return new QuarantineOperationResult(false, UiText.Pick(
                     "Karantina kaydı beklenmeyen bir yeri gösteriyor; dosya geri yüklenmedi.",
                     "The quarantine record points to an unexpected place; the file was not restored."), entry);
@@ -605,8 +612,8 @@ internal sealed class DefenderAndQuarantineService
             if (!File.Exists(vaultPath))
                 return new QuarantineOperationResult(false, UiText.Pick("Karantinadaki dosya bulunamadı.", "Quarantined vault payload file is missing."));
 
-            if (File.Exists(entry.OriginalPath) && !overwrite)
-                return new QuarantineOperationResult(false, UiText.Pick("Dosyanın eski yerinde aynı adda başka bir dosya var.", "A file already exists at the original path."), entry);
+            if (File.Exists(target) && !overwrite)
+                return new QuarantineOperationResult(false, UiText.Pick($"Aynı adda başka bir dosya var: {target}", $"A file with this name already exists: {target}"), entry);
 
             try
             {
@@ -618,17 +625,21 @@ internal sealed class DefenderAndQuarantineService
                 if (!actualSha.Equals(entry.Sha256, StringComparison.OrdinalIgnoreCase))
                     return new QuarantineOperationResult(false, UiText.Pick("Karantinadaki dosya doğrulanamadı (SHA-256 uyuşmuyor).", "Vault payload SHA-256 integrity check failed."), entry);
 
-                var parentDir = Path.GetDirectoryName(entry.OriginalPath);
+                var parentDir = Path.GetDirectoryName(target);
                 if (!string.IsNullOrEmpty(parentDir))
                     Directory.CreateDirectory(parentDir);
 
-                File.WriteAllBytes(entry.OriginalPath, plainBytes);
+                File.WriteAllBytes(target, plainBytes);
 
                 entries.Remove(entry);
                 SaveManifestUnlocked(entries);
                 File.Delete(vaultPath);
 
-                return new QuarantineOperationResult(true, UiText.Pick($"{entry.FileName} eski yerine döndü: {entry.OriginalPath}", $"Restored {entry.FileName} to {entry.OriginalPath}."), entry);
+                return new QuarantineOperationResult(true, target == entry.OriginalPath
+                    ? UiText.Pick($"{entry.FileName} eski yerine döndü: {target}", $"Restored {entry.FileName} to {target}.")
+                    : UiText.Pick(
+                        $"Bu dosya Windows klasöründendi; güvenlik için oraya konmadı. Yeni yeri: {target}",
+                        $"This file came from the Windows folder. For safety it was not put back there. New place: {target}"), entry);
             }
             catch (Exception ex)
             {

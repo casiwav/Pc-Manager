@@ -803,7 +803,7 @@ public static partial class CheatRemnantCleaner
         }
     }
 
-    public static RemnantRemovalResult RestoreQuarantinedRemnant(string rollbackId, string? rollbackLogPath = null)
+    public static RemnantRemovalResult RestoreQuarantinedRemnant(string rollbackId, string? rollbackLogPath = null, string? quarantineDir = null)
     {
         var logPath = string.IsNullOrWhiteSpace(rollbackLogPath) ? DefaultRollbackLogPath : rollbackLogPath;
         var entries = LoadRollbackLog(logPath).ToList();
@@ -817,6 +817,13 @@ public static partial class CheatRemnantCleaner
 
         if (entry.Mode != RemnantRemovalMode.Quarantine || string.IsNullOrWhiteSpace(entry.QuarantinePath) || !File.Exists(entry.QuarantinePath))
             return new RemnantRemovalResult(false, entry.OriginalPath, entry.QuarantinePath, rollbackId, UiText.Pick("Karantinadaki dosya yok ya da Geri Dönüşüm Kutusu'na gönderilmiş.", "Quarantined file is missing or was sent to Recycle Bin."));
+
+        // The record says what to move and where to; neither may leave the places this tool works with.
+        var vault = string.IsNullOrWhiteSpace(quarantineDir) ? DefaultQuarantineDirectory : quarantineDir;
+        if (!RestoreGuard.IsDirectChild(entry.QuarantinePath, vault) || !RestoreGuard.IsSafeFileTarget(entry.OriginalPath))
+            return new RemnantRemovalResult(false, entry.OriginalPath, entry.QuarantinePath, rollbackId, UiText.Pick(
+                "Karantina kaydı beklenmeyen bir yeri gösteriyor; dosya geri yüklenmedi.",
+                "The quarantine record points to an unexpected place; the file was not restored."));
 
         try
         {

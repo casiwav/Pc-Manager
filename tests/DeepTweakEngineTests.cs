@@ -191,6 +191,38 @@ public sealed class DeepTweakEngineTests
         });
     }
 
+    [Fact]
+    public void An_edited_tweak_backup_cannot_write_elsewhere_in_the_registry()
+    {
+        var folder = Directory.CreateTempSubdirectory("fosheptic-tweak-");
+        try
+        {
+            var path = Path.Combine(folder.FullName, "tweaks.json");
+            var env = new FakeDeepTweakEnvironment();
+            const string nic = @"SYSTEM\CurrentControlSet\Services\Tcpip\Parameters\Interfaces\{11111111-2222-3333-4444-555555555555}";
+            env.ActiveNics.Add(nic);
+            var engine = new DeepTweakEngine(path, env);
+            Assert.True(engine.ApplyTweak("cpu-power-throttling").Success);
+            Assert.True(engine.ApplyTweak("net-nagle-off").Success);
+
+            var good = File.ReadAllText(path);
+            File.WriteAllText(path, good.Replace("PowerThrottlingOff", "SomethingElse", StringComparison.Ordinal));
+            var edited = new DeepTweakEngine(path, env);
+            Assert.False(edited.RevertTweak("cpu-power-throttling").Success);
+            Assert.True(env.ReadRegistry(true, @"SYSTEM\CurrentControlSet\Control\Power\PowerThrottling", "PowerThrottlingOff").Exists);
+
+            // An adapter that is unplugged now still gets its values back.
+            File.WriteAllText(path, good);
+            env.ActiveNics.Clear();
+            Assert.True(new DeepTweakEngine(path, env).RestoreAllBackups().Success);
+            Assert.False(env.ReadRegistry(true, nic, "TCPNoDelay").Exists);
+        }
+        finally
+        {
+            folder.Delete(recursive: true);
+        }
+    }
+
     private sealed class FakeDeepTweakEnvironment : IDeepTweakEnvironment
     {
         private readonly Dictionary<(bool Lm, string Key, string Name), (object Val, RegistryValueKind Kind)> _reg = new();
