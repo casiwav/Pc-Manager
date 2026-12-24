@@ -87,6 +87,7 @@ public partial class ScanWindow
         UiLocalizer.ApplyToLogicalTree(this, UiText.IsTurkish);
         _trayIcon?.UpdateLanguage();
         _commandDock?.UpdateLanguage();
+        UpdateMiniHudHotkeyText();
         SyncCommandDockToggleUi();
         UpdateOverviewQuickCards();
 
@@ -1034,7 +1035,15 @@ public partial class ScanWindow
                     : (Brush)FindResource("TextSecondaryBrush");
 
             ApplyBoolPosture(SecHvciText, snap.Security.HvciEnabled);
-            ApplyBoolPosture(SecDefenderText, snap.Security.DefenderRealTimeEnabled);
+            if (snap.Security.OtherAntivirus is { } otherAntivirus)
+            {
+                SecDefenderText.Text = UiText.Pick($"{otherAntivirus} koruyor", $"Managed by {otherAntivirus}");
+                SecDefenderText.Foreground = (Brush)FindResource("TextSecondaryBrush");
+            }
+            else
+            {
+                ApplyBoolPosture(SecDefenderText, snap.Security.DefenderRealTimeEnabled);
+            }
             CheckThermalAlert(snap.CpuTempC, snap.GpuTempC);
 
             if (forceSmartRefresh || !ReferenceEquals(_lastDisksRef, snap.Disks))

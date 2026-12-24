@@ -200,7 +200,7 @@ public sealed class AutoOptimizerAndCleanerTests
     }
 
     [Fact]
-    public async Task AutoOptimizerService_clean_ram_smoke_and_scheduler_lifecycle_work_safely()
+    public async Task AutoOptimizerService_clean_ram_and_scheduler_lifecycle_use_injected_system_calls()
     {
         if (!OperatingSystem.IsWindows()) return;
 
@@ -219,16 +219,31 @@ public sealed class AutoOptimizerAndCleanerTests
                 backupPath: Path.Combine(tempRoot, "perf-backup.json"),
                 cacheTargetsOverride: []);
 
-            using var svc = new AutoOptimizerService(settingsStore.Load(), opt);
+            // Fakes only: a test must never purge the standby list or trim processes on the real machine.
+            var available = 1_000UL * 1024 * 1024;
+            var purges = 0;
+            var trims = 0;
+            using var svc = new AutoOptimizerService(
+                settingsStore.Load(),
+                opt,
+                memoryReader: () => (50, 16_000UL * 1024 * 1024, available),
+                purgeStandby: () => { purges++; available += 300UL * 1024 * 1024; return true; },
+                trimIdle: _ => { trims++; return 3; },
+                fullScreenActive: () => false);
             svc.UpdateSettings(settingsStore);
             svc.StartBackgroundLoop();
 
             var result = await svc.CleanRamNowAsync(trimIdleProcesses: false, token: TestContext.Current.CancellationToken);
-            Assert.InRange(result.RamPercentBefore, 0, 100);
-            Assert.InRange(result.RamPercentAfter, 0, 100);
-            Assert.True(result.FreedBytes >= 0);
-            Assert.True(result.TrimmedProcesses >= 0);
+            Assert.Equal(300L * 1024 * 1024, result.FreedBytes);
+            Assert.Equal(1, purges);
+            Assert.Equal(0, trims);
             Assert.False(string.IsNullOrWhiteSpace(result.Summary));
+
+            // Trimming alone reports only the change in available memory.
+            var trimmed = await svc.CleanRamNowAsync(trimIdleProcesses: true, token: TestContext.Current.CancellationToken);
+            Assert.Equal(3, trimmed.TrimmedProcesses);
+            Assert.Equal(1, trims);
+            Assert.Equal(300L * 1024 * 1024, trimmed.FreedBytes);
 
             svc.StopBackgroundLoop();
         }
@@ -268,53 +283,86 @@ public sealed class AutoOptimizerAndCleanerTests
     }
 
     [Fact]
-    public async Task AutoOptimizerService_triggers_on_threshold_without_interval_wait_and_respects_anti_thrash_cooldown()
+    public async Task AutoOptimizerService_first_crossing_cleans_at_once_then_waits_for_a_clear_drop_or_the_interval()
     {
         var now = DateTimeOffset.UtcNow;
-        var currentRamPct = 65.0;
+        var ram = 65.0;
+        var freed = 512L * 1024 * 1024;
         var cleanCalls = 0;
+        var fullScreen = false;
 
         using var svc = new AutoOptimizerService(
-            new AppSettingsData
-            {
-                AutoRamCleanEnabled = true,
-                AutoRamThresholdPercent = 75,
-                AutoRamIntervalMinutes = 120 // must be ignored in threshold-driven mode
-            });
-
-        RamCleanResult? lastEvent = null;
-        svc.AutoCleanCompleted += r => lastEvent = r;
+            new AppSettingsData { AutoRamCleanEnabled = true, AutoRamThresholdPercent = 75, AutoRamIntervalMinutes = 15 },
+            fullScreenActive: () => fullScreen);
 
         Task<RamCleanResult> FakeClean(bool trimIdle, CancellationToken ct)
         {
             cleanCalls++;
-            return Task.FromResult(new RamCleanResult(true, 128 * 1024 * 1024, currentRamPct, 60.0, 2, "Mock RAM cleaned"));
+            return Task.FromResult(new RamCleanResult(true, freed, ram, 60.0, 2, "Mock RAM cleaned"));
         }
 
-        // 1. Below threshold -> no clean
-        var res1 = await svc.EvaluateThresholdTickAsync(() => currentRamPct, () => now, FakeClean, TestContext.Current.CancellationToken);
-        Assert.Null(res1);
-        Assert.Equal(0, cleanCalls);
+        async Task<bool> Tick(double usedPercent, int minutesLater)
+        {
+            ram = usedPercent;
+            now = now.AddMinutes(minutesLater);
+            return await svc.EvaluateThresholdTickAsync(() => ram, () => now, FakeClean, TestContext.Current.CancellationToken) is not null;
+        }
 
-        // 2. Crosses threshold -> cleans immediately without waiting for interval
-        currentRamPct = 81.5;
-        var res2 = await svc.EvaluateThresholdTickAsync(() => currentRamPct, () => now, FakeClean, TestContext.Current.CancellationToken);
-        Assert.NotNull(res2);
-        Assert.NotNull(lastEvent);
-        Assert.Equal(1, cleanCalls);
+        Assert.False(await Tick(65, 0));
+        Assert.True(await Tick(81, 0));   // first crossing: at once
+        Assert.False(await Tick(86, 6));  // still high, interval not passed
+        Assert.True(await Tick(86, 9));   // 15 minutes passed
 
-        // 3. Within 45s anti-thrash cooldown (10s later) -> skipped even if RAM remains above threshold
-        now = now.AddSeconds(10);
-        currentRamPct = 86.0;
-        var res3 = await svc.EvaluateThresholdTickAsync(() => currentRamPct, () => now, FakeClean, TestContext.Current.CancellationToken);
-        Assert.Null(res3);
-        Assert.Equal(1, cleanCalls);
+        Assert.False(await Tick(72, 1));  // below the threshold, but not clearly
+        Assert.False(await Tick(81, 5));
+        Assert.False(await Tick(60, 1));  // clear drop re-arms
+        Assert.True(await Tick(81, 0));
 
-        // 4. After 45s anti-thrash cooldown -> cleans again
-        now = now.AddSeconds(36);
-        var res4 = await svc.EvaluateThresholdTickAsync(() => currentRamPct, () => now, FakeClean, TestContext.Current.CancellationToken);
-        Assert.NotNull(res4);
-        Assert.Equal(2, cleanCalls);
+        Assert.False(await Tick(60, 1));
+        Assert.False(await Tick(81, 1));  // never more often than the minimum gap
+        Assert.Equal(3, cleanCalls);
+
+        // A run that frees little doubles the wait and ignores drops.
+        freed = 1024;
+        Assert.True(await Tick(81, 30));
+        Assert.False(await Tick(60, 6));
+        Assert.False(await Tick(81, 1));
+        Assert.False(await Tick(81, 22)); // 29 of 30 minutes
+        Assert.True(await Tick(81, 1));
+        Assert.Equal(5, cleanCalls);
+
+        // Nothing runs while a full-screen app is in front.
+        fullScreen = true;
+        Assert.False(await Tick(90, 180));
+        fullScreen = false;
+        Assert.True(await Tick(90, 0));
+    }
+
+    [Fact]
+    public void AutoOptimizerService_balloon_is_hourly_and_silent_when_little_was_freed()
+    {
+        var now = DateTimeOffset.UtcNow;
+        var lot = 512L * 1024 * 1024;
+
+        Assert.True(AutoOptimizerService.ShouldShowBalloon(lot, now, DateTimeOffset.MinValue));
+        Assert.False(AutoOptimizerService.ShouldShowBalloon(1024, now, DateTimeOffset.MinValue));
+        Assert.False(AutoOptimizerService.ShouldShowBalloon(lot, now, now.AddMinutes(-59)));
+        Assert.True(AutoOptimizerService.ShouldShowBalloon(lot, now, now.AddMinutes(-60)));
+    }
+
+    [Fact]
+    public void AutoOptimizerService_never_trims_the_foreground_program_or_system_processes()
+    {
+        static bool Trim(int pid, string name, int session = 1) =>
+            AutoOptimizerService.ShouldTrim(pid, name, session, currentPid: 100, currentSession: 1, foregroundPid: 200, foregroundName: "game");
+
+        Assert.True(Trim(300, "notepad"));
+        Assert.False(Trim(100, "FOSHEPTIC"));
+        Assert.False(Trim(200, "game"));
+        Assert.False(Trim(201, "Game"));
+        Assert.False(Trim(300, "dwm"));
+        Assert.False(Trim(4, "System"));
+        Assert.False(Trim(300, "notepad", session: 0));
     }
 
     [Fact]

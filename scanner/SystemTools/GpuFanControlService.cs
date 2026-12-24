@@ -2,6 +2,7 @@ using System.IO;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.Json;
+using Microsoft.Win32;
 
 namespace Fosheptic.Scanner.SystemTools;
 
@@ -41,6 +42,7 @@ internal sealed class GpuFanControlService : IDisposable
     private const int DefaultMinSpeed = 30;
     private const int DefaultMaxSpeed = 100;
     private const int EmergencyTempC = 88;
+    private const int EmergencyReleaseC = 5;
     private const int CurveHysteresisC = 2;
     private const uint NvmlTemperatureGpu = 0;
     private const uint NvmlPolicyAuto = 0;
@@ -55,6 +57,11 @@ internal sealed class GpuFanControlService : IDisposable
     private readonly object _sync = new();
     private readonly EventHandler _processExitHandler;
     private readonly string _profilePath;
+    private readonly string _markerPath;
+    private readonly PowerModeChangedEventHandler _powerModeHandler;
+    private static readonly List<WeakReference<GpuFanControlService>> Instances = [];
+    private bool _emergencyActive;
+    private int _manualSpeedPercent;
 
     private IntPtr _nvmlHandle;
     private bool _nvmlInitialized;
@@ -95,6 +102,8 @@ internal sealed class GpuFanControlService : IDisposable
             ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "FOSHEPTIC", "fan-control.json")
             : profilePath;
 
+        _markerPath = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(_profilePath))!, "fan-override.flag");
+
         _currentProfile = LoadProfileFromDisk();
         _currentCurve = _currentProfile.CurvePoints;
 
@@ -105,6 +114,114 @@ internal sealed class GpuFanControlService : IDisposable
                 svc.RestoreAuto();
         };
         AppDomain.CurrentDomain.ProcessExit += _processExitHandler;
+
+        // Drivers often drop a manual fan policy during sleep.
+        _powerModeHandler = (_, e) =>
+        {
+            if (e.Mode == PowerModes.Resume && weakSelf.TryGetTarget(out var svc))
+                svc.ReapplyOnNextTick();
+        };
+        if (OperatingSystem.IsWindows())
+            SystemEvents.PowerModeChanged += _powerModeHandler;
+
+        lock (Instances)
+        {
+            Instances.RemoveAll(w => !w.TryGetTarget(out _));
+            Instances.Add(weakSelf);
+        }
+    }
+
+    /// <summary>For fatal error paths: gives every overridden fan back to the driver.</summary>
+    internal static void RestoreAllOverrides()
+    {
+        WeakReference<GpuFanControlService>[] all;
+        lock (Instances) all = [.. Instances];
+        foreach (var weak in all)
+        {
+            try
+            {
+                if (weak.TryGetTarget(out var svc))
+                    svc.RestoreAuto();
+            }
+            catch
+            {
+                // Best effort while the app is failing.
+            }
+        }
+    }
+
+    internal bool HasOverrideMarker => File.Exists(_markerPath);
+
+    internal void MarkOverridden()
+    {
+        try
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(_markerPath)!);
+            File.WriteAllText(_markerPath, DateTimeOffset.UtcNow.ToString("O", System.Globalization.CultureInfo.InvariantCulture));
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // Fan control still works; only the crash recovery is lost.
+        }
+    }
+
+    private void ClearOverrideMarker()
+    {
+        try { File.Delete(_markerPath); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+    }
+
+    /// <summary>
+    /// If the previous run ended while the fan was overridden, returns it to Auto.
+    /// The marker stays when that fails, so the next start tries again.
+    /// </summary>
+    internal bool RecoverFromUncleanExit(Func<bool>? restoreHardware = null)
+    {
+        if (!HasOverrideMarker) return false;
+        var restored = (restoreHardware ?? RestoreHardwareForRecovery)();
+        if (restored) ClearOverrideMarker();
+        return restored;
+    }
+
+    private bool RestoreHardwareForRecovery()
+    {
+        if (!OperatingSystem.IsWindows()) return false;
+        lock (_sync)
+            return !_disposed && EnsureNvmlLoaded(out _) && RestoreAutoOnHardwareLocked().Success;
+    }
+
+    private void ReapplyOnNextTick()
+    {
+        lock (_sync)
+        {
+            _lastCurveAppliedSpeed = -1;
+            _lastCurveAppliedTempC = double.NaN;
+        }
+    }
+
+    /// <summary>Starts at 88 °C and ends only once the GPU has cooled to 83 °C.</summary>
+    internal static bool IsEmergency(double tempC, bool active) =>
+        tempC >= EmergencyTempC || (active && tempC > EmergencyTempC - EmergencyReleaseC);
+
+    /// <summary>The speed an overridden fan should run at now, for both manual and curve mode.</summary>
+    internal static (int Speed, bool Emergency) NextFanSpeed(
+        FanControlMode mode,
+        double tempC,
+        bool emergencyActive,
+        int manualSpeed,
+        IReadOnlyList<FanCurvePoint> curve,
+        double lastAppliedTempC,
+        int lastAppliedSpeed,
+        int minSpeed = DefaultMinSpeed,
+        int maxSpeed = DefaultMaxSpeed)
+    {
+        if (IsEmergency(tempC, emergencyActive))
+            return (maxSpeed, true);
+        if (mode == FanControlMode.Manual)
+            return (Math.Clamp(manualSpeed, minSpeed, maxSpeed), false);
+
+        var desired = EvaluateFanCurve(tempC, curve, minSpeed, maxSpeed);
+        return (ApplyHysteresis(tempC, lastAppliedTempC, lastAppliedSpeed, desired), false);
     }
 
     internal FanControlProfile CurrentProfile
@@ -302,12 +419,24 @@ internal sealed class GpuFanControlService : IDisposable
                 return new(false, devErr);
 
             var clamped = Math.Clamp(speedPercent, minSpeed, maxSpeed);
-            var (setOk, setMsg) = SetManualSpeedAcrossFansLocked(dev, fanCount, clamped);
+            double? temp = _nvmlGetTemp!(dev, NvmlTemperatureGpu, out var rawTemp) == 0 && rawTemp <= 130 ? rawTemp : null;
+            _emergencyActive = temp is { } t && IsEmergency(t, _emergencyActive);
+            var applied = _emergencyActive ? maxSpeed : clamped;
+
+            MarkOverridden();
+            var (setOk, setMsg) = SetManualSpeedAcrossFansLocked(dev, fanCount, applied);
             if (!setOk)
+            {
+                _activeMode = FanControlMode.Auto;
+                _ = RestoreAutoOnHardwareLocked();
                 return new(false, setMsg);
+            }
 
             _activeMode = FanControlMode.Manual;
+            _manualSpeedPercent = clamped;
             _targetSpeedPercent = clamped;
+            _lastCurveAppliedSpeed = applied;
+            _lastCurveAppliedTempC = temp ?? double.NaN;
             _hasModifiedFanPolicy = true;
             _currentProfile = _currentProfile with
             {
@@ -315,6 +444,7 @@ internal sealed class GpuFanControlService : IDisposable
                 ManualSpeedPercent = clamped
             };
             SaveProfileLocked(_currentProfile);
+            StartCurveLoopLocked();
             return new(true, $"Manual GPU fan speed set to {clamped}% across {fanCount} fan(s).");
         }
     }
@@ -352,11 +482,14 @@ internal sealed class GpuFanControlService : IDisposable
             if (_nvmlGetTemp!(dev, NvmlTemperatureGpu, out var rawTemp) == 0 && rawTemp <= 130)
                 currentTemp = rawTemp;
 
-            var initialTarget = EvaluateFanCurve(currentTemp, normalizedPoints, minSpeed, maxSpeed, EmergencyTempC);
+            _emergencyActive = IsEmergency(currentTemp, _emergencyActive);
+            var initialTarget = _emergencyActive ? maxSpeed : EvaluateFanCurve(currentTemp, normalizedPoints, minSpeed, maxSpeed, EmergencyTempC);
+            MarkOverridden();
             var (setOk, setMsg) = SetManualSpeedAcrossFansLocked(dev, fanCount, initialTarget);
             if (!setOk)
             {
                 _activeMode = FanControlMode.Auto;
+                _ = RestoreAutoOnHardwareLocked();
                 return new(false, setMsg);
             }
 
@@ -554,6 +687,8 @@ internal sealed class GpuFanControlService : IDisposable
     public void Dispose()
     {
         AppDomain.CurrentDomain.ProcessExit -= _processExitHandler;
+        if (OperatingSystem.IsWindows())
+            SystemEvents.PowerModeChanged -= _powerModeHandler;
         RestoreAuto();
 
         lock (_sync)
@@ -598,7 +733,7 @@ internal sealed class GpuFanControlService : IDisposable
             {
                 lock (_sync)
                 {
-                    if (_disposed || _activeMode != FanControlMode.CustomCurve || !_nvmlInitialized)
+                    if (_disposed || _activeMode == FanControlMode.Auto || !_nvmlInitialized)
                         break;
 
                     var (okRange, dev, fanCount, minSpeed, maxSpeed, _) = GetPrimaryGpuAndBoundsLocked();
@@ -608,14 +743,17 @@ internal sealed class GpuFanControlService : IDisposable
                         continue;
 
                     double currentTemp = rawTemp;
-                    var desired = EvaluateFanCurve(currentTemp, _currentCurve, minSpeed, maxSpeed, EmergencyTempC);
-                    var nextSpeed = ApplyHysteresis(
+                    var (nextSpeed, emergency) = NextFanSpeed(
+                        _activeMode,
                         currentTemp,
+                        _emergencyActive,
+                        _manualSpeedPercent,
+                        _currentCurve,
                         _lastCurveAppliedTempC,
                         _lastCurveAppliedSpeed,
-                        desired,
-                        CurveHysteresisC,
-                        EmergencyTempC);
+                        minSpeed,
+                        maxSpeed);
+                    _emergencyActive = emergency;
 
                     if (nextSpeed != _lastCurveAppliedSpeed)
                     {
@@ -624,7 +762,8 @@ internal sealed class GpuFanControlService : IDisposable
                         {
                             _lastCurveAppliedSpeed = nextSpeed;
                             _lastCurveAppliedTempC = currentTemp;
-                            _targetSpeedPercent = nextSpeed;
+                            if (_activeMode == FanControlMode.CustomCurve)
+                                _targetSpeedPercent = nextSpeed;
                         }
                     }
                 }
@@ -710,6 +849,8 @@ internal sealed class GpuFanControlService : IDisposable
         }
 
         _hasModifiedFanPolicy = false;
+        _emergencyActive = false;
+        if (anyOk) ClearOverrideMarker();
         return anyOk
             ? new(true, "GPU fan control restored to automatic VBIOS mode.")
             : new(false, string.IsNullOrWhiteSpace(lastErr) ? "Failed to restore automatic VBIOS fan mode." : lastErr);
