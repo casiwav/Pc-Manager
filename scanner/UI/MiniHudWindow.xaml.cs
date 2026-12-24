@@ -2,7 +2,6 @@ using System.Globalization;
 using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Interop;
-using System.Windows.Threading;
 using Fosheptic.Scanner.SystemTools;
 
 namespace Fosheptic.Scanner.UI;
@@ -22,17 +21,23 @@ public partial class MiniHudWindow : Window
     [DllImport("user32.dll", EntryPoint = "SetWindowLongW", SetLastError = true)]
     private static extern int SetWindowLong(nint hWnd, int nIndex, int dwNewLong);
 
-    private readonly DispatcherTimer _timer;
     private bool _sampling;
     private bool _refreshPending;
     private bool _liveSamplingActive;
     private bool _subscribedLiveSample;
 
+    /// <summary>True once the window is closing, so hiding it then is not read as the user's choice.</summary>
+    internal bool IsClosingWindow { get; private set; }
+
+    protected override void OnClosing(System.ComponentModel.CancelEventArgs e)
+    {
+        IsClosingWindow = true;
+        base.OnClosing(e);
+    }
+
     public MiniHudWindow()
     {
         InitializeComponent();
-        _timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(1000) };
-        _timer.Tick += async (_, _) => await RefreshAsync();
         Loaded += (_, _) => PositionTopRight();
         SizeChanged += (_, _) => PositionTopRight();
         IsVisibleChanged += (_, _) =>
@@ -50,20 +55,14 @@ public partial class MiniHudWindow : Window
                     _subscribedLiveSample = true;
                 }
                 PositionTopRight();
-                _timer.Start();
                 _ = RefreshAsync();
             }
             else
             {
-                _timer.Stop();
                 StopLive();
             }
         };
-        Closed += (_, _) =>
-        {
-            _timer.Stop();
-            StopLive();
-        };
+        Closed += (_, _) => StopLive();
     }
 
     private void StopLive()
