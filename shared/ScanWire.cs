@@ -71,8 +71,11 @@ internal static class Scope
         ["windows-processes", "user-files", "windows-prefetch", "application-events", "defender-status", "windows-security"];
     internal static IReadOnlyList<string> QuickCollectors { get; } =
         [.. LegacyQuickCollectors, "windows-bam-dam", "windows-usb-history", "windows-autoruns", "powershell-metadata", "windows-usn"];
-    internal static IReadOnlyList<string> ExtendedCollectors { get; } =
+    /// <summary>The collector set of reports saved before network and driver audits had their own coverage entries.</summary>
+    internal static IReadOnlyList<string> ForensicCollectors { get; } =
         [.. QuickCollectors, "download-history", "log-cleaner-traces", "eventlog-clear-audit", "usb-file-activity", "amcache-history", "shimcache-history", "userassist-history"];
+    internal static IReadOnlyList<string> ExtendedCollectors { get; } =
+        [.. ForensicCollectors, "network-connections", "kernel-drivers"];
     internal static IReadOnlyList<string> CollectorsFor(string version) =>
         version is "0.5.0" or "0.6.0" or "0.7.0" or "0.8.0" or Version ? QuickCollectors : LegacyQuickCollectors;
 }

@@ -1,6 +1,8 @@
 using System.IO;
+using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using Fosheptic.Scanner.UI;
 
 namespace Fosheptic.Scanner.Storage;
 
@@ -35,25 +37,47 @@ internal sealed class LocalAllowlistStore
             : filePath;
     }
 
-    internal List<AllowlistRule> LoadRules()
+    internal List<AllowlistRule> LoadRules() => TryReadRules() ?? [];
+
+    /// <summary>
+    /// Null means the file exists but could not be read, so it must not be overwritten.
+    /// A damaged file is first copied aside and then treated as empty.
+    /// </summary>
+    private List<AllowlistRule>? TryReadRules()
     {
         if (!File.Exists(FilePath))
             return [];
 
+        byte[] bytes;
+        try { bytes = File.ReadAllBytes(FilePath); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return null; }
+
         try
         {
-            using var stream = File.OpenRead(FilePath);
-            var list = JsonSerializer.Deserialize<List<AllowlistRule>>(stream, JsonOptions);
-            if (list is null) return [];
-            return list
-                .Where(r => !string.IsNullOrWhiteSpace(r.Id) && !string.IsNullOrWhiteSpace(r.Value))
-                .ToList();
+            using var stream = new MemoryStream(bytes);
+            if (JsonSerializer.Deserialize<List<AllowlistRule?>>(stream, JsonOptions) is { } list)
+                return [.. list.OfType<AllowlistRule>().Where(r => !string.IsNullOrWhiteSpace(r.Id) && !string.IsNullOrWhiteSpace(r.Value))];
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
-        {
-            return [];
-        }
+        catch (JsonException) { }
+
+        return KeepDamagedCopy(bytes) ? [] : null;
     }
+
+    private bool KeepDamagedCopy(byte[] bytes)
+    {
+        // Named after the content, so reading the same damaged file again adds no more copies.
+        var copy = $"{FilePath}.corrupt-{Convert.ToHexString(SHA256.HashData(bytes))[..8]}";
+        try
+        {
+            if (!File.Exists(copy)) File.WriteAllBytes(copy, bytes);
+            return true;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return false; }
+    }
+
+    private static IOException UnreadableError() => new(UiText.Pick(
+        "İzin listesi okunamadı. Dosya değiştirilmedi.",
+        "The allowlist could not be read. The file was not changed."));
 
     internal AllowlistRule AddRule(AllowlistRuleKind kind, string value, string? note = null)
     {
@@ -61,7 +85,7 @@ internal sealed class LocalAllowlistStore
         if (string.IsNullOrWhiteSpace(normalized))
             throw new ArgumentException("Allowlist rule value cannot be empty or invalid.", nameof(value));
 
-        var rules = LoadRules();
+        var rules = TryReadRules() ?? throw UnreadableError();
         var existing = rules.FirstOrDefault(r =>
             r.Kind == kind &&
             string.Equals(NormalizeRuleValue(r.Kind, r.Value), normalized, StringComparison.OrdinalIgnoreCase));
@@ -96,7 +120,8 @@ internal sealed class LocalAllowlistStore
         if (string.IsNullOrWhiteSpace(id))
             return false;
 
-        var rules = LoadRules();
+        if (TryReadRules() is not { } rules)
+            return false;
         var removed = rules.RemoveAll(r => string.Equals(r.Id, id.Trim(), StringComparison.OrdinalIgnoreCase));
         if (removed == 0)
             return false;
@@ -152,6 +177,8 @@ internal sealed class LocalAllowlistStore
     internal void SaveRules(IReadOnlyList<AllowlistRule> rules)
     {
         ArgumentNullException.ThrowIfNull(rules);
+        if (rules.Count == 0 && TryReadRules() is null)
+            throw UnreadableError();
         var dir = Path.GetDirectoryName(FilePath);
         if (!string.IsNullOrWhiteSpace(dir))
             Directory.CreateDirectory(dir);

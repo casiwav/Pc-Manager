@@ -156,6 +156,11 @@ internal static class ShellHelpers
             return (UiText.Pick("İşlem Gerekli", "Action Needed"),
                 BrushOf("#2B1115"), BrushOf("#6B222A"), BrushOf("#FCA5A5"));
         }
+        if (v is "incomplete")
+        {
+            return (UiText.Pick("Eksik Tarama", "Incomplete Scan"),
+                BrushOf("#291E0A"), BrushOf("#614312"), BrushOf("#FCD34D"));
+        }
         if (v is "review" or "review_required" or "needs-review" or "needs_review" or "warning" or "medium" or "inceleme")
         {
             return (UiText.Pick("İnceleme Gerekli", "Needs Review"),
@@ -178,6 +183,7 @@ internal static class ShellHelpers
         "Clean" => "Temiz",
         "Review Recommended" => "İnceleme Önerilir",
         "Action Needed" => "İşlem Gerekli",
+        "Incomplete Scan" => "Eksik Tarama",
         _ => title
     };
 
@@ -185,10 +191,13 @@ internal static class ShellHelpers
     public static string LocalizeVerdictSummary(string summary, int evidenceCount, int suspiciousCount, bool turkish) =>
         !turkish
             ? summary
-            : $"{evidenceCount} telemetri kaydı ve {ForensicIntelDb.AllSignatures.Count} imza üzerinden değerlendirildi; {(suspiciousCount == 0 ? "şüpheli anomali tespit edilmedi" : $"{suspiciousCount} şüpheli bulgu incelenmeli")}.";
+            : VerdictText.ToTurkish(summary) ??
+              $"{evidenceCount} telemetri kaydı ve {ForensicIntelDb.AllSignatures.Count} imza üzerinden değerlendirildi; {(suspiciousCount == 0 ? "şüpheli anomali tespit edilmedi" : $"{suspiciousCount} şüpheli bulgu incelenmeli")}.";
 
     /// <summary>Collector names are stored in English; translate them for display.</summary>
-    public static string LocalizeSource(string title) => !UiText.IsTurkish ? title : title switch
+    public static string LocalizeSource(string title) => LocalizeSource(title, UiText.IsTurkish);
+
+    public static string LocalizeSource(string title, bool turkish) => !turkish ? title : title switch
     {
         "Running Processes & Modules" => "Çalışan İşlemler ve Modüller",
         "User-Space & Startup Files" => "Kullanıcı ve Başlangıç Dosyaları",
@@ -208,6 +217,8 @@ internal static class ShellHelpers
         "Amcache Application Inventory" => "Amcache Uygulama Envanteri",
         "ShimCache Execution History" => "ShimCache Çalıştırma Geçmişi",
         "UserAssist Execution History" => "UserAssist Çalıştırma Geçmişi",
+        "Network Connections" => "Ağ Bağlantıları",
+        "Loaded Kernel Drivers" => "Yüklü Çekirdek Sürücüleri",
         _ => title
     };
 

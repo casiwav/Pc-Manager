@@ -149,7 +149,9 @@ internal static class BinaryTamperAnalyzer
         }
 
         var isUntrusted = trustStatus != "trusted-offline";
-        if (hasSiblingProxy)
+        // A backup copy beside a file is normal. It is a proxy only when the DLL itself is untrusted or forwards into the copy.
+        if (hasSiblingProxy &&
+            (IsUntrustedLibrary(fileName, trustStatus) || (parsed && ForwardsTo(data, pe, siblingProxyName))))
         {
             return new DiskTamperFinding(
                 "dll-hijack-proxy",
@@ -163,7 +165,7 @@ internal static class BinaryTamperAnalyzer
         var overlayBytes = precomputedOverlayBytes ?? ComputePeOverlayBytes(data, pe, effectiveSize);
 
         // 3. PE Export Forwarding (classic proxy/shim DLL forwarding exports to *_orig or another DLL)
-        if (TryInspectExportForwarders(data, pe, out var forwardedCount, out var sampleTargets, out var suspiciousForwarder))
+        if (TryInspectExportForwarders(data, pe, out var forwardedCount, out var sampleTargets, out var suspiciousForwarder, out _))
         {
             if (isUntrusted || suspiciousForwarder)
             {
@@ -599,8 +601,10 @@ internal static class BinaryTamperAnalyzer
         PeInfo pe,
         out int forwardedCount,
         out List<string> sampleTargets,
-        out bool suspiciousForwarder)
+        out bool suspiciousForwarder,
+        out HashSet<string> targetModules)
     {
+        targetModules = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         forwardedCount = 0;
         sampleTargets = [];
         suspiciousForwarder = false;
@@ -615,7 +619,6 @@ internal static class BinaryTamperAnalyzer
             return false;
 
         var expEnd = (ulong)expRva + expSize;
-        var seenModules = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var limit = (int)Math.Min(numFuncs, 2048);
         for (var i = 0; i < limit; i++)
         {
@@ -652,13 +655,24 @@ internal static class BinaryTamperAnalyzer
                     suspiciousForwarder = true;
                 }
 
-                var targetMod = fwdText.Split('.')[0];
-                if (!string.IsNullOrEmpty(targetMod) && seenModules.Add(targetMod) && sampleTargets.Count < 3)
+                // "module.Function": the module name itself may contain dots ("foo.orig").
+                var lastDot = fwdText.LastIndexOf('.');
+                var targetMod = lastDot > 0 ? fwdText[..lastDot] : fwdText;
+                if (!string.IsNullOrEmpty(targetMod) && targetModules.Add(targetMod) && sampleTargets.Count < 3)
                     sampleTargets.Add(fwdText);
             }
         }
         return forwardedCount > 0;
     }
+
+    private static bool IsUntrustedLibrary(string fileName, string trustStatus) =>
+        trustStatus is "unsigned" or "untrusted-offline" &&
+        Path.GetExtension(fileName).ToLowerInvariant() is ".dll" or ".node" or ".asi";
+
+    private static bool ForwardsTo(ReadOnlySpan<byte> data, PeInfo pe, string? siblingName) =>
+        !string.IsNullOrEmpty(siblingName) &&
+        TryInspectExportForwarders(data, pe, out _, out _, out _, out var modules) &&
+        modules.Contains(Path.GetFileNameWithoutExtension(siblingName));
 
     private static bool HasWritableExecutableSection(ReadOnlySpan<byte> diskPe, PeInfo pe, out string sectionName)
     {

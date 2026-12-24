@@ -15,7 +15,7 @@ internal sealed partial class QuickScan
     private static Task<Collection> AmcacheEvidence(CancellationToken token)
     {
         const int amcacheLimit = 120;
-        var records = new List<Evidence>();
+        var records = NewRecords();
         var overflow = new List<Evidence>();
         var seenPaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var limited = false;
@@ -145,7 +145,7 @@ internal sealed partial class QuickScan
     }
 
     private static void CollectPcaLaunchEntries(
-        List<Evidence> records,
+        IList<Evidence> records,
         HashSet<string> seenPaths,
         int amcacheLimit,
         ref bool sourceFound,
@@ -243,7 +243,7 @@ internal sealed partial class QuickScan
     }
 
     private static void CollectRadarHeapEntries(
-        List<Evidence> records,
+        IList<Evidence> records,
         int amcacheLimit,
         ref bool sourceFound,
         ref bool limited,
@@ -307,7 +307,7 @@ internal sealed partial class QuickScan
     }
 
     private static void CollectMuiCacheEntries(
-        List<Evidence> records,
+        IList<Evidence> records,
         HashSet<string> seenPaths,
         int amcacheLimit,
         ref bool sourceFound,
@@ -364,7 +364,7 @@ internal sealed partial class QuickScan
     // Format: Windows 10/11 ("10ts" entries), Windows 8/8.1 (0x00000080 / 0x80000000)
     private static Task<Collection> ShimCacheEvidence(CancellationToken token)
     {
-        var records = new List<Evidence>();
+        var records = NewRecords();
         var limited = false;
 
         byte[]? data;
@@ -415,7 +415,7 @@ internal sealed partial class QuickScan
     private static Task<Collection> UserAssistEvidence(CancellationToken token)
     {
         const int userAssistLimit = 100;
-        var records = new List<Evidence>();
+        var records = NewRecords();
         var limited = false;
         var uaFound = false;
         var appSwitchedFound = false;

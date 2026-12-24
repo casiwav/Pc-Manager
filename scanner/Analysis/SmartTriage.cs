@@ -788,6 +788,7 @@ internal static partial class SmartTriage
         IReadOnlyList<AllowlistRule>? allowlistRules = null)
     {
         var evidence = report.Evidence ?? [];
+        analysis ??= EvidenceAnalysis.Create(report);
         var activeAllowlist = allowlistRules ?? LoadAllowlistRulesSafe();
         var contexts = new MatchContext[evidence.Length];
         var isOsFlag = new bool[evidence.Length];
@@ -1280,12 +1281,38 @@ internal static partial class SmartTriage
         if (suspiciousFindings.Count > 0 && score == 0)
             score = Math.Min(100, suspiciousFindings.Count * 25);
 
-        var (verdictKey, verdictLabel, verdictSummary) = suspiciousFindings.Count switch
+        // Indicators about files the user allowed (or Windows' own files) no longer count.
+        var openIndicators = (analysis.Indicators ?? [])
+            .Where(x => x.EvidenceIndexes is not { Length: > 0 } indexes ||
+                indexes.Any(n => n < 0 || n >= evidence.Length || !(isAllowlistedFlag[n] || isOsFlag[n])))
+            .ToArray();
+        var reviewCount = openIndicators.Count(x => x.Severity == "review" && !IsRoutineOnItsOwn(x, evidence));
+        var noticeCount = openIndicators.Length - reviewCount;
+        var failedChecks = VerdictText.FailedCoreCollectors(report);
+        var protectionOff = VerdictText.IsAntivirusOff(report);
+        var signatureCount = ForensicIntelDb.AllSignatures.Count;
+
+        var (verdictKey, verdictLabel) = suspiciousFindings.Count switch
         {
-            0 => ("clean", "Clean", $"Assessed {evidence.Length} telemetry items across {ForensicIntelDb.AllSignatures.Count} signatures; no suspicious anomalies detected."),
-            <= 2 => ("review", "Review Recommended", $"{suspiciousFindings.Count} {(suspiciousFindings.Count == 1 ? "item warrants" : "items warrant")} inspection; context and publisher determine actual risk."),
-            _ => ("action", "Action Needed", $"{suspiciousFindings.Count} corroborated anomalies detected requiring inspection.")
+            > 2 => ("action", "Action Needed"),
+            > 0 => ("review", "Review Recommended"),
+            _ when reviewCount > 0 || protectionOff => ("review", "Review Recommended"),
+            _ when failedChecks.Count > 0 => ("incomplete", "Incomplete Scan"),
+            _ => ("clean", "Clean")
         };
+
+        var sentences = new List<string>();
+        if (suspiciousFindings.Count > 0)
+            sentences.Add(VerdictText.Suspicious(suspiciousFindings.Count));
+        else if (verdictKey == "clean" && noticeCount == 0)
+            sentences.Add(VerdictText.Clean(evidence.Length, signatureCount));
+        else
+            sentences.Add(VerdictText.Assessed(evidence.Length, signatureCount));
+        if (suspiciousFindings.Count == 0 && reviewCount > 0) sentences.Add(VerdictText.Review(reviewCount));
+        if (protectionOff) sentences.Add(VerdictText.ProtectionOff);
+        if (failedChecks.Count > 0) sentences.Add(VerdictText.Incomplete(failedChecks.Select(EvidenceAnalysis.TitleFor)));
+        if (noticeCount > 0) sentences.Add(VerdictText.Notices(noticeCount));
+        var verdictSummary = string.Join(' ', sentences);
 
         var lines = new List<string>
         {
@@ -1470,6 +1497,14 @@ internal static partial class SmartTriage
         return a;
     }
 
+    // The network and driver collectors write under older source names, so select their rows by content.
+    private static bool MatchesCollector(EvidenceRow row, string collectorId) => collectorId switch
+    {
+        "network-connections" => row.Item.Value == "network-connection",
+        "kernel-drivers" => row.Item.Provenance == "windows-kernel-driver-audit",
+        _ => string.Equals(row.SourceId, collectorId, StringComparison.OrdinalIgnoreCase)
+    };
+
     internal static IReadOnlyList<EvidenceRow> FilterRows(
         SmartTriageResult triage,
         string? sourceFilter = null,
@@ -1482,7 +1517,7 @@ internal static partial class SmartTriage
     {
         IEnumerable<EvidenceRow> pool = triage.AllRows;
         if (!string.IsNullOrWhiteSpace(sourceFilter) && !string.Equals(sourceFilter, "ALL", StringComparison.OrdinalIgnoreCase))
-            pool = pool.Where(r => string.Equals(r.SourceId, sourceFilter, StringComparison.OrdinalIgnoreCase));
+            pool = pool.Where(r => MatchesCollector(r, sourceFilter));
         if (!string.IsNullOrWhiteSpace(extensionFilter) && !string.Equals(extensionFilter, "ALL", StringComparison.OrdinalIgnoreCase))
             pool = pool.Where(r => string.Equals(r.Extension, extensionFilter, StringComparison.OrdinalIgnoreCase));
         if (hideOsNoise)
@@ -1704,7 +1739,8 @@ internal static partial class SmartTriage
 
         var normPath = FileTrust.NormalizeDevicePath(item.FullPath);
         if (normPath.Length > 0 &&
-            (FileTrust.IsWindowsSystemDirectoryPath(normPath) || normPath.StartsWith(@"\windows\", StringComparison.Ordinal) || normPath.Contains(@"\windows\", StringComparison.Ordinal)))
+            (FileTrust.IsWindowsSystemDirectoryPath(normPath) || normPath.StartsWith(@"\windows\", StringComparison.Ordinal) ||
+             normPath.StartsWith(FileTrust.TrustRoots.Current.WindowsDirectory + @"\", StringComparison.Ordinal)))
         {
             return false;
         }
@@ -1735,13 +1771,39 @@ internal static partial class SmartTriage
         return true;
     }
 
-    private static IReadOnlyList<AllowlistRule> LoadAllowlistRulesSafe()
+    // Windows setup, driver installers and tuning tools cause these every day. Without other findings
+    // they are reported as notices, not as something the user has to check.
+    private static bool IsRoutineOnItsOwn(EvidenceIndicator indicator, Evidence[] evidence)
+    {
+        if (indicator.Code == "kernel-service-installed") return true;
+        if (indicator.EvidenceIndexes is not [var index, ..] || index < 0 || index >= evidence.Length) return false;
+        var item = evidence[index];
+        return indicator.Code switch
+        {
+            // The system log (104) is cleared by setup and updates; the security log (1102) is not.
+            "eventlog-cleared" => item.Value == "system-log-cleared",
+            "forensic-service-tamper" => item.Value == "service-restarted-recently" ||
+                item.Name is "SysMain" or "DiagTrack",
+            _ => false
+        };
+    }
+
+    /// <summary>The verdict stored with a scan; history badges and comparisons read it.</summary>
+    internal static string CanonicalVerdict(SmartTriageResult triage, EvidenceAnalysis analysis) => triage.VerdictKey switch
+    {
+        "incomplete" => "incomplete",
+        "review" or "action" => "review_required",
+        // Everything the analysis flagged was allowed by the user.
+        _ => analysis.Overall == "review_required" ? "no_indicators" : analysis.Overall
+    };
+
+    internal static IReadOnlyList<AllowlistRule> LoadAllowlistRulesSafe()
     {
         try { return new LocalAllowlistStore().LoadRules(); }
         catch { return []; }
     }
 
-    private static bool IsItemAllowlisted(Evidence item, IReadOnlyList<AllowlistRule> rules)
+    internal static bool IsItemAllowlisted(Evidence item, IReadOnlyList<AllowlistRule> rules)
     {
         if (rules.Count == 0) return false;
         var normHash = (item.Sha256 ?? string.Empty).Trim().ToUpperInvariant();
@@ -1942,7 +2004,7 @@ internal static partial class SmartTriage
         if (item.Signature == "trusted-offline") return false;
 
         var cleanPath = NormalizeEvidencePath(item.FullPath);
-        if (FileHeuristics.IsKnownThreatName(item.Name) || FileHeuristics.IsKnownThreatName(cleanPath))
+        if (FileHeuristics.IsKnownThreatName(item.Name, item.Signature) || FileHeuristics.IsKnownThreatName(cleanPath, item.Signature))
             return true;
         if (FileTrust.IsStandardSoftwareDirectoryPath(cleanPath))
             return false;
@@ -1955,12 +2017,12 @@ internal static partial class SmartTriage
         if (item.Signature is "digest-mismatch" or "unsigned" or "untrusted-offline")
             return true;
         if (item.Signature == "trusted-offline" &&
-            !FileHeuristics.IsKnownThreatName(item.Name) &&
-            !FileHeuristics.IsKnownThreatName(item.FullPath))
+            !FileHeuristics.IsKnownThreatName(item.Name, item.Signature) &&
+            !FileHeuristics.IsKnownThreatName(item.FullPath, item.Signature))
             return false;
 
         var cleanPath = NormalizeEvidencePath(item.FullPath);
-        if (FileHeuristics.IsKnownThreatName(item.Name) || FileHeuristics.IsKnownThreatName(cleanPath))
+        if (FileHeuristics.IsKnownThreatName(item.Name, item.Signature) || FileHeuristics.IsKnownThreatName(cleanPath, item.Signature))
             return true;
 
         var existsOnDisk = !string.IsNullOrWhiteSpace(cleanPath) && System.IO.File.Exists(cleanPath);
@@ -2049,17 +2111,17 @@ internal static partial class SmartTriage
 
         var cleanPath = NormalizeEvidencePath(item.FullPath);
         if (FileTrust.IsStandardSoftwareDirectoryPath(cleanPath) &&
-            !FileHeuristics.IsKnownThreatName(item.Name) &&
-            !FileHeuristics.IsKnownThreatName(cleanPath))
+            !FileHeuristics.IsKnownThreatName(item.Name, item.Signature) &&
+            !FileHeuristics.IsKnownThreatName(cleanPath, item.Signature))
         {
             return false;
         }
 
         var inStaging = FileTrust.IsHighRiskStagingPath(cleanPath);
-        if (!inStaging && !FileHeuristics.IsKnownThreatName(item.Name) && !FileHeuristics.IsKnownThreatName(cleanPath))
+        if (!inStaging && !FileHeuristics.IsKnownThreatName(item.Name, item.Signature) && !FileHeuristics.IsKnownThreatName(cleanPath, item.Signature))
             return false;
 
-        if (FileHeuristics.IsKnownThreatName(item.Name) || FileHeuristics.IsKnownThreatName(cleanPath))
+        if (FileHeuristics.IsKnownThreatName(item.Name, item.Signature) || FileHeuristics.IsKnownThreatName(cleanPath, item.Signature))
             return true;
 
         bool HasCorroboration(BinaryCorroborationFlags? f) =>
