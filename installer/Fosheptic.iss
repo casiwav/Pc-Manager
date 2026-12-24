@@ -1,4 +1,4 @@
-; Fosheptic Windows Installer Script (Inno Setup 6)
+﻿; Fosheptic Windows Installer Script (Inno Setup 6)
 ; Installs runtime files into C:\Program Files\Fosheptic\ and creates a clean Desktop shortcut.
 
 #ifndef MyAppVersion
@@ -44,9 +44,19 @@ RestartApplications=yes
 Name: "english"; MessagesFile: "compiler:Default.isl"
 Name: "turkish"; MessagesFile: "compiler:Languages\Turkish.isl"
 
+[CustomMessages]
+english.AutoStartTask=Start Fosheptic automatically with Windows (System Tray)
+turkish.AutoStartTask=Fosheptic'i Windows ile birlikte başlat (sistem tepsisinde)
+english.StartupGroup=Startup:
+turkish.StartupGroup=Başlangıç:
+english.UndoQuestion=Fosheptic changed %1 Windows setting(s) on this PC, such as power, privacy, DNS or startup settings.%n%nPut them back to how they were before removing the app?%n%nCleaned files and the HOSTS file are not affected.
+turkish.UndoQuestion=Fosheptic bu bilgisayarda %1 Windows ayarını değiştirdi (güç, gizlilik, DNS veya başlangıç gibi).%n%nUygulama kaldırılmadan önce eski hallerine dönsünler mi?%n%nTemizlenen dosyalar ve HOSTS dosyası etkilenmez.
+english.UndoIncomplete=Some settings could not be put back. The details are in%n%1
+turkish.UndoIncomplete=Bazı ayarlar eski haline döndürülemedi. Ayrıntılar şu dosyada:%n%1
+
 [Tasks]
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"
-Name: "autostart"; Description: "Start Fosheptic automatically with Windows (System Tray)"; GroupDescription: "Startup:"; Check: IsNewInstallDir
+Name: "autostart"; Description: "{cm:AutoStartTask}"; GroupDescription: "{cm:StartupGroup}"; Check: IsNewInstallDir
 
 [Files]
 Source: "{#PublishDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
@@ -115,8 +125,32 @@ begin
   Result := FreshInstall;
 end;
 
+{ The backups the app keeps are useless once it is gone, so offer to use them first.
+  A silent uninstall asks nothing and changes nothing. }
+procedure OfferUndo();
+var
+  ExePath: String;
+  Count, ResultCode: Integer;
+begin
+  ExePath := ExpandConstant('{app}\{#MyAppExeName}');
+  if UninstallSilent() or not FileExists(ExePath) then
+    exit;
+  if not Exec(ExePath, '--undo-count', '', SW_HIDE, ewWaitUntilTerminated, Count) then
+    exit;
+  { Anything outside this range is a crash code, not a count. }
+  if (Count < 1) or (Count > 200) then
+    exit;
+  if MsgBox(FmtMessage(CustomMessage('UndoQuestion'), [IntToStr(Count)]), mbConfirmation, MB_YESNO) <> IDYES then
+    exit;
+  if not Exec(ExePath, '--undo-settings', '', SW_HIDE, ewWaitUntilTerminated, ResultCode) or (ResultCode <> 0) then
+    MsgBox(FmtMessage(CustomMessage('UndoIncomplete'), [ExpandConstant('{localappdata}\FOSHEPTIC\crash.log')]), mbInformation, MB_OK);
+end;
+
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 begin
   if CurUninstallStep = usUninstall then
+  begin
     CloseRunningApp();
+    OfferUndo();
+  end;
 end;

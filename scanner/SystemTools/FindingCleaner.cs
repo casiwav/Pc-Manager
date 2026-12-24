@@ -228,7 +228,9 @@ internal static partial class FindingCleaner
         var traceKey = BuildTraceKey(path, name, source);
         RecordCleanedTrace(tracesPath, new CleanedTraceEntry(traceKey, baseName, source, path, DateTimeOffset.UtcNow));
 
-        var msg = $"Trace cleaned for '{baseName}': {recycledPrefetch} Prefetch, {recycledRecent} Recent shortcut(s) recycled{(skipped > 0 ? $", {skipped} skipped" : "")}; marked cleared in cleaned-traces.json.";
+        var msg = UiText.Pick(
+            $"'{baseName}' izi temizlendi: {recycledPrefetch} Prefetch dosyası ve {recycledRecent} kısayol Geri Dönüşüm Kutusu'na taşındı{(skipped > 0 ? $", {skipped} öğe atlandı" : "")}.",
+            $"Trace cleaned for '{baseName}': {recycledPrefetch} Prefetch file(s) and {recycledRecent} shortcut(s) moved to the Recycle Bin{(skipped > 0 ? $", {skipped} skipped" : "")}.");
         return new(true, msg, traceKey);
     }
 

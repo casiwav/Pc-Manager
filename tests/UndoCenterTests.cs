@@ -75,6 +75,25 @@ public sealed class UndoCenterTests : IDisposable
     }
 
     [Fact]
+    public void Uninstall_puts_settings_back_but_leaves_hosts_and_quarantine()
+    {
+        var undone = new List<string>();
+        UndoOutcome Done(string id) { undone.Add(id); return new(true, ""); }
+        var service = new UndoCenterService([
+            () => [
+                Entry("dns", UndoCategory.Network, () => Done("dns")),
+                Entry("hosts", UndoCategory.Network, () => Done("hosts")),
+                Entry("virus", UndoCategory.Files, () => Done("virus")),
+                Entry("tweak", UndoCategory.Tweaks, () => Done("tweak"))]
+        ]);
+
+        Assert.Equal(2, Fosheptic.Scanner.Entry.UndoCount(service));
+        Assert.Equal(0, Fosheptic.Scanner.Entry.UndoSettings(service));
+        Assert.Equal(["dns", "tweak"], undone.Order());
+        Assert.Equal(0, Fosheptic.Scanner.Entry.UndoCount(new UndoCenterService([])));
+    }
+
+    [Fact]
     public void Performance_entry_lists_only_what_was_changed_and_goes_away_after_undo()
     {
         var registry = new FakeRegistry();

@@ -412,7 +412,7 @@ public sealed class NetworkAndDnsTool
             }
         }
 
-        return new NetworkOperationResult(true, $"DNS updated on \"{safeName}\" ({primaryIpv4.Trim()}).");
+        return new NetworkOperationResult(true, UiText.Pick($"\"{safeName}\" için DNS değiştirildi ({primaryIpv4.Trim()}).", $"DNS updated on \"{safeName}\" ({primaryIpv4.Trim()})."));
     }
 
     public NetworkOperationResult RestoreDhcpDns(string interfaceName)
@@ -427,8 +427,8 @@ public sealed class NetworkAndDnsTool
             4000);
 
         return ok
-            ? new NetworkOperationResult(true, $"Restored automatic (DHCP) DNS on \"{safeName}\".")
-            : new NetworkOperationResult(false, string.IsNullOrWhiteSpace(err) ? "Failed to restore DHCP DNS." : err.Trim());
+            ? new NetworkOperationResult(true, UiText.Pick($"\"{safeName}\" yeniden otomatik (DHCP) DNS kullanıyor.", $"Restored automatic (DHCP) DNS on \"{safeName}\"."))
+            : new NetworkOperationResult(false, string.IsNullOrWhiteSpace(err) ? UiText.Pick("Otomatik (DHCP) DNS'e dönülemedi.", "Failed to restore DHCP DNS.") : err.Trim());
     }
 
     /// <summary>

@@ -69,6 +69,43 @@ public sealed class SecurityRemediationTests
     }
 
     [Fact]
+    public void A_changed_quarantine_record_cannot_write_to_windows_or_delete_other_files()
+    {
+        var root = Directory.CreateTempSubdirectory("fosh-quarantine-tamper-").FullName;
+        try
+        {
+            var vaultDir = Path.Combine(root, "vault");
+            var svc = new DefenderAndQuarantineService(quarantineRoot: vaultDir);
+            var sample = Path.Combine(root, "sample.bin");
+            var bystander = Path.Combine(root, "keep.txt");
+            File.WriteAllText(sample, "payload");
+            File.WriteAllText(bystander, "keep");
+            var entry = svc.QuarantineFile(sample).Entry!;
+            var manifest = File.ReadAllText(svc.ManifestPath);
+
+            string Tampered(string original, string vaultFile) => manifest
+                .Replace(System.Text.Json.JsonEncodedText.Encode(entry.OriginalPath).ToString(), System.Text.Json.JsonEncodedText.Encode(original).ToString(), StringComparison.Ordinal)
+                .Replace(entry.VaultFileName, System.Text.Json.JsonEncodedText.Encode(vaultFile).ToString(), StringComparison.Ordinal);
+
+            // A subfolder that does not exist, so nothing is written even if the check is missing.
+            var target = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), "fosheptic-test-missing", "x.dll");
+            foreach (var (path, file) in new[] { (target, entry.VaultFileName), (@"\\server\share\x.dll", entry.VaultFileName), (sample, @"..\keep.txt") })
+            {
+                File.WriteAllText(svc.ManifestPath, Tampered(path, file));
+                Assert.NotEqual(manifest, File.ReadAllText(svc.ManifestPath));
+                Assert.False(svc.RestoreFile(entry.Id).Success);
+            }
+
+            svc.DeleteQuarantined(entry.Id);
+            Assert.True(File.Exists(bystander));
+        }
+        finally
+        {
+            Directory.Delete(root, true);
+        }
+    }
+
+    [Fact]
     public void Defender_service_discovers_newest_mpcmdrun_builds_safe_args_and_classifies_exclusions()
     {
         var tempRoot = Path.Combine(Path.GetTempPath(), $"fosh-def-{Guid.NewGuid():N}");

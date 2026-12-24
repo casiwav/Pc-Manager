@@ -47,11 +47,22 @@ internal sealed class UndoCenterService
     /// Takes back every setting. Quarantined files are left out: bringing back files that were removed
     /// as suspicious has to be a decision about each file.
     /// </summary>
-    internal UndoAllResult UndoAllSettings()
+    internal UndoAllResult UndoAllSettings() => UndoAll(List().Where(e => e.Category != UndoCategory.Files));
+
+    /// <summary>
+    /// What the uninstaller offers to take back. The HOSTS file is left out: going back to the first copy
+    /// also removes lines the user added later, and there is no list on screen to decide from.
+    /// </summary>
+    internal IReadOnlyList<UndoEntry> ListForUninstall() =>
+        List().Where(e => e.Category != UndoCategory.Files && e.Id != "hosts").ToList();
+
+    internal UndoAllResult UndoForUninstall() => UndoAll(ListForUninstall());
+
+    private static UndoAllResult UndoAll(IEnumerable<UndoEntry> entries)
     {
         var restored = 0;
         var failed = new List<string>();
-        foreach (var entry in List().Where(e => e.Category != UndoCategory.Files))
+        foreach (var entry in entries)
         {
             var outcome = Run(entry);
             if (outcome.Success) restored++;
