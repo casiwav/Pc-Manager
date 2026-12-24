@@ -60,10 +60,13 @@ public partial class ScanWindow
         if (ChkThermalAlert.IsChecked != true) return;
         var alert = _thermalMonitor.RecordReading(cpuTempC, gpuTempC);
         if (alert is null) return;
-        if (IsVisible)
-            ShowToast(alert.Message);
+        var message = UiText.Pick(
+            $"{alert.SensorName} sıcaklığı {alert.TemperatureC.ToString("0.0", CultureInfo.InvariantCulture)} °C değerine ulaştı (eşik {alert.ThresholdC.ToString("0", CultureInfo.InvariantCulture)} °C).",
+            alert.Message);
+        if (IsVisible && WindowState != WindowState.Minimized)
+            ShowToast(message);
         else
-            _trayIcon?.ShowBalloon("Fosheptic Thermal Alert", alert.Message);
+            _trayIcon?.ShowBalloon(UiText.Pick("Fosheptic Sıcaklık Uyarısı", "Fosheptic Thermal Alert"), message);
     }
 
     // =========================================================================
@@ -485,7 +488,7 @@ public partial class ScanWindow
         {
             var res = await _driverWinUpdService.CheckWindowsUpdatesAsync();
             WinUpdatesGrid.ItemsSource = res.Updates
-                .Select(u => new WinUpdateRowVm(u.Title, u.KbArticle, $"{u.SizeMb:0.1} MB"))
+                .Select(u => new WinUpdateRowVm(u.Title, u.KbArticle, $"{u.SizeMb:0.0} MB"))
                 .ToList();
             WinUpdatesStatusText.Text = res.Summary;
             ShowToast(res.Summary);
@@ -581,8 +584,8 @@ public partial class ScanWindow
             GamePingGrid.ItemsSource = res.Select(p => new GamePingRowVm(
                 p.TargetName,
                 p.Host,
-                p.AvgMs.HasValue ? $"{p.AvgMs:0.1} ms" : "—",
-                p.JitterMs.HasValue ? $"{p.JitterMs:0.1} ms" : "—",
+                p.AvgMs.HasValue ? $"{p.AvgMs:0.0} ms" : "—",
+                p.JitterMs.HasValue ? $"{p.JitterMs:0.0} ms" : "—",
                 $"{p.PacketLossPercent:0}%")).ToList();
         }
         finally
@@ -622,7 +625,7 @@ public partial class ScanWindow
         {
             var res = await _bootDiskService.RunDiskSpeedBenchmarkAsync(root, 64, progress);
             DiskBenchResultText.Text = string.IsNullOrWhiteSpace(res.Error)
-                ? string.Create(CultureInfo.InvariantCulture, $"{res.DriveRoot} · Write: {res.WriteMBps:0.0} MB/s · Read: {res.ReadMBps:0.0} MB/s ({res.SizeMb} MB in {res.ElapsedSeconds:0.2}s)")
+                ? string.Create(CultureInfo.InvariantCulture, $"{res.DriveRoot} · Write: {res.WriteMBps:0.0} MB/s · Read: {res.ReadMBps:0.0} MB/s ({res.SizeMb} MB in {res.ElapsedSeconds:0.00}s)")
                 : res.Error;
         }
         finally
@@ -784,6 +787,7 @@ public partial class ScanWindow
         Opacity = 1;
         Show();
         Activate();
+        ResumeSamplingForVisiblePanel();
         WindowAnimations.AnimatePanelEntranceAsync(MainContentColumnGrid);
         _commandDock?.SetActiveAttachedTab(tabTag);
     }
@@ -977,6 +981,15 @@ public partial class ScanWindow
             new(UiText.Pick("Disk Hız Testi", "Disk Benchmark"), () => { NavSystemHub.IsChecked = true; SwitchTab("pro-boot"); OnRunDiskBenchClick(this, new RoutedEventArgs()); }),
             new(UiText.Pick("Açılış Süresi Analizi", "Boot Analyzer"), () => { NavSystemHub.IsChecked = true; SwitchTab("pro-boot"); OnAnalyzeBootClick(this, new RoutedEventArgs()); }),
             new(UiText.Pick("Format Öncesi Yedek", "Pre-Format Backup"), () => { NavSystemHub.IsChecked = true; SwitchTab("pro-boot"); OnExportPreFormatClick(this, new RoutedEventArgs()); }),
+            new(UiText.Pick("Taranan Öğeler", "Scanned Items"), () => SwitchTab("evidence")),
+            new(UiText.Pick("3. Parti Yazılımlar", "3rd-Party Software"), () => SwitchTab("thirdparty")),
+            new(UiText.Pick("USB & Harici Sürücüler", "USB & External Drives"), () => SwitchTab("usb")),
+            new(UiText.Pick("Derin İnceleme", "Deep Inspect"), () => SwitchTab("deepinspect")),
+            new(UiText.Pick("İmza Kılavuzu", "Signature Guide"), () => SwitchTab("intel")),
+            new(UiText.Pick("Başlangıç Yöneticisi", "Startup Manager"), () => SwitchTab("startup")),
+            new(UiText.Pick("Derin PC Ayarları", "Deep PC Tweaks"), () => SwitchTab("deeptweaks")),
+            new(UiText.Pick("Appx Paketleri & Zamanlanmış Görevler", "Appx Packages & Scheduled Tasks"), () => SwitchTab("clean-apps")),
+            new(UiText.Pick("Tarama Geçmişi", "Scan History"), () => SwitchTab("history")),
             new(UiText.Pick("Mini HUD Aç / Kapat", "Toggle Mini HUD"), ToggleMiniHud),
             new(UiText.Pick("Güncellemeleri Denetle", "Check Updates"), () => OnOpenUpdateModalClick(this, new RoutedEventArgs()))
         ];
