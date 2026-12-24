@@ -39,6 +39,7 @@ public partial class ScanWindow : Window
     {
         WindowAnimations.EnableHighRefreshRate();
         InitializeComponent();
+        GridText.Apply(this);
         InitializeCustomThemeOnStartup();
         InitializeGuidedPanels();
         AttachSmartMouseWheelForwarding();
