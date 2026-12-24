@@ -61,8 +61,19 @@ internal static class FileHeuristics
         "bleachbit", "privazer", "bcwipe", "eraser", "cleanmgrplus",
         "lastactivityview", "winprefetchview", "hxd", "spoofer", "woofer",
         "aimbot", "triggerbot", "wallhack", "norecoil", "injector",
-        "bypass", "dnspy"
+        "bypass", "dnspy", "eulencheats", "machocheats", "lumiacheats", "keyauthapp",
+        "dllinjector", "hwidspoofer"
     ];
+
+    // Everyday words that also name tools. They say nothing about a validly signed file.
+    private static readonly HashSet<string> GenericThreatNames = new(StringComparer.Ordinal)
+    {
+        "macho", "lumia", "skript", "susano", "keyser", "tzx", "eraser", "injector", "bypass",
+        "interception", "clumsy", "spoofer", "woofer", "hxd", "reclass", "xenos", "aimbot",
+        "triggerbot", "wallhack", "norecoil"
+    };
+
+    private static readonly HashSet<string> ThreatNameSet = new(ThreatNameTokens, StringComparer.Ordinal);
 
     private static readonly HashSet<string> WindowsSystemNoiseNames = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -98,17 +109,77 @@ internal static class FileHeuristics
         "spoolsv", "dllhost", "wininit", "sihost"
     ];
 
-    internal static bool IsKnownThreatName(string? name)
+    internal static bool IsKnownThreatName(string? name) => IsKnownThreatName(name, null);
+
+    /// <summary>Matches whole words in file and folder names. The user profile part of a path is ignored.</summary>
+    internal static bool IsKnownThreatName(string? name, string? signatureStatus)
     {
         if (string.IsNullOrWhiteSpace(name)) return false;
-        var compact = NormalizeCompact(name);
-        if (compact.Length == 0) return false;
-        foreach (var token in ThreatNameTokens)
+        var signed = signatureStatus == "trusted-offline";
+        var segments = name.ToLowerInvariant().Split(['\\', '/'], StringSplitOptions.RemoveEmptyEntries);
+
+        // "C:\Users\<name>\..." and "\Device\HarddiskVolume3\Users\<name>\...": the profile name is the person, not a tool.
+        var users = segments.Length > 1 ? Array.IndexOf(segments, "users", 0, Math.Min(segments.Length, 4)) : -1;
+
+        for (var i = 0; i < segments.Length; i++)
         {
-            if (compact.Contains(token, StringComparison.OrdinalIgnoreCase))
+            if (users >= 0 && (i == users || i == users + 1)) continue;
+            var words = SplitWords(segments[i]);
+            for (var start = 0; start < words.Count; start++)
+            {
+                var joined = string.Empty;
+                for (var end = start; end < words.Count && end < start + 3; end++)
+                {
+                    joined += words[end];
+                    if (IsThreatWord(joined, signed)) return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    /// <summary>Long, distinctive tool names match anywhere; short or everyday words must stand on their own.</summary>
+    internal static bool ContainsToolWord(string name, string token, string? signatureStatus = null)
+    {
+        if (signatureStatus == "trusted-offline" && GenericThreatNames.Contains(token)) return false;
+        var lower = name.ToLowerInvariant();
+        if (token.Length >= 7 && !GenericThreatNames.Contains(token))
+            return lower.Replace(" ", "").Replace("_", "").Replace("-", "").Contains(token, StringComparison.Ordinal);
+        foreach (var word in SplitWords(lower))
+        {
+            var bare = word.TrimEnd('0', '1', '2', '3', '4', '5', '6', '7', '8', '9');
+            if (word == token || bare == token || (bare.Length > 1 && bare[^1] is 'x' or 'u' && bare[..^1] == token))
                 return true;
         }
         return false;
+    }
+
+    private static bool IsThreatWord(string word, bool signed)
+    {
+        bool Hit(string candidate) => ThreatNameSet.Contains(candidate) && !(signed && GenericThreatNames.Contains(candidate));
+
+        if (Hit(word)) return true;
+        var bare = word.TrimEnd('0', '1', '2', '3', '4', '5', '6', '7', '8', '9');
+        if (bare.Length == word.Length) return false;
+        // "xenos64", "AutoHotkeyU64", "toolx86"
+        return Hit(bare) || (bare.Length > 1 && bare[^1] is 'x' or 'u' && Hit(bare[..^1]));
+    }
+
+    private static List<string> SplitWords(string text)
+    {
+        var words = new List<string>();
+        var start = -1;
+        for (var i = 0; i <= text.Length; i++)
+        {
+            var letter = i < text.Length && char.IsLetterOrDigit(text[i]);
+            if (letter && start < 0) start = i;
+            else if (!letter && start >= 0)
+            {
+                words.Add(text[start..i]);
+                start = -1;
+            }
+        }
+        return words;
     }
 
     internal static bool IsWindowsSystemNoise(string? name, string? fullPath)
@@ -498,17 +569,5 @@ internal static class FileHeuristics
             sb.Append(cleaned);
         }
         return sb.Length > 0 ? sb.ToString() : "heuristic";
-    }
-
-    private static string NormalizeCompact(string value)
-    {
-        Span<char> buf = value.Length <= 256 ? stackalloc char[value.Length] : new char[value.Length];
-        var pos = 0;
-        foreach (var c in value)
-        {
-            if (char.IsAsciiLetterOrDigit(c))
-                buf[pos++] = c;
-        }
-        return new string(buf[..pos]);
     }
 }

@@ -11,11 +11,12 @@ internal sealed partial class QuickScan
 
     private async Task<Collection> FileEvidence(CancellationToken token)
     {
-        var records = new List<Evidence>();
+        var records = NewRecords();
         const int maxCandidates = 80;
         const int maxEntriesPerDirectory = 256;
         var paths = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         var limit = false;
+        var missingRoot = false;
 
         bool AddCandidate(string path, string root, string provenance)
         {
@@ -75,7 +76,9 @@ internal sealed partial class QuickScan
         }
 
         // 2. General Windows user-space directories (Startup, Desktop, Downloads, Temp, LocalAppData\Programs, ProgramData)
-        var userProfile = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+        var downloadsDir = UserFolders.Downloads;
+        var desktopDir = UserFolders.Desktop;
+        missingRoot = !Directory.Exists(downloadsDir) || !Directory.Exists(desktopDir);
         var localApp = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
         var commonApp = Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData);
         var startupDir = Environment.GetFolderPath(Environment.SpecialFolder.Startup);
@@ -84,8 +87,8 @@ internal sealed partial class QuickScan
         var userRoots = new (string Path, string Provenance, int Depth)[]
         {
             (startupDir, "windows-startup-folder", 0),
-            (Path.Combine(userProfile, "Downloads"), "windows-downloads-folder", 1),
-            (Path.Combine(userProfile, "Desktop"), "windows-desktop-folder", 0),
+            (downloadsDir, "windows-downloads-folder", 1),
+            (desktopDir, "windows-desktop-folder", 0),
             (tempDir, "windows-temp-folder", 1),
             (Path.Combine(localApp, "Programs"), "windows-local-programs", 1),
             (commonApp, "windows-programdata", 0)
@@ -125,13 +128,14 @@ internal sealed partial class QuickScan
             var path = item.Path;
             var provenance = item.Provenance;
             token.ThrowIfCancellationRequested();
+            if (OutOfTime) break;
             var name = SafeName(Path.GetFileName(path));
             if (name is null) { limit = true; continue; }
             var fullPath = path.Length <= 512 && !path.Any(char.IsControl) ? path : null;
             var locationClass = StartupProjection06.Location(path);
             try
             {
-                if (HasReparsePoint(path)) { limit = true; continue; }
+                if (HasReparsePoint(path) || UserFolders.IsOnlineOnly(path)) { limit = true; continue; }
                 await using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete,
                     65536, FileOptions.Asynchronous | FileOptions.SequentialScan);
                 var nowUtc = DateTime.UtcNow;
@@ -243,6 +247,7 @@ internal sealed partial class QuickScan
                 });
             }
         }
+        if (missingRoot) return new("limited", records, "source_missing");
         return limit ? new("limited", records, "file_access_or_budget") :
             new(records.Count == 0 ? "absent" : "collected", records);
     }
@@ -264,7 +269,7 @@ internal sealed partial class QuickScan
     private static async Task<Collection> PrefetchEvidence(CancellationToken token)
     {
         var folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "Prefetch");
-        var records = new List<Evidence>();
+        var records = NewRecords();
         var unsupported = false;
         var directoryLimited = false;
         try
@@ -335,7 +340,7 @@ internal sealed partial class QuickScan
     private static bool HasReparsePoint(string path)
     {
         for (var current = path; current is not null; current = Path.GetDirectoryName(current))
-            if ((File.GetAttributes(current) & FileAttributes.ReparsePoint) != 0) return true;
+            if (UserFolders.IsLink(current)) return true;
         return false;
     }
 }

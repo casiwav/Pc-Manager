@@ -138,7 +138,20 @@ internal static class FileTrust
 
         foreach (var token in TrustedThirdPartySignerTokens)
         {
-            if (s.Contains(token, StringComparison.OrdinalIgnoreCase))
+            if (ContainsWholeWord(s, token))
+                return true;
+        }
+        return false;
+    }
+
+    // "ASUS" matches "ASUS Computer" but never "Pegasus Software".
+    private static bool ContainsWholeWord(string text, string word)
+    {
+        for (var i = text.IndexOf(word, StringComparison.OrdinalIgnoreCase); i >= 0;
+             i = text.IndexOf(word, i + 1, StringComparison.OrdinalIgnoreCase))
+        {
+            var end = i + word.Length;
+            if ((i == 0 || !char.IsLetterOrDigit(text[i - 1])) && (end == text.Length || !char.IsLetterOrDigit(text[end])))
                 return true;
         }
         return false;
@@ -214,35 +227,157 @@ internal static class FileTrust
         return norm;
     }
 
-    internal static bool IsStandardSoftwareDirectoryPath(string? path)
+    /// <summary>The real folders of this PC, lower case. Trust is only granted to paths that start at one of them.</summary>
+    internal sealed record TrustRoots(
+        string WindowsDirectory,
+        string ProgramFiles,
+        string ProgramFilesX86,
+        string ProgramData,
+        string ProfilesDirectory,
+        Func<char, bool> HasWindowsInstall)
     {
-        if (string.IsNullOrWhiteSpace(path)) return false;
-        if (IsWindowsSystemDirectoryPath(path)) return true;
+        internal static TrustRoots Current { get; } = Create();
 
-        var norm = NormalizeDevicePath(path);
-        if (norm.Contains(@"\programdata\temp\", StringComparison.Ordinal))
+        private static TrustRoots Create()
+        {
+            static string Folder(Environment.SpecialFolder folder, string fallback)
+            {
+                var path = Environment.GetFolderPath(folder);
+                return (string.IsNullOrWhiteSpace(path) ? fallback : path).TrimEnd('\\').ToLowerInvariant();
+            }
+
+            var windows = Folder(Environment.SpecialFolder.Windows, @"c:\windows");
+            var drive = windows[..2];
+            var profile = Folder(Environment.SpecialFolder.UserProfile, drive + @"\users\default");
+            var profiles = Path.GetDirectoryName(profile) is { Length: > 3 } parent && profile.Contains(@"\users\", StringComparison.Ordinal)
+                ? parent
+                : drive + @"\users";
+            var installs = new ConcurrentDictionary<char, bool>();
+            return new(
+                windows,
+                Folder(Environment.SpecialFolder.ProgramFiles, drive + @"\program files"),
+                Folder(Environment.SpecialFolder.ProgramFilesX86, drive + @"\program files (x86)"),
+                Folder(Environment.SpecialFolder.CommonApplicationData, drive + @"\programdata"),
+                profiles,
+                letter => installs.GetOrAdd(letter, static l => File.Exists($@"{l}:\Windows\System32\ntoskrnl.exe")));
+        }
+    }
+
+    // Folders that only count outside temp and download locations.
+    private static readonly HashSet<string> VendorFolders = new(StringComparer.Ordinal)
+    {
+        "steamlibrary", "epic games", "riot games", "jetbrains", "windhawk", "scoop", "chocolatey",
+        ".dotnet", "dotnet", ".cargo", ".rustup", "nodejs", "python"
+    };
+
+    private static readonly string[] WindowsSystemFolders =
+    [
+        "system32", "syswow64", "winsxs", "servicing", "microsoft.net", "systemapps", "immersivecontrolpanel"
+    ];
+
+    private static readonly string[] WindowsProgramFolders =
+    [
+        "windows defender", "windows nt", "windows mail", "windows photo viewer", "windows portable devices", "windows security"
+    ];
+
+    // Splits a normalized path into drive and rooted remainder; "." and ".." are resolved first.
+    private static bool TrySplitRooted(string norm, out char? drive, out string rest)
+    {
+        drive = null;
+        rest = string.Empty;
+        if (norm.StartsWith(@"\\?\volume{", StringComparison.Ordinal) && norm.IndexOf('}') is var brace and > 0)
+            norm = norm[(brace + 1)..];
+        else if (norm.StartsWith(@"\\?\", StringComparison.Ordinal) || norm.StartsWith(@"\\.\", StringComparison.Ordinal))
+            norm = norm[4..];
+
+        if (norm.Length >= 3 && char.IsAsciiLetter(norm[0]) && norm[1] == ':' && norm[2] == '\\')
+        {
+            drive = norm[0];
+            norm = norm[2..];
+        }
+        else if (norm.Length < 2 || norm[0] != '\\' || norm[1] == '\\')
+        {
             return false;
+        }
 
-        return norm.Contains(@"\program files\", StringComparison.Ordinal) ||
-               norm.Contains(@"\program files (x86)\", StringComparison.Ordinal) ||
-               norm.Contains(@"\appdata\local\programs\", StringComparison.Ordinal) ||
-               norm.Contains(@"\appdata\roaming\code\", StringComparison.Ordinal) ||
-               norm.Contains(@"\programdata\", StringComparison.Ordinal) ||
-               norm.Contains(@"\steamlibrary\", StringComparison.Ordinal) ||
-               norm.Contains(@"\steam\steamapps\", StringComparison.Ordinal) ||
-               norm.Contains(@"\epic games\", StringComparison.Ordinal) ||
-               norm.Contains(@"\riot games\", StringComparison.Ordinal) ||
-               norm.Contains(@"\jetbrains\", StringComparison.Ordinal) ||
-               norm.Contains(@"\windhawk\", StringComparison.Ordinal) ||
-               norm.Contains(@"\scoop\", StringComparison.Ordinal) ||
-               norm.Contains(@"\chocolatey\", StringComparison.Ordinal) ||
-               norm.Contains(@"\.dotnet\", StringComparison.Ordinal) ||
-               norm.Contains(@"\dotnet\", StringComparison.Ordinal) ||
-               norm.Contains(@"\.cargo\", StringComparison.Ordinal) ||
-               norm.Contains(@"\.rustup\", StringComparison.Ordinal) ||
-               norm.Contains(@"\nodejs\", StringComparison.Ordinal) ||
-               norm.Contains(@"\python\", StringComparison.Ordinal) ||
-               norm.Contains(@"\python3", StringComparison.Ordinal);
+        var segments = new List<string>();
+        foreach (var segment in norm.Split('\\', StringSplitOptions.RemoveEmptyEntries))
+        {
+            if (segment == ".") continue;
+            if (segment == "..")
+            {
+                if (segments.Count > 0) segments.RemoveAt(segments.Count - 1);
+                continue;
+            }
+            segments.Add(segment);
+        }
+        rest = @"\" + string.Join('\\', segments);
+        return true;
+    }
+
+    // True when the path is inside the root (or, with exact, is the root). Volume-relative paths and other Windows installations are accepted.
+    private static bool IsUnder(char? drive, string rest, string root, TrustRoots roots, out string relative, bool exact = false)
+    {
+        relative = string.Empty;
+        if (drive is { } letter && letter != root[0] && !roots.HasWindowsInstall(letter)) return false;
+        var folder = root[2..];
+        if (exact) return rest.Equals(folder, StringComparison.Ordinal);
+        if (!rest.StartsWith(folder + @"\", StringComparison.Ordinal)) return false;
+        relative = rest[(folder.Length + 1)..];
+        return true;
+    }
+
+    internal static bool IsStandardSoftwareDirectoryPath(string? path) => IsStandardSoftwareDirectoryPath(path, TrustRoots.Current);
+
+    internal static bool IsStandardSoftwareDirectoryPath(string? path, TrustRoots roots)
+    {
+        if (IsWindowsSystemDirectoryPath(path, roots)) return true;
+        var norm = ExpandKnownVariables(NormalizeDevicePath(path), roots);
+        if (!TrySplitRooted(norm, out var drive, out var rest)) return false;
+
+        if (IsUnder(drive, rest, roots.ProgramFiles, roots, out _) || IsUnder(drive, rest, roots.ProgramFilesX86, roots, out _))
+            return true;
+        if (IsUnder(drive, rest, roots.ProgramData, roots, out var inData))
+            return !inData.StartsWith(@"temp\", StringComparison.Ordinal);
+        if (IsUnder(drive, rest, roots.ProfilesDirectory, roots, out var inProfiles))
+        {
+            var afterName = inProfiles.IndexOf('\\');
+            if (afterName > 0)
+            {
+                var inProfile = inProfiles.AsSpan(afterName + 1);
+                if (inProfile.StartsWith(@"appdata\local\programs\", StringComparison.Ordinal) ||
+                    inProfile.StartsWith(@"appdata\roaming\code\", StringComparison.Ordinal))
+                    return true;
+            }
+        }
+
+        var folders = rest.Split('\\', StringSplitOptions.RemoveEmptyEntries);
+        var vendor = false;
+        for (var i = 0; i < folders.Length - 1; i++)
+        {
+            var folder = folders[i];
+            if (folder is "temp" or "tmp" or "downloads" or "$recycle.bin" ||
+                (folder == "public" && i > 0 && folders[i - 1] == "users"))
+                return false;
+            if (VendorFolders.Contains(folder) || folder.StartsWith("python3", StringComparison.Ordinal) ||
+                (folder == "steamapps" && i > 0 && folders[i - 1] == "steam"))
+                vendor = true;
+        }
+        return vendor;
+    }
+
+    private static string ExpandKnownVariables(string norm, TrustRoots roots)
+    {
+        if (norm.Length == 0 || norm[0] != '%') return norm;
+        foreach (var (name, value) in new[]
+        {
+            ("%programfiles%", roots.ProgramFiles), ("%programfiles(x86)%", roots.ProgramFilesX86),
+            ("%programdata%", roots.ProgramData), ("%systemroot%", roots.WindowsDirectory), ("%windir%", roots.WindowsDirectory)
+        })
+        {
+            if (norm.StartsWith(name, StringComparison.Ordinal)) return value + norm[name.Length..];
+        }
+        return norm;
     }
 
     internal static bool IsHighRiskStagingPath(string? path)
@@ -260,42 +395,47 @@ internal static class FileTrust
                norm.Contains(@"\$recycle.bin\", StringComparison.Ordinal);
     }
 
-    internal static bool IsWindowsSystemDirectoryPath(string? path)
-    {
-        var norm = NormalizeDevicePath(path);
-        if (norm.Length == 0) return false;
+    internal static bool IsWindowsSystemDirectoryPath(string? path) => IsWindowsSystemDirectoryPath(path, TrustRoots.Current);
 
-        if (norm.Contains(@"\windows\system32\", StringComparison.Ordinal) ||
-            norm.Contains(@"\windows\syswow64\", StringComparison.Ordinal) ||
-            norm.Contains(@"\windows\winsxs\", StringComparison.Ordinal) ||
-            norm.Contains(@"\windows\servicing\", StringComparison.Ordinal) ||
-            norm.Contains(@"\windows\microsoft.net\", StringComparison.Ordinal) ||
-            norm.Contains(@"\windows\systemapps\", StringComparison.Ordinal) ||
-            norm.Contains(@"\windows\immersivecontrolpanel\", StringComparison.Ordinal) ||
-            norm.Contains(@"\program files\windows defender\", StringComparison.Ordinal) ||
-            norm.Contains(@"\programdata\microsoft\windows defender\", StringComparison.Ordinal) ||
-            norm.Contains(@"\program files\common files\microsoft shared\", StringComparison.Ordinal) ||
-            norm.Contains(@"\program files (x86)\common files\microsoft shared\", StringComparison.Ordinal) ||
-            norm.Contains(@"\program files\windows nt\", StringComparison.Ordinal) ||
-            norm.Contains(@"\program files\windows mail\", StringComparison.Ordinal) ||
-            norm.Contains(@"\program files\windows photo viewer\", StringComparison.Ordinal) ||
-            norm.Contains(@"\program files\windows portable devices\", StringComparison.Ordinal) ||
-            norm.Contains(@"\program files\windows security\", StringComparison.Ordinal) ||
-            norm.Contains(@"\program files (x86)\microsoft\edge", StringComparison.Ordinal) ||
-            norm.Contains(@"\program files\microsoft\edge", StringComparison.Ordinal) ||
-            norm.Contains(@"\windowsapps\microsoft.", StringComparison.Ordinal) ||
-            norm.Contains(@"\windowsapps\microsoftwindows.", StringComparison.Ordinal))
+    internal static bool IsWindowsSystemDirectoryPath(string? path, TrustRoots roots)
+    {
+        var norm = ExpandKnownVariables(NormalizeDevicePath(path), roots);
+        if (!TrySplitRooted(norm, out var drive, out var rest)) return false;
+
+        if (IsUnder(drive, rest, roots.WindowsDirectory, roots, out var inWindows))
         {
-            return true;
+            foreach (var folder in WindowsSystemFolders)
+            {
+                if (inWindows.StartsWith(folder + @"\", StringComparison.Ordinal)) return true;
+            }
         }
 
         foreach (var rootBin in WindowsRootSystemBinaries)
         {
-            if (norm.EndsWith(rootBin, StringComparison.Ordinal))
+            // Listed as "\windows\name.exe"; compare against the real Windows directory.
+            if (IsUnder(drive, rest, roots.WindowsDirectory + rootBin[@"\windows".Length..], roots, out _, exact: true))
                 return true;
         }
 
-        return false;
+        if (IsUnder(drive, rest, roots.ProgramData, roots, out var inData) &&
+            inData.StartsWith(@"microsoft\windows defender\", StringComparison.Ordinal))
+            return true;
+
+        var inProgramFiles = IsUnder(drive, rest, roots.ProgramFiles, roots, out var relative);
+        if (inProgramFiles)
+        {
+            foreach (var folder in WindowsProgramFolders)
+            {
+                if (relative.StartsWith(folder + @"\", StringComparison.Ordinal)) return true;
+            }
+            if (relative.StartsWith(@"windowsapps\microsoft.", StringComparison.Ordinal) ||
+                relative.StartsWith(@"windowsapps\microsoftwindows.", StringComparison.Ordinal))
+                return true;
+        }
+        if (!inProgramFiles && !IsUnder(drive, rest, roots.ProgramFilesX86, roots, out relative))
+            return false;
+        return relative.StartsWith(@"common files\microsoft shared\", StringComparison.Ordinal) ||
+               relative.StartsWith(@"microsoft\edge", StringComparison.Ordinal);
     }
 
     private static string? TryReadSignerName(string path)
