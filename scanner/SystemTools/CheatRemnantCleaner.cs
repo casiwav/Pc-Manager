@@ -252,11 +252,11 @@ public static partial class CheatRemnantCleaner
 
                     eventByName.TryGetValue(subName, out var evMatch);
                     var reasons = new List<string>();
-                    if (isByovd) reasons.Add(byovdReason ?? "Known vulnerable BYOVD driver");
-                    if (isTempOrAppData) reasons.Add("Driver staged in Temp/AppData/Downloads/Public");
-                    if (isOrphaned) reasons.Add("Orphaned service (driver .sys missing on disk)");
+                    if (isByovd) reasons.Add(byovdReason ?? UiText.Pick("Bilinen açıklı sürücü (BYOVD)", "Known vulnerable BYOVD driver"));
+                    if (isTempOrAppData) reasons.Add(UiText.Pick("Sürücü geçici ya da indirme klasöründe duruyor", "Driver staged in Temp/AppData/Downloads/Public"));
+                    if (isOrphaned) reasons.Add(UiText.Pick("Sahipsiz hizmet (sürücü dosyası diskte yok)", "Orphaned service (driver .sys missing on disk)"));
                     if (isUnsignedDriver) reasons.Add($"Untrusted/unsigned driver ({sigStatus})");
-                    if (evMatch is not null) reasons.Add($"Event ID 7045 seen at {evMatch.TimeCreated:u}");
+                    if (evMatch is not null) reasons.Add(UiText.Pick($"Kurulum kaydı (olay 7045): {evMatch.TimeCreated:u}", $"Event ID 7045 seen at {evMatch.TimeCreated:u}"));
 
                     findings.Add(new KernelServiceRemnantEntry(
                         subName,
@@ -305,26 +305,26 @@ public static partial class CheatRemnantCleaner
     {
         if (string.IsNullOrWhiteSpace(serviceName))
         {
-            reason = "Service name is empty.";
+            reason = UiText.Pick("Hizmet adı boş.", "Service name is empty.");
             return false;
         }
 
         var name = serviceName.Trim();
         if (name.Any(char.IsControl) || name.Contains('\\') || name.Contains('/'))
         {
-            reason = "Service name contains invalid characters.";
+            reason = UiText.Pick("Hizmet adı geçersiz karakter içeriyor.", "Service name contains invalid characters.");
             return false;
         }
 
         if (ProtectedServiceNames.Contains(name))
         {
-            reason = $"Service '{name}' is a protected Windows or Anti-Cheat service.";
+            reason = UiText.Pick($"'{name}' korunan bir Windows ya da hile koruması hizmeti.", $"Service '{name}' is a protected Windows or Anti-Cheat service.");
             return false;
         }
 
         if (isMicrosoftSigned || FileTrust.IsMicrosoftSigner(signer))
         {
-            reason = $"Service '{name}' is Microsoft-signed and protected.";
+            reason = UiText.Pick($"'{name}' Microsoft imzalı ve korunuyor.", $"Service '{name}' is Microsoft-signed and protected.");
             return false;
         }
 
@@ -333,11 +333,11 @@ public static partial class CheatRemnantCleaner
             File.Exists(normalizedImagePath) &&
             !IsKnownByovdPath(normalizedImagePath))
         {
-            reason = $"Service '{name}' points to an existing Windows system directory binary.";
+            reason = UiText.Pick($"'{name}' hizmeti Windows klasöründeki bir dosyayı kullanıyor.", $"Service '{name}' points to an existing Windows system directory binary.");
             return false;
         }
 
-        reason = "Safe to back up and remove non-Microsoft orphaned/suspicious service.";
+        reason = UiText.Pick("Yedeklenip kaldırılabilir (Microsoft'a ait değil).", "Safe to back up and remove non-Microsoft orphaned/suspicious service.");
         return true;
     }
 
@@ -365,7 +365,7 @@ public static partial class CheatRemnantCleaner
         {
             using var svc = Registry.LocalMachine.OpenSubKey($@"SYSTEM\CurrentControlSet\Services\{serviceName}", writable: false);
             if (svc is null)
-                return new ServiceRemovalResult(false, serviceName, $"Service '{serviceName}' not found in registry.", null);
+                return new ServiceRemovalResult(false, serviceName, UiText.Pick($"'{serviceName}' hizmeti kayıt defterinde yok.", $"Service '{serviceName}' not found in registry."), null);
 
             rawPath = svc.GetValue("ImagePath") as string;
             svcType = svc.GetValue("Type") as int?;
@@ -387,7 +387,7 @@ public static partial class CheatRemnantCleaner
         }
         catch (Exception ex)
         {
-            return new ServiceRemovalResult(false, serviceName, $"Failed to inspect service '{serviceName}': {ex.Message}", null);
+            return new ServiceRemovalResult(false, serviceName, UiText.Pick($"'{serviceName}' hizmeti incelenemedi: {ex.Message}", $"Failed to inspect service '{serviceName}': {ex.Message}"), null);
         }
 
         if (!CanSafelyRemoveService(serviceName, normalizedPath, isMsSigned, signer, out var guardReason))
@@ -419,7 +419,7 @@ public static partial class CheatRemnantCleaner
         }
         catch (Exception ex)
         {
-            return new ServiceRemovalResult(false, serviceName, $"Failed to write service JSON backup: {ex.Message}", null);
+            return new ServiceRemovalResult(false, serviceName, UiText.Pick($"Hizmet yedeği yazılamadı: {ex.Message}", $"Failed to write service JSON backup: {ex.Message}"), null);
         }
 
         // Stop if running (best-effort; orphaned services may already be stopped)
@@ -491,7 +491,7 @@ public static partial class CheatRemnantCleaner
         foreach (var a in args) psi.ArgumentList.Add(a);
         using var process = Process.Start(psi);
         if (process is null)
-            return (false, "Failed to start reg.exe.");
+            return (false, UiText.Pick("reg.exe başlatılamadı.", "Failed to start reg.exe."));
 
         var stderr = process.StandardError.ReadToEndAsync();
         if (!process.WaitForExit(15000))
@@ -697,30 +697,30 @@ public static partial class CheatRemnantCleaner
     {
         if (string.IsNullOrWhiteSpace(filePath))
         {
-            reason = "No file path provided.";
+            reason = UiText.Pick("Dosya yolu yok.", "No file path provided.");
             return false;
         }
 
         var trimmed = filePath.Trim().Trim('"');
         if (trimmed.Any(char.IsControl) || !Path.IsPathRooted(trimmed))
         {
-            reason = "Only rooted file paths without control characters can be removed.";
+            reason = UiText.Pick("Yalnızca tam ve geçerli dosya yolları silinebilir.", "Only rooted file paths without control characters can be removed.");
             return false;
         }
 
         string full;
         try { full = Path.GetFullPath(trimmed); }
-        catch (Exception ex) { reason = $"Invalid path: {ex.Message}"; return false; }
+        catch (Exception ex) { reason = UiText.Pick($"Geçersiz yol: {ex.Message}", $"Invalid path: {ex.Message}"); return false; }
 
         if (full.Length <= 3 || full.EndsWith(':'))
         {
-            reason = "Drive roots cannot be removed.";
+            reason = UiText.Pick("Sürücünün kendisi silinemez.", "Drive roots cannot be removed.");
             return false;
         }
 
         if (FileTrust.IsWindowsSystemDirectoryPath(full))
         {
-            reason = "Protected Windows system directory files cannot be removed.";
+            reason = UiText.Pick("Windows sistem dosyaları silinemez.", "Protected Windows system directory files cannot be removed.");
             return false;
         }
 
@@ -728,13 +728,13 @@ public static partial class CheatRemnantCleaner
         if (!string.IsNullOrWhiteSpace(winDir) &&
             full.StartsWith(winDir.TrimEnd('\\') + "\\", StringComparison.OrdinalIgnoreCase))
         {
-            reason = "Files inside the Windows directory cannot be removed.";
+            reason = UiText.Pick("Windows klasöründeki dosyalar silinemez.", "Files inside the Windows directory cannot be removed.");
             return false;
         }
 
         if (!File.Exists(full))
         {
-            reason = "Target file does not exist on disk.";
+            reason = UiText.Pick("Dosya diskte yok.", "Target file does not exist on disk.");
             return false;
         }
 
@@ -743,17 +743,17 @@ public static partial class CheatRemnantCleaner
             var attrs = File.GetAttributes(full);
             if ((attrs & FileAttributes.ReparsePoint) != 0)
             {
-                reason = "Symbolic links and reparse points are blocked for safety.";
+                reason = UiText.Pick("Güvenlik için bağlantılar ve kısayol klasörleri silinmez.", "Symbolic links and reparse points are blocked for safety.");
                 return false;
             }
         }
         catch (Exception ex)
         {
-            reason = $"Cannot inspect file attributes: {ex.Message}";
+            reason = UiText.Pick($"Dosya bilgileri okunamadı: {ex.Message}", $"Cannot inspect file attributes: {ex.Message}");
             return false;
         }
 
-        reason = "Safe to quarantine or move to Recycle Bin.";
+        reason = UiText.Pick("Karantinaya ya da Geri Dönüşüm Kutusu'na taşınabilir.", "Safe to quarantine or move to Recycle Bin.");
         return true;
     }
 
@@ -776,12 +776,12 @@ public static partial class CheatRemnantCleaner
         if (mode == RemnantRemovalMode.RecycleBin)
         {
             if (!TryMoveToRecycleBin(full, out var recycleErr))
-                return new RemnantRemovalResult(false, full, null, null, recycleErr ?? "Recycle Bin move failed.");
+                return new RemnantRemovalResult(false, full, null, null, recycleErr ?? UiText.Pick("Geri Dönüşüm Kutusu'na taşınamadı.", "Recycle Bin move failed."));
 
             AppendRollbackEntry(new RemnantRollbackEntry(
                 rollbackId, DateTimeOffset.UtcNow, mode, full, null, sha256, reasonText, false), logPath);
 
-            return new RemnantRemovalResult(true, full, null, rollbackId, "Moved to Windows Recycle Bin.");
+            return new RemnantRemovalResult(true, full, null, rollbackId, UiText.Pick("Geri Dönüşüm Kutusu'na taşındı.", "Moved to Windows Recycle Bin."));
         }
 
         var targetQuarantineDir = string.IsNullOrWhiteSpace(quarantineDir) ? DefaultQuarantineDirectory : quarantineDir;
@@ -795,11 +795,11 @@ public static partial class CheatRemnantCleaner
             AppendRollbackEntry(new RemnantRollbackEntry(
                 rollbackId, DateTimeOffset.UtcNow, mode, full, destPath, sha256, reasonText, false), logPath);
 
-            return new RemnantRemovalResult(true, full, destPath, rollbackId, $"Quarantined to '{destPath}'.");
+            return new RemnantRemovalResult(true, full, destPath, rollbackId, UiText.Pick($"Karantinaya alındı: '{destPath}'.", $"Quarantined to '{destPath}'."));
         }
         catch (Exception ex)
         {
-            return new RemnantRemovalResult(false, full, null, null, $"Quarantine failed: {ex.Message}");
+            return new RemnantRemovalResult(false, full, null, null, UiText.Pick($"Karantinaya alınamadı: {ex.Message}", $"Quarantine failed: {ex.Message}"));
         }
     }
 
@@ -809,14 +809,14 @@ public static partial class CheatRemnantCleaner
         var entries = LoadRollbackLog(logPath).ToList();
         var idx = entries.FindIndex(e => string.Equals(e.RollbackId, rollbackId, StringComparison.OrdinalIgnoreCase));
         if (idx < 0)
-            return new RemnantRemovalResult(false, string.Empty, null, rollbackId, "Rollback entry not found.");
+            return new RemnantRemovalResult(false, string.Empty, null, rollbackId, UiText.Pick("Geri alma kaydı bulunamadı.", "Rollback entry not found."));
 
         var entry = entries[idx];
         if (entry.Restored)
             return new RemnantRemovalResult(true, entry.OriginalPath, entry.QuarantinePath, rollbackId, "Already restored.");
 
         if (entry.Mode != RemnantRemovalMode.Quarantine || string.IsNullOrWhiteSpace(entry.QuarantinePath) || !File.Exists(entry.QuarantinePath))
-            return new RemnantRemovalResult(false, entry.OriginalPath, entry.QuarantinePath, rollbackId, "Quarantined file is missing or was sent to Recycle Bin.");
+            return new RemnantRemovalResult(false, entry.OriginalPath, entry.QuarantinePath, rollbackId, UiText.Pick("Karantinadaki dosya yok ya da Geri Dönüşüm Kutusu'na gönderilmiş.", "Quarantined file is missing or was sent to Recycle Bin."));
 
         try
         {
@@ -828,11 +828,11 @@ public static partial class CheatRemnantCleaner
             entries[idx] = entry with { Restored = true };
             File.WriteAllText(logPath, JsonSerializer.Serialize(entries, JsonOptions));
 
-            return new RemnantRemovalResult(true, entry.OriginalPath, entry.QuarantinePath, rollbackId, "Restored from Quarantine.");
+            return new RemnantRemovalResult(true, entry.OriginalPath, entry.QuarantinePath, rollbackId, UiText.Pick("Karantinadan geri yüklendi.", "Restored from Quarantine."));
         }
         catch (Exception ex)
         {
-            return new RemnantRemovalResult(false, entry.OriginalPath, entry.QuarantinePath, rollbackId, $"Restore failed: {ex.Message}");
+            return new RemnantRemovalResult(false, entry.OriginalPath, entry.QuarantinePath, rollbackId, UiText.Pick($"Geri yüklenemedi: {ex.Message}", $"Restore failed: {ex.Message}"));
         }
     }
 
@@ -947,7 +947,7 @@ public static partial class CheatRemnantCleaner
             };
             foreach (var a in args) psi.ArgumentList.Add(a);
             using var p = Process.Start(psi);
-            if (p is null) return (false, "", "Failed to start process.");
+            if (p is null) return (false, "", UiText.Pick("İşlem başlatılamadı.", "Failed to start process."));
             var stdout = p.StandardOutput.ReadToEnd();
             var stderr = p.StandardError.ReadToEnd();
             p.WaitForExit(6000);

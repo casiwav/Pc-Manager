@@ -246,6 +246,8 @@ public partial class ScanWindow
 
     private async void OnFirewallBlockClick(object sender, RoutedEventArgs args)
     {
+        using var busy = BusyButton.Hold(sender);
+        if (busy is null) return;
         var res = await _firewallNetService.BlockExecutableInternetAsync(TxtFirewallExePath.Text.Trim());
         ShowToast(res.Message);
         if (res.Success) await RefreshFirewallRulesAsync();
@@ -253,6 +255,8 @@ public partial class ScanWindow
 
     private async void OnFirewallUnblockClick(object sender, RoutedEventArgs args)
     {
+        using var busy = BusyButton.Hold(sender);
+        if (busy is null) return;
         if (FirewallRulesGrid.SelectedItem is not FirewallRuleEntry rule)
         {
             ShowToast(UiText.Pick("Kaldırılacak güvenlik duvarı kuralı seçin.", "Select a firewall rule to unblock."));

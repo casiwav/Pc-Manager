@@ -105,6 +105,8 @@ public partial class ScanWindow
 
     private async void OnDefenderCustomScanClick(object sender, RoutedEventArgs args)
     {
+        using var busy = BusyButton.Hold(sender);
+        if (busy is null) return;
         var dlg = new OpenFolderDialog { Title = UiText.Pick("Defender ile Taranacak Klasörü Seçin", "Select Folder for Defender Scan") };
         if (dlg.ShowDialog(this) != true) return;
         await RunDefenderScanUiAsync(DefenderScanKind.Custom, dlg.FolderName);
@@ -151,6 +153,8 @@ public partial class ScanWindow
 
     private async void OnPersistenceAuditClick(object sender, RoutedEventArgs args)
     {
+        using var busy = BusyButton.Hold(sender);
+        if (busy is null) return;
         PersistenceStatusText.Text = UiText.Pick("Kalıcılık ve ele geçirme noktaları taranıyor...", "Auditing persistence & hijack entries...");
         try
         {
@@ -257,6 +261,8 @@ public partial class ScanWindow
 
     private async void OnIocScanFileClick(object sender, RoutedEventArgs args)
     {
+        using var busy = BusyButton.Hold(sender);
+        if (busy is null) return;
         var dlg = new OpenFileDialog { Title = UiText.Pick("IOC Taraması İçin Dosya Seçin", "Select File for Offline IOC Scan"), CheckFileExists = true };
         if (dlg.ShowDialog(this) != true) return;
         await RunIocScanAsync([dlg.FileName]);
@@ -264,6 +270,8 @@ public partial class ScanWindow
 
     private async void OnIocScanFolderClick(object sender, RoutedEventArgs args)
     {
+        using var busy = BusyButton.Hold(sender);
+        if (busy is null) return;
         var dlg = new OpenFolderDialog { Title = UiText.Pick("IOC Taraması İçin Klasör Seçin", "Select Folder for Offline IOC Scan") };
         if (dlg.ShowDialog(this) != true) return;
         IocStatusText.Text = UiText.Pick("Klasördeki dosyalar taranıyor...", "Scanning files in folder...");
@@ -419,6 +427,8 @@ public partial class ScanWindow
 
     private async void OnAcRunAuditClick(object sender, RoutedEventArgs args)
     {
+        using var busy = BusyButton.Hold(sender);
+        if (busy is null) return;
         AcPostureSummaryText.Text = UiText.Pick("Anti-Cheat uyumluluk denetimi çalışıyor...", "Running Anti-Cheat readiness audit...");
         var report = await Task.Run(() => AntiCheatReadinessAuditor.RunFullAudit());
         var s = report.Snapshot;
@@ -454,6 +464,8 @@ public partial class ScanWindow
 
     private async void OnAcScanServicesClick(object sender, RoutedEventArgs args)
     {
+        using var busy = BusyButton.Hold(sender);
+        if (busy is null) return;
         AcServicesStatusText.Text = UiText.Pick("Çekirdek sürücü servisleri ve Olay 7045 taranıyor...", "Scanning kernel driver services & Event 7045...");
         var entries = await Task.Run(() => CheatRemnantCleaner.ScanKernelDriverServices(includeEvent7045: true));
         var rows = entries.Select(e =>
@@ -503,6 +515,8 @@ public partial class ScanWindow
 
     private async void OnAcScanGameFoldersClick(object sender, RoutedEventArgs args)
     {
+        using var busy = BusyButton.Hold(sender);
+        if (busy is null) return;
         AcRemnantsStatusText.Text = UiText.Pick("Oyun klasörleri proxy DLL ve yükleyici kalıntıları için taranıyor...", "Scanning game folders for proxy DLLs & loader remnants...");
         var findings = await Task.Run(() => CheatRemnantCleaner.ScanGameFoldersForRemnants());
         BindGameRemnants(findings);
@@ -510,6 +524,8 @@ public partial class ScanWindow
 
     private async void OnAcScanCustomGameFolderClick(object sender, RoutedEventArgs args)
     {
+        using var busy = BusyButton.Hold(sender);
+        if (busy is null) return;
         var dlg = new OpenFolderDialog { Title = UiText.Pick("Taranacak Oyun Klasörünü Seçin", "Select Game Folder to Scan") };
         if (dlg.ShowDialog(this) != true) return;
         AcRemnantsStatusText.Text = UiText.Pick("Özel oyun klasörü taranıyor...", "Scanning custom game folder...");
@@ -600,6 +616,8 @@ public partial class ScanWindow
 
     private async void OnStorageAnalyzeClick(object sender, RoutedEventArgs args)
     {
+        using var busy = BusyButton.Hold(sender);
+        if (busy is null) return;
         var root = StorageRootPathBox.Text.Trim();
         if (string.IsNullOrWhiteSpace(root) || !Directory.Exists(root))
         {
@@ -649,6 +667,8 @@ public partial class ScanWindow
 
     private async void OnStorageFindDuplicatesClick(object sender, RoutedEventArgs args)
     {
+        using var busy = BusyButton.Hold(sender);
+        if (busy is null) return;
         var root = StorageRootPathBox.Text.Trim();
         if (string.IsNullOrWhiteSpace(root) || !Directory.Exists(root))
         {
@@ -960,6 +980,8 @@ public partial class ScanWindow
 
     private async void OnLoadScheduledTasksClick(object sender, RoutedEventArgs args)
     {
+        using var busy = BusyButton.Hold(sender);
+        if (busy is null) return;
         BloatwareStatusText.Text = UiText.Pick("Zamanlanmış görevler yükleniyor...", "Loading scheduled tasks...");
         var tasks = await _bloatManager.ListScheduledTasksAsync();
         ScheduledTasksGrid.ItemsSource = tasks.Select(t => new ScheduledTaskRowVm(
@@ -970,6 +992,8 @@ public partial class ScanWindow
 
     private async void OnToggleScheduledTaskClick(object sender, RoutedEventArgs args)
     {
+        using var busy = BusyButton.Hold(sender);
+        if (busy is null) return;
         var selected = ScheduledTasksGrid.SelectedItems.OfType<ScheduledTaskRowVm>().ToList();
         if (selected.Count == 0)
         {
@@ -988,7 +1012,7 @@ public partial class ScanWindow
             ? (lastMsg ?? string.Empty)
             : UiText.Pick($"{okCount}/{selected.Count} görev güncellendi.", $"Toggled {okCount}/{selected.Count} scheduled task(s).");
         ShowToast(BloatwareStatusText.Text);
-        if (okCount > 0) OnLoadScheduledTasksClick(sender, args);
+        if (okCount > 0) OnLoadScheduledTasksClick(this, args);
     }
 
     private async void OnLoadContextMenuClick(object sender, RoutedEventArgs args) => await LoadContextMenuAsync();
@@ -1162,6 +1186,8 @@ public partial class ScanWindow
 
     private async void OnAnalyzeBsodClick(object sender, RoutedEventArgs args)
     {
+        using var busy = BusyButton.Hold(sender);
+        if (busy is null) return;
         BsodHwStatusText.Text = UiText.Pick("BSOD ve çökme günlükleri analiz ediliyor...", "Analyzing BSOD minidumps & crash events...");
         var report = await Task.Run(() => _bsodHw.AnalyzeBsodAndCrashes());
         MinidumpsGrid.ItemsSource = report.Minidumps.Select(d => new MinidumpRowVm(
@@ -1180,6 +1206,8 @@ public partial class ScanWindow
 
     private async void OnLoadHardwareDriversClick(object sender, RoutedEventArgs args)
     {
+        using var busy = BusyButton.Hold(sender);
+        if (busy is null) return;
         BsodHwStatusText.Text = UiText.Pick("Donanım kimliği ve 3. parti sürücüler yükleniyor...", "Loading hardware identity & 3rd-party drivers...");
         var (hw, drivers) = await Task.Run(() => (_bsodHw.GetHardwareIdentity(), _bsodHw.GetThirdPartyDrivers()));
         ThirdPartyDriversGrid.ItemsSource = drivers.Select(d => new ThirdPartyDriverRowVm(
@@ -1189,6 +1217,8 @@ public partial class ScanWindow
 
     private async void OnExportDriversClick(object sender, RoutedEventArgs args)
     {
+        using var busy = BusyButton.Hold(sender);
+        if (busy is null) return;
         var dlg = new OpenFolderDialog { Title = UiText.Pick("Sürücülerin Dışa Aktarılacağı Klasörü Seçin", "Select Folder to Export 3rd-Party Drivers") };
         if (dlg.ShowDialog(this) != true) return;
         BsodHwStatusText.Text = UiText.Pick("3. parti sürücüler dışa aktarılıyor...", "Exporting 3rd-party drivers...");

@@ -5,6 +5,7 @@ using System.Net;
 using System.Net.NetworkInformation;
 using System.Runtime.InteropServices;
 using System.Text.RegularExpressions;
+using Fosheptic.Scanner.UI;
 
 namespace Fosheptic.Scanner.SystemTools;
 
@@ -169,10 +170,10 @@ internal sealed partial class FirewallAndNetworkGuardService
         CancellationToken cancellationToken = default)
     {
         if (string.IsNullOrWhiteSpace(exePath) || exePath.Any(char.IsControl))
-            return new FirewallOperationResult(false, string.Empty, "Invalid executable path.");
+            return new FirewallOperationResult(false, string.Empty, UiText.Pick("Program yolu geçersiz.", "Invalid executable path."));
 
         if (IsCriticalWindowsBinary(exePath))
-            return new FirewallOperationResult(false, string.Empty, "Refused to block critical Windows OS binary.");
+            return new FirewallOperationResult(false, string.Empty, UiText.Pick("Windows'un temel programları engellenemez.", "Refused to block critical Windows OS binary."));
 
         string fullPath;
         try
@@ -181,20 +182,20 @@ internal sealed partial class FirewallAndNetworkGuardService
         }
         catch (Exception ex)
         {
-            return new FirewallOperationResult(false, string.Empty, $"Invalid path: {ex.Message}");
+            return new FirewallOperationResult(false, string.Empty, UiText.Pick($"Geçersiz yol: {ex.Message}", $"Invalid path: {ex.Message}"));
         }
 
         if (!File.Exists(fullPath))
-            return new FirewallOperationResult(false, string.Empty, "Target executable does not exist on disk.");
+            return new FirewallOperationResult(false, string.Empty, UiText.Pick("Program diskte yok.", "Target executable does not exist on disk."));
 
         var ruleName = BuildRuleName(fullPath);
         var psi = BuildBlockFirewallStartInfo(fullPath, ruleName);
         if (psi is null)
-            return new FirewallOperationResult(false, ruleName, "Failed to construct netsh command.");
+            return new FirewallOperationResult(false, ruleName, UiText.Pick("Güvenlik duvarı komutu oluşturulamadı.", "Failed to construct netsh command."));
 
         var (ok, stdout, stderr) = await RunProcessAsync(psi, cancellationToken).ConfigureAwait(false);
         return ok
-            ? new FirewallOperationResult(true, ruleName, $"Blocked outbound internet for {Path.GetFileName(fullPath)} ({ruleName}).")
+            ? new FirewallOperationResult(true, ruleName, UiText.Pick($"{Path.GetFileName(fullPath)} artık internete çıkamaz ({ruleName}).", $"Blocked outbound internet for {Path.GetFileName(fullPath)} ({ruleName})."))
             : new FirewallOperationResult(false, ruleName, string.IsNullOrWhiteSpace(stderr) ? stdout : stderr);
     }
 
@@ -204,11 +205,11 @@ internal sealed partial class FirewallAndNetworkGuardService
     {
         var psi = BuildUnblockFirewallStartInfo(ruleName);
         if (psi is null)
-            return new FirewallOperationResult(false, ruleName ?? string.Empty, "Invalid or non-Fosheptic firewall rule name.");
+            return new FirewallOperationResult(false, ruleName ?? string.Empty, UiText.Pick("Bu kural Fosheptic'e ait değil.", "Invalid or non-Fosheptic firewall rule name."));
 
         var (ok, stdout, stderr) = await RunProcessAsync(psi, cancellationToken).ConfigureAwait(false);
         return ok
-            ? new FirewallOperationResult(true, ruleName, $"Removed firewall rule {ruleName}.")
+            ? new FirewallOperationResult(true, ruleName, UiText.Pick($"Güvenlik duvarı kuralı silindi: {ruleName}.", $"Removed firewall rule {ruleName}."))
             : new FirewallOperationResult(false, ruleName, string.IsNullOrWhiteSpace(stderr) ? stdout : stderr);
     }
 
@@ -449,7 +450,7 @@ internal sealed partial class FirewallAndNetworkGuardService
         {
             using var proc = Process.Start(psi);
             if (proc is null)
-                return (false, string.Empty, "Failed to start process.");
+                return (false, string.Empty, UiText.Pick("İşlem başlatılamadı.", "Failed to start process."));
 
             var outTask = proc.StandardOutput.ReadToEndAsync(cancellationToken);
             var errTask = proc.StandardError.ReadToEndAsync(cancellationToken);

@@ -1,6 +1,7 @@
 using System.IO;
 using System.Text.Json;
 using Microsoft.Win32;
+using Fosheptic.Scanner.UI;
 
 namespace Fosheptic.Scanner.SystemTools;
 
@@ -224,10 +225,10 @@ internal sealed class StartupAndHostsGuardService
 
         if (!_registry.TryDeleteValue(isHklm, subKey, item.ValueName, out var err))
         {
-            return new GuardActionResult(false, $"Failed to remove startup entry '{item.ValueName}': {err}");
+            return new GuardActionResult(false, UiText.Pick($"'{item.ValueName}' başlangıç kaydı silinemedi: {err}", $"Failed to remove startup entry '{item.ValueName}': {err}"));
         }
 
-        return new GuardActionResult(true, $"Removed unauthorized startup entry '{item.ValueName}' from {item.Hive}.");
+        return new GuardActionResult(true, UiText.Pick($"'{item.ValueName}' başlangıç kaydı silindi ({item.Hive}).", $"Removed unauthorized startup entry '{item.ValueName}' from {item.Hive}."));
     }
 
     internal GuardActionResult RestoreHostsBackup()
@@ -243,7 +244,7 @@ internal sealed class StartupAndHostsGuardService
         }
 
         if (backupContent is null)
-            return new GuardActionResult(false, "No hosts baseline backup was found.");
+            return new GuardActionResult(false, UiText.Pick("HOSTS yedeği yok.", "No hosts baseline backup was found."));
 
         try
         {
@@ -252,11 +253,11 @@ internal sealed class StartupAndHostsGuardService
                 Directory.CreateDirectory(dir);
 
             File.WriteAllText(_hostsPath, backupContent);
-            return new GuardActionResult(true, "Restored hosts file from guard backup.");
+            return new GuardActionResult(true, UiText.Pick("HOSTS dosyası yedekten geri yüklendi.", "Restored hosts file from guard backup."));
         }
         catch (Exception ex)
         {
-            return new GuardActionResult(false, $"Failed to restore hosts file: {ex.Message}");
+            return new GuardActionResult(false, UiText.Pick($"HOSTS dosyası geri yüklenemedi: {ex.Message}", $"Failed to restore hosts file: {ex.Message}"));
         }
     }
 

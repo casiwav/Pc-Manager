@@ -149,7 +149,7 @@ internal sealed class OrphanedAppScanner
                             dir,
                             0,
                             lastWrite,
-                            $"Empty folder in {category} with no matching installed application in Uninstall registry")
+                            UiText.Pick($"{category} içinde boş klasör, kurulu bir programla eşleşmiyor", $"Empty folder in {category} with no matching installed application in Uninstall registry"))
                         {
                             FolderName = folderName,
                             RootCategory = category
@@ -165,7 +165,7 @@ internal sealed class OrphanedAppScanner
                         dir,
                         sizeBytes,
                         modified,
-                        $"No matching installed application or publisher found in HKLM/HKCU Uninstall keys ({category})")
+                        UiText.Pick($"Kurulu bir program ya da yayıncıyla eşleşmiyor ({category})", $"No matching installed application or publisher found in HKLM/HKCU Uninstall keys ({category})"))
                     {
                         FolderName = folderName,
                         RootCategory = category
@@ -197,7 +197,7 @@ internal sealed class OrphanedAppScanner
     internal static OrphanDeleteResult SafeDeleteOrphan(string path, IEnumerable<string>? allowedRoots)
     {
         if (string.IsNullOrWhiteSpace(path))
-            return new(false, "Target path is empty.");
+            return new(false, UiText.Pick("Klasör yolu boş.", "Target path is empty."));
 
         string fullPath;
         try
@@ -206,24 +206,24 @@ internal sealed class OrphanedAppScanner
         }
         catch (Exception ex)
         {
-            return new(false, $"Invalid path: {ex.Message}");
+            return new(false, UiText.Pick($"Geçersiz yol: {ex.Message}", $"Invalid path: {ex.Message}"));
         }
 
         if (IsProtectedOrDisallowedPath(fullPath, allowedRoots))
-            return new(false, "Protected or out-of-scope directory cannot be deleted.");
+            return new(false, UiText.Pick("Bu klasör korunuyor, silinemez.", "Protected or out-of-scope directory cannot be deleted."));
 
         if (!Directory.Exists(fullPath))
-            return new(false, "Directory does not exist.");
+            return new(false, UiText.Pick("Klasör bulunamadı.", "Directory does not exist."));
 
         try
         {
             var attrs = File.GetAttributes(fullPath);
             if ((attrs & FileAttributes.ReparsePoint) != 0)
-                return new(false, "Symbolic links and junctions are skipped for safety.");
+                return new(false, UiText.Pick("Güvenlik için bağlantılar atlanır.", "Symbolic links and junctions are skipped for safety."));
         }
         catch (Exception ex)
         {
-            return new(false, $"Cannot inspect directory attributes: {ex.Message}");
+            return new(false, UiText.Pick($"Klasör bilgileri okunamadı: {ex.Message}", $"Cannot inspect directory attributes: {ex.Message}"));
         }
 
         if (!OperatingSystem.IsWindows())

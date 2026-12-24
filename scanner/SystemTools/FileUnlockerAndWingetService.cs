@@ -4,6 +4,7 @@ using System.IO;
 using System.Runtime.InteropServices;
 using System.Runtime.InteropServices.ComTypes;
 using System.Text;
+using Fosheptic.Scanner.UI;
 
 namespace Fosheptic.Scanner.SystemTools;
 
@@ -155,7 +156,7 @@ internal sealed class FileUnlockerAndWingetService
             return new ProcessTerminateResult(false, pid, "Supported on Windows only.");
 
         if (pid <= 4)
-            return new ProcessTerminateResult(false, pid, $"ProtectedSystem guard: Process PID {pid} cannot be terminated.");
+            return new ProcessTerminateResult(false, pid, UiText.Pick($"Korumalı: PID {pid} kapatılamaz.", $"ProtectedSystem guard: Process PID {pid} cannot be terminated."));
 
         try
         {
@@ -166,20 +167,20 @@ internal sealed class FileUnlockerAndWingetService
                 return new ProcessTerminateResult(
                     false,
                     pid,
-                    $"ProtectedSystem guard: Critical OS process '{procName}' (PID {pid}) cannot be terminated.");
+                    UiText.Pick($"Korumalı: Windows işlemi '{procName}' (PID {pid}) kapatılamaz.", $"ProtectedSystem guard: Critical OS process '{procName}' (PID {pid}) cannot be terminated."));
             }
 
             proc.Kill(entireProcessTree: false);
             proc.WaitForExit(3000);
-            return new ProcessTerminateResult(true, pid, $"Terminated locking process '{procName}' (PID {pid}).");
+            return new ProcessTerminateResult(true, pid, UiText.Pick($"Dosyayı kilitleyen '{procName}' kapatıldı (PID {pid}).", $"Terminated locking process '{procName}' (PID {pid})."));
         }
         catch (ArgumentException)
         {
-            return new ProcessTerminateResult(false, pid, $"Process PID {pid} is no longer running.");
+            return new ProcessTerminateResult(false, pid, UiText.Pick($"PID {pid} artık çalışmıyor.", $"Process PID {pid} is no longer running."));
         }
         catch (Exception ex)
         {
-            return new ProcessTerminateResult(false, pid, $"Failed to terminate PID {pid}: {ex.Message}");
+            return new ProcessTerminateResult(false, pid, UiText.Pick($"PID {pid} kapatılamadı: {ex.Message}", $"Failed to terminate PID {pid}: {ex.Message}"));
         }
     }
 
@@ -377,7 +378,7 @@ internal sealed class FileUnlockerAndWingetService
         {
             using var proc = Process.Start(psi);
             if (proc is null)
-                return (-1, string.Empty, "Unable to launch winget.exe.");
+                return (-1, string.Empty, UiText.Pick("winget.exe başlatılamadı.", "Unable to launch winget.exe."));
 
             var stdoutTask = proc.StandardOutput.ReadToEndAsync(cancellationToken);
             var stderrTask = proc.StandardError.ReadToEndAsync(cancellationToken);

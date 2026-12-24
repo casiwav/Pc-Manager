@@ -81,8 +81,8 @@ internal sealed class WindowsPrivacyRegistryStore : IPrivacyRegistryStore
         catch (Exception ex) when (ex is UnauthorizedAccessException or System.Security.SecurityException or IOException)
         {
             error = localMachine
-                ? "Administrator privileges are required to modify HKLM system settings."
-                : $"Unable to update registry value: {ex.Message}";
+                ? UiText.Pick("Bu sistem ayarını değiştirmek yönetici izni ister.", "Administrator privileges are required to modify HKLM system settings.")
+                : UiText.Pick($"Kayıt defteri değeri yazılamadı: {ex.Message}", $"Unable to update registry value: {ex.Message}");
             return false;
         }
     }
@@ -108,8 +108,8 @@ internal sealed class WindowsPrivacyRegistryStore : IPrivacyRegistryStore
         catch (Exception ex) when (ex is UnauthorizedAccessException or System.Security.SecurityException or IOException)
         {
             error = localMachine
-                ? "Administrator privileges are required to restore HKLM system settings."
-                : $"Unable to delete registry value: {ex.Message}";
+                ? UiText.Pick("Bu sistem ayarını geri yüklemek yönetici izni ister.", "Administrator privileges are required to restore HKLM system settings.")
+                : UiText.Pick($"Kayıt defteri değeri silinemedi: {ex.Message}", $"Unable to delete registry value: {ex.Message}");
             return false;
         }
     }
@@ -174,11 +174,11 @@ internal sealed class PrivacyAndHostsManager
         EnsurePrivacyBackupSaved();
         var target = disable ? 0 : 1;
         if (!_registry.TryWriteDword(localMachine: true, DataCollectionSubKey, AllowTelemetryValue, target, out var err))
-            return new(false, err ?? "Failed to update Windows Telemetry setting.");
+            return new(false, err ?? UiText.Pick("Telemetri ayarı değiştirilemedi.", "Failed to update Windows Telemetry setting."));
         _optimizer.MarkChanged(PerformanceOptimizer.PrivacySetting);
         return new(true, disable
-            ? "Windows Telemetry policy set to Security/Off (AllowTelemetry = 0)."
-            : "Windows Telemetry policy set to Basic (AllowTelemetry = 1).");
+            ? UiText.Pick("Windows telemetrisi kapatıldı (AllowTelemetry = 0).", "Windows Telemetry policy set to Security/Off (AllowTelemetry = 0).")
+            : UiText.Pick("Windows telemetrisi temel düzeye alındı (AllowTelemetry = 1).", "Windows Telemetry policy set to Basic (AllowTelemetry = 1)."));
     }
 
     internal PerfOperationOutcome DisableAdvertisingId(bool disable = true)
@@ -186,11 +186,11 @@ internal sealed class PrivacyAndHostsManager
         EnsurePrivacyBackupSaved();
         var target = disable ? 0 : 1;
         if (!_registry.TryWriteDword(localMachine: false, AdvertisingSubKey, AdvertisingValue, target, out var err))
-            return new(false, err ?? "Failed to update Advertising ID setting.");
+            return new(false, err ?? UiText.Pick("Reklam kimliği ayarı değiştirilemedi.", "Failed to update Advertising ID setting."));
         _optimizer.MarkChanged(PerformanceOptimizer.PrivacySetting);
         return new(true, disable
-            ? "Windows Advertising ID disabled (Enabled = 0)."
-            : "Windows Advertising ID enabled (Enabled = 1).");
+            ? UiText.Pick("Reklam kimliği kapatıldı.", "Windows Advertising ID disabled (Enabled = 0).")
+            : UiText.Pick("Reklam kimliği açıldı.", "Windows Advertising ID enabled (Enabled = 1)."));
     }
 
     internal PerfOperationOutcome DisableDiagTrackService(bool disable = true)
@@ -198,18 +198,18 @@ internal sealed class PrivacyAndHostsManager
         EnsurePrivacyBackupSaved();
         var target = disable ? 4 : 2;
         if (!_registry.TryWriteDword(localMachine: true, DiagTrackSubKey, DiagTrackStartValue, target, out var err))
-            return new(false, err ?? "Failed to update DiagTrack service startup mode.");
+            return new(false, err ?? UiText.Pick("DiagTrack hizmetinin başlangıç türü değiştirilemedi.", "Failed to update DiagTrack service startup mode."));
         _optimizer.MarkChanged(PerformanceOptimizer.PrivacySetting);
         return new(true, disable
-            ? "Connected User Experiences and Telemetry (DiagTrack) service set to Disabled (Start = 4)."
-            : "Connected User Experiences and Telemetry (DiagTrack) service set to Automatic (Start = 2).");
+            ? UiText.Pick("Telemetri hizmeti (DiagTrack) devre dışı bırakıldı.", "Connected User Experiences and Telemetry (DiagTrack) service set to Disabled (Start = 4).")
+            : UiText.Pick("Telemetri hizmeti (DiagTrack) otomatik başlatmaya alındı.", "Connected User Experiences and Telemetry (DiagTrack) service set to Automatic (Start = 2)."));
     }
 
     internal PerfOperationOutcome RestorePrivacyDefaults()
     {
         var backup = _optimizer.ReadBackup();
         if (backup?.PrivacyBackup is null)
-            return new(false, "No saved privacy baseline found in perf-backup.json.");
+            return new(false, UiText.Pick("Kayıtlı gizlilik yedeği yok.", "No saved privacy baseline found in perf-backup.json."));
 
         var (ok, notes) = RestorePrivacyState(backup.PrivacyBackup, _registry);
         if (ok)
@@ -222,8 +222,8 @@ internal sealed class PrivacyAndHostsManager
             });
         }
         return new(ok, notes.Count > 0
-            ? $"Privacy & telemetry settings restored ({string.Join(", ", notes)})."
-            : "Could not restore saved privacy settings.");
+            ? UiText.Pick($"Gizlilik ayarları geri yüklendi ({string.Join(", ", notes)}).", $"Privacy & telemetry settings restored ({string.Join(", ", notes)}).")
+            : UiText.Pick("Gizlilik ayarları geri yüklenemedi.", "Could not restore saved privacy settings."));
     }
 
     internal static PrivacyBackupState CaptureCurrentPrivacyState(IPrivacyRegistryStore? store = null)
@@ -449,7 +449,7 @@ internal sealed class PrivacyAndHostsManager
         if (IsExistingReparsePoint(hostsPath) || IsExistingReparsePoint(Path.GetDirectoryName(hostsPath)) ||
             IsExistingReparsePoint(backupDir) || IsExistingReparsePoint(backupFile))
         {
-            return new(false, "Refusing to modify HOSTS or backup directory because a symbolic link or junction was detected.", null);
+            return new(false, UiText.Pick("HOSTS ya da yedek klasörü bir bağlantı olduğu için dosya değiştirilmedi.", "Refusing to modify HOSTS or backup directory because a symbolic link or junction was detected."), null);
         }
 
         var tmp = hostsPath + "." + Guid.NewGuid().ToString("N") + ".tmp";
@@ -506,17 +506,17 @@ internal sealed class PrivacyAndHostsManager
         foreach (var entry in entryList)
         {
             if (string.IsNullOrWhiteSpace(entry.IpAddress) || !IPAddress.TryParse(entry.IpAddress.Trim(), out _))
-                return new(false, $"Invalid IP address in HOSTS entry: '{entry.IpAddress}'.", null);
+                return new(false, UiText.Pick($"HOSTS satırında geçersiz IP adresi: '{entry.IpAddress}'.", $"Invalid IP address in HOSTS entry: '{entry.IpAddress}'."), null);
 
             if (!IsValidHostnameToken(entry.Hostname))
-                return new(false, $"Invalid hostname in HOSTS entry: '{entry.Hostname}'.", null);
+                return new(false, UiText.Pick($"HOSTS satırında geçersiz alan adı: '{entry.Hostname}'.", $"Invalid hostname in HOSTS entry: '{entry.Hostname}'."), null);
         }
 
         if (IsExistingReparsePoint(targetHosts) ||
             IsExistingReparsePoint(Path.GetDirectoryName(targetHosts)) ||
             IsExistingReparsePoint(targetBackupDir))
         {
-            return new(false, "Refusing to modify HOSTS or backup directory because a symbolic link or junction was detected.", null);
+            return new(false, UiText.Pick("HOSTS ya da yedek klasörü bir bağlantı olduğu için dosya değiştirilmedi.", "Refusing to modify HOSTS or backup directory because a symbolic link or junction was detected."), null);
         }
 
         string? backupPath = null;
@@ -536,7 +536,7 @@ internal sealed class PrivacyAndHostsManager
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            return new(false, $"Could not create HOSTS backup before editing: {ex.Message}", null);
+            return new(false, UiText.Pick($"HOSTS yedeklenemediği için değiştirilmedi: {ex.Message}", $"Could not create HOSTS backup before editing: {ex.Message}"), null);
         }
 
         var stale = new HostsSaveResult(false, UiText.Pick(
@@ -628,11 +628,11 @@ internal sealed class PrivacyAndHostsManager
                 }
             }
 
-            return new(true, $"HOSTS saved ({entryList.Count} entries). Backup created.", backupPath);
+            return new(true, UiText.Pick($"HOSTS kaydedildi ({entryList.Count} satır). Yedeği alındı.", $"HOSTS saved ({entryList.Count} entries). Backup created."), backupPath);
         }
         catch (Exception ex) when (ex is UnauthorizedAccessException or System.Security.SecurityException or IOException)
         {
-            return new(false, $"Administrator privileges are required to update HOSTS ({ex.Message}).", backupPath);
+            return new(false, UiText.Pick($"HOSTS dosyasını değiştirmek yönetici izni ister ({ex.Message}).", $"Administrator privileges are required to update HOSTS ({ex.Message})."), backupPath);
         }
     }
 

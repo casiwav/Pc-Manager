@@ -10,7 +10,7 @@ Open-source, 100% local **Windows System Scanner, File Classifier, Security & Sy
 ## Features
 
 ### 1. System Forensics & 5-Tier File Classification
-- **18 Built-In Local Collectors** — Inspects running processes & loaded modules, binary/DLL integrity, user-space executables, Prefetch, BAM/DAM, AppCompat/ShimCache, Amcache, SRUM, USN Journal, ShellBags, Recent/LNK targets, USB history & external drive activity, Windows Defender/security state, PowerShell history, autoruns, crash artifacts, and Windows Event logs.
+- **20 Built-In Local Collectors** — Inspects running processes & loaded modules, binary/DLL integrity, user-space executables, Prefetch, BAM/DAM, AppCompat/ShimCache, Amcache, SRUM, USN Journal, ShellBags, Recent/LNK targets, USB history & external drive activity, Windows Defender/security state, PowerShell history, autoruns, crash artifacts, and Windows Event logs.
 - **5-Tier File Classification** — Separates every artifact into **Verified Windows OS**, **Trusted 3rd-Party**, **Unsigned / Unverified**, **System / Admin Tool**, and **Suspicious / Anomalous** — keeping verified Windows/Microsoft binaries out of false-positive alerts and 3rd-party lists, with click-to-expand details on every row.
 - **PE Deep Profiler & File Inspector** — Drag-and-drop inspection computing SHA-256 & MD5, Authenticode trust, compiler/packer heuristics, maximum section entropy, `imphash`, imported DLL counts, disk tamper checks, offline reference matches, and optional browser-only VirusTotal lookup.
 - **Offline USB VID/PID Decoder & Reference Guide** — Decodes USB hardware vendors and provides offline verification commands without touching the network.
@@ -136,7 +136,7 @@ Outputs:
 ## Project Structure
 
 ```text
-scanner/        WPF desktop app, 18 collectors, 5-tier classifier, Security/Anti-Cheat/Repair/Diagnostics & CLI
+scanner/        WPF desktop app, 20 collectors, 5-tier classifier, Security/Anti-Cheat/Repair/Diagnostics & CLI
 shared/         Shared scan report & evidence wire models (JSON export/import)
 tests/          160+ xUnit v3 unit tests for collectors, parsers, classification, security/repair tools, updater & CLI
 installer/      Inno Setup 6 Windows installer definition (Fosheptic.iss) & SETUP_README.md
