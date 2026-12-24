@@ -13,7 +13,7 @@
 - **Shareable reports**: HTML reports can be saved with names and paths hidden, and the command line gains `--export-html`, `--export-md` and `--save-baseline`.
 - **Turkish everywhere**: scan findings, tool results and the installer now speak Turkish too.
 - **Easier with a keyboard or screen reader**: the control you are on now has a visible frame, and every button, field and table has a name.
-- **Tidier pages**: empty tables stay hidden until there is a result, long paths end in "…" and show in full on hover, and yellow only appears where something needs attention.
+- **Tidier pages**: empty tables, and the buttons that act on them, stay hidden until there is a result, long paths end in "…" and show in full on hover, and yellow only appears where something needs attention.
 - **Error log at hand**: if something went wrong, the update window has a button that shows the error log. An error in one tool no longer makes a running scan look finished.
 - **Security**: edited quarantine records and setting backups can no longer make the app write to the Windows folder, delete another file or change unrelated registry values. A quarantined file that came from the Windows folder is given back on the desktop.
 
@@ -28,7 +28,7 @@
 - **Paylaşılabilir raporlar**: HTML raporu adlar ve yollar gizlenerek kaydedilebiliyor; komut satırına `--export-html`, `--export-md` ve `--save-baseline` eklendi.
 - **Her yerde Türkçe**: tarama bulguları, araç sonuçları ve kurulum programı da artık Türkçe.
 - **Klavye ve ekran okuyucuyla daha kolay**: üzerinde olduğun düğme artık görünür bir çerçeveyle belli oluyor; her düğmenin, alanın ve tablonun bir adı var.
-- **Daha derli toplu sayfalar**: boş tablolar sonuç gelene kadar gizleniyor, uzun yollar "…" ile bitip üzerine gelince tam görünüyor, sarı renk yalnızca dikkat isteyen yerde çıkıyor.
+- **Daha derli toplu sayfalar**: boş tablolar ve onlara ait düğmeler sonuç gelene kadar gizleniyor, uzun yollar "…" ile bitip üzerine gelince tam görünüyor, sarı renk yalnızca dikkat isteyen yerde çıkıyor.
 - **Hata kaydı elinin altında**: bir şey ters gittiyse güncelleme penceresinde hata kaydını gösteren bir düğme var. Bir araçtaki hata artık süren taramayı bitmiş gibi göstermiyor.
 - **Güvenlik**: değiştirilmiş karantina kayıtları ve ayar yedekleri artık uygulamaya Windows klasörüne dosya yazdıramıyor, başka bir dosyayı sildiremiyor ve ilgisiz kayıt defteri değerlerini değiştirtemiyor. Windows klasöründen karantinaya alınmış bir dosya masaüstüne geri veriliyor.
 

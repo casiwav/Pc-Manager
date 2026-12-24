@@ -40,6 +40,7 @@ public partial class ScanWindow : Window
         WindowAnimations.EnableHighRefreshRate();
         InitializeComponent();
         GridText.Apply(this);
+        ListActions.Attach(this);
         InitializeCustomThemeOnStartup();
         InitializeGuidedPanels();
         AttachSmartMouseWheelForwarding();
@@ -901,6 +902,8 @@ public partial class ScanWindow : Window
             RefreshBaselineStatus();
             RefreshAllowlistGrid();
         }
+        if (resolvedTag == "pro-guard")
+            _ = RefreshFirewallRulesAsync();
         if (tag == "deepinspect")
             OnDeepInspectTabOpened();
         if (tag == "performance")
