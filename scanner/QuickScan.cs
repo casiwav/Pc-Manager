@@ -99,7 +99,7 @@ internal sealed partial class QuickScan
 
     private Task<Collection> DriverEvidence(CancellationToken token)
     {
-        const int snapshotCap = 250;
+        const int snapshotCap = 500;
         var records = NewRecords();
         var drivers = KernelDriverAuditor.AuditLoadedDrivers(token, () => OutOfTime);
         token.ThrowIfCancellationRequested();

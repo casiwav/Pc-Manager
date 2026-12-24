@@ -174,11 +174,13 @@ public partial class ScanWindow : Window
     private void InitializeStaticStudioData()
     {
         HistoryStoragePathText.Text = _store.StorageDirectory;
-        ManualGuideList.ItemsSource = ForensicIntelDb.ManualGuideSteps;
+        ManualGuideList.ItemsSource = ForensicIntelDb.ManualGuideSteps
+            .Select(s => s with { Title = FindingText.Localize(s.Title), Description = FindingText.Localize(s.Description) })
+            .ToList();
 
         var categories = new List<CategoryOptionVm> { new("ALL", UiText.Pick("Tüm Kategoriler", "All Categories")) };
         foreach (var kv in ForensicIntelDb.CategoryLabels)
-            categories.Add(new CategoryOptionVm(kv.Key, kv.Value));
+            categories.Add(new CategoryOptionVm(kv.Key, FindingText.Localize(kv.Value)));
         IntelCategoryCombo.ItemsSource = categories;
         IntelCategoryCombo.SelectedIndex = 0;
         RefreshIntelGrid();
@@ -740,10 +742,10 @@ public partial class ScanWindow : Window
             var st = ShellHelpers.GetCollectorStatusVisual(c.Status);
             return new CollectorHealthVm(
                 c.Id,
-                c.Title,
-                EvidenceAnalysis.StatusLabel(c.Status),
+                ShellHelpers.LocalizeSource(c.Title),
+                st.Label,
                 c.Count,
-                c.Explanation,
+                FindingText.Localize(c.Explanation),
                 st.Bg, st.Border, st.Fg);
         }).ToList();
         CollectorMatrixList.ItemsSource = matrix;
@@ -1059,7 +1061,7 @@ public partial class ScanWindow : Window
         if (selected.Count > 1)
         {
             var canRecycleAny = selected.Any(f => SmartTriage.GetPlainSafetyGuidance(f.Classification, UiText.IsTurkish).SafeToDelete && SystemTools.FindingCleaner.CanSafelyClean(f.Path, out _));
-            var canCleanAny = selected.Any(f => SystemTools.FindingCleaner.CanCleanTrace(f.Path, f.Title, f.SourceId, f.Classification, out _));
+            var canCleanAny = selected.Any(f => SystemTools.FindingCleaner.CanCleanTrace(f.Path, f.RawTitle, f.SourceId, f.Classification, out _));
             BtnFindingRecycle.IsEnabled = canRecycleAny;
             BtnFindingCleanTrace.IsEnabled = canCleanAny;
             BtnFindingRecycle.Content = $"{UiText.Pick("Geri Dönüşüm Kutusuna Taşı", "Move to Recycle Bin")} ({selected.Count})";
@@ -1077,7 +1079,7 @@ public partial class ScanWindow : Window
         _selectedFinding = item;
         UpdateRecycleButtonState(BtnFindingRecycle, item?.Path, item?.Classification);
         if (item is not null)
-            UpdateCleanTraceButtonState(BtnFindingCleanTrace, item.Path, item.Title, item.SourceId, item.Classification);
+            UpdateCleanTraceButtonState(BtnFindingCleanTrace, item.Path, item.RawTitle, item.SourceId, item.Classification);
         else
             BtnFindingCleanTrace.IsEnabled = false;
         if (item is null)

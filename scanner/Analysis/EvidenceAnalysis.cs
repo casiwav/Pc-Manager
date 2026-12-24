@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using Fosheptic.Wire;
 
 namespace Fosheptic.Scanner.Analysis;
@@ -5,7 +6,7 @@ namespace Fosheptic.Scanner.Analysis;
 internal sealed record EvidenceIndicator(string Code, string Severity, string Title, string Description, string Source, int[] EvidenceIndexes);
 internal sealed record EvidenceCoverage(string Id, string Title, string Status, int Count, string Explanation);
 
-internal sealed record EvidenceAnalysis(
+internal sealed partial record EvidenceAnalysis(
     string RuleSetVersion,
     string Overall,
     string Title,
@@ -41,6 +42,7 @@ internal sealed record EvidenceAnalysis(
             (reported == Scope.ForensicCollectors.Count || reported == Scope.ExtendedCollectors.Count);
         var indicators = new List<EvidenceIndicator>();
         var modifiedBinaries = new List<int>();
+        var recycledPrograms = new List<int>();
 
         for (var i = 0; i < report.Evidence.Length; i++)
         {
@@ -175,9 +177,7 @@ internal sealed record EvidenceAnalysis(
 
             if (e.Source == "download-history" && e.Value == "recycle-bin-deleted" && HasExtension(e.Name, ".exe", ".dll", ".pf", ".bat", ".ps1"))
             {
-                indicators.Add(new("recycle-bin-executable", "notice", "Deleted executable metadata in Recycle Bin",
-                    $"Recycle Bin ($I) metadata recorded deletion of {e.Name}.",
-                    e.Source, [i]));
+                recycledPrograms.Add(i);
             }
 
             if (extended)
@@ -187,8 +187,11 @@ internal sealed record EvidenceAnalysis(
                     // Validly signed mainstream third-party binaries do not generate anomaly indicators without tamper.
                 }
                 else if (IsProcessSource(e.Source) && e.Value == "foreign-module" && SmartTriage.IsActionableForeignModule(e))
-                    indicators.Add(new("foreign-injected-module", "review", "Unverified module loaded from external location",
-                        $"Module {e.Name} is loaded outside the process root and Windows System folders ({e.FullPath ?? "no path"}).", e.Source, [i]));
+                    indicators.Add(IsBunTempModule(e)
+                        ? new("foreign-injected-module", "notice", "Temporary runtime module",
+                            $"{e.Name} was unpacked to Temp by a Bun based program ({e.FullPath}). Such programs do this at every start.", e.Source, [i])
+                        : new("foreign-injected-module", "review", "Unverified module loaded from external location",
+                            $"Module {e.Name} is loaded outside the process root and Windows System folders ({e.FullPath ?? "no path"}).", e.Source, [i]));
                 else if (IsProcessSource(e.Source) && e.Value == "unbacked-exec-memory")
                     indicators.Add(new("unbacked-executable-memory", "review", "Unbacked executable memory region in process",
                         $"Private executable memory/PE region without a backing disk image observed in {e.Name} ({e.FullPath ?? ""}).", e.Source, [i]));
@@ -251,6 +254,7 @@ internal sealed record EvidenceAnalysis(
         }
 
         AddModifiedBinaryIndicators(report.Evidence, modifiedBinaries, indicators);
+        AddRecycledProgramIndicator(report.Evidence, recycledPrograms, indicators);
 
         if (advanced)
         {
@@ -286,6 +290,29 @@ internal sealed record EvidenceAnalysis(
         }
         return new(advanced ? "1.2" : "1.0", overall, title, summary, [.. indicators], coverage, assessed, total);
     }
+
+    // Emptying a folder can put dozens of programs in the Recycle Bin; one notice is enough.
+    private static void AddRecycledProgramIndicator(Evidence[] evidence, List<int> recycled, List<EvidenceIndicator> indicators)
+    {
+        if (recycled.Count == 0) return;
+        var first = evidence[recycled[0]];
+        indicators.Add(recycled.Count == 1
+            ? new("recycle-bin-executable", "notice", "Deleted executable metadata in Recycle Bin",
+                $"Recycle Bin ($I) metadata recorded deletion of {first.Name}.", first.Source, [.. recycled])
+            : new("recycle-bin-executable", "notice", "Deleted programs in Recycle Bin",
+                $"{recycled.Count} deleted programs or scripts are in the Recycle Bin, for example {first.Name}. This is normal after removing files.",
+                first.Source, [.. recycled]));
+    }
+
+    // Bun unpacks the native parts of a single-file program to Temp under this exact name shape.
+    // The name alone proves nothing, so the module is still listed, and a broken signature still asks for a review.
+    private static bool IsBunTempModule(Evidence e) =>
+        e.Name is not null && e.Signature != "digest-mismatch" &&
+        BunTempModuleRegex().IsMatch(e.Name) &&
+        FileTrust.IsHighRiskStagingPath(SmartTriage.NormalizeEvidencePath(e.FullPath));
+
+    [GeneratedRegex(@"^\.bun-[0-9a-f]{4,}-[0-9a-f]{4,}\.node$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex BunTempModuleRegex();
 
     // Updates overwrite program files every day, so one grouped notice covers them.
     // A modification is only worth reviewing when the same file also shows a real trust problem.
@@ -491,7 +518,7 @@ internal sealed record EvidenceAnalysis(
             "shimcache-history" => " Reads Windows AppCompatCache (ShimCache) execution paths read-only (up to 80 entries).",
             "userassist-history" => " Reads UserAssist and FeatureUsage AppSwitched execution counters (up to 100 entries).",
             "network-connections" => " Lists current TCP/UDP endpoints and their programs (up to 200).",
-            "kernel-drivers" => " Checks signatures of loaded kernel drivers (up to 250).",
+            "kernel-drivers" => " Checks signatures of loaded kernel drivers (up to 500).",
             _ => ""
         };
         var limit = result.Limitation switch
