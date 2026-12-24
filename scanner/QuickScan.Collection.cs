@@ -72,6 +72,9 @@ internal sealed partial class QuickScan
 
     private static readonly AsyncLocal<CaptureContext?> CurrentCapture = new();
 
+    internal IReadOnlyList<Evidence> GatheredEvidence => _evidence;
+    internal IReadOnlyList<CollectorResult> CollectorResults => _collectors;
+
     /// <summary>A list whose content is kept if the running collector times out.</summary>
     internal static RecordList NewRecords()
     {
