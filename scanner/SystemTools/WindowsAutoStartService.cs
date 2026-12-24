@@ -7,6 +7,7 @@ using System.Security;
 using System.Security.Principal;
 using System.Text;
 using Microsoft.Win32;
+using Fosheptic.Scanner.UI;
 
 namespace Fosheptic.Scanner.SystemTools;
 
@@ -278,36 +279,36 @@ $"""
             if (TryDeleteTaskViaCom(out var comDelErr))
             {
                 if (!IsEnabled())
-                    return new(true, false, "Windows Task Scheduler auto-start task removed.");
+                    return new(true, false, UiText.Pick("Otomatik başlatma görevi silindi.", "Windows Task Scheduler auto-start task removed."));
             }
 
             if (!IsEnabled())
-                return new(true, false, "Boot auto-start disabled.");
+                return new(true, false, UiText.Pick("Otomatik başlatma kapatıldı.", "Boot auto-start disabled."));
 
             var (delCode, _, delErr) = RunSchtasks(["/Delete", "/TN", TaskName, "/F"]);
             var stillExists = IsEnabled();
             if (delCode == 0 || !stillExists)
-                return new(true, false, "Windows Task Scheduler auto-start task removed.");
+                return new(true, false, UiText.Pick("Otomatik başlatma görevi silindi.", "Windows Task Scheduler auto-start task removed."));
 
             var detail = !string.IsNullOrWhiteSpace(delErr)
                 ? delErr.Trim()
                 : (!string.IsNullOrWhiteSpace(comDelErr)
                     ? comDelErr
-                    : "Administrator privileges may be required to remove the FoshepticAutoStart task.");
+                    : UiText.Pick("Otomatik başlatma görevini silmek yönetici izni isteyebilir.", "Administrator privileges may be required to remove the FoshepticAutoStart task."));
             return new(false, stillExists, detail);
         }
 
         var targetExe = string.IsNullOrWhiteSpace(exePath) ? Environment.ProcessPath : exePath;
         if (string.IsNullOrWhiteSpace(targetExe))
-            return new(false, IsEnabled(), "Could not resolve Fosheptic executable path.");
+            return new(false, IsEnabled(), UiText.Pick("Fosheptic'in program yolu bulunamadı.", "Could not resolve Fosheptic executable path."));
 
         var cleanExe = targetExe.Trim().Trim('"');
         if (cleanExe.Any(char.IsControl))
-            return new(false, IsEnabled(), "Executable path contains invalid control characters.");
+            return new(false, IsEnabled(), UiText.Pick("Program yolu geçersiz karakter içeriyor.", "Executable path contains invalid control characters."));
 
         // 1. Primary path: native Schedule.Service COM API (locale-independent, no child process needed)
         if (TryCreateTaskViaCom(cleanExe, out var comCreateErr))
-            return new(true, true, "Windows Task Scheduler logon task (HighestAvailable) enabled.");
+            return new(true, true, UiText.Pick("Otomatik başlatma açıldı (Görev Zamanlayıcı).", "Windows Task Scheduler logon task (HighestAvailable) enabled."));
 
         // 2. Fallback path: pinned System32 schtasks.exe + UTF-16 XML
         var xml = BuildTaskXml(cleanExe);
@@ -317,7 +318,7 @@ $"""
             File.WriteAllText(tempXmlPath, xml, Encoding.Unicode);
             var (createCode, stdout, stderr) = RunSchtasks(["/Create", "/TN", TaskName, "/XML", tempXmlPath, "/F"]);
             if (createCode == 0)
-                return new(true, true, "Windows Task Scheduler logon task (HighestAvailable) enabled.");
+                return new(true, true, UiText.Pick("Otomatik başlatma açıldı (Görev Zamanlayıcı).", "Windows Task Scheduler logon task (HighestAvailable) enabled."));
 
             var cliDetail = string.IsNullOrWhiteSpace(stderr) ? stdout : stderr;
             var detail = !string.IsNullOrWhiteSpace(cliDetail)
@@ -425,7 +426,7 @@ $"""
         error = null;
         if (!OperatingSystem.IsWindows() || string.IsNullOrWhiteSpace(cleanExe))
         {
-            error = "Task Scheduler COM API unavailable.";
+            error = UiText.Pick("Görev Zamanlayıcı kullanılamıyor.", "Task Scheduler COM API unavailable.");
             return false;
         }
 
@@ -445,7 +446,7 @@ $"""
         {
             if (!TryConnectScheduleService(out service, out rootFolder))
             {
-                error = "Could not connect to Schedule.Service COM API.";
+                error = UiText.Pick("Görev Zamanlayıcı'ya bağlanılamadı.", "Could not connect to Schedule.Service COM API.");
                 return false;
             }
 
@@ -546,7 +547,7 @@ $"""
         error = null;
         if (!OperatingSystem.IsWindows())
         {
-            error = "Task Scheduler COM API unavailable.";
+            error = UiText.Pick("Görev Zamanlayıcı kullanılamıyor.", "Task Scheduler COM API unavailable.");
             return false;
         }
 
@@ -557,7 +558,7 @@ $"""
         {
             if (!TryConnectScheduleService(out service, out rootFolder))
             {
-                error = "Could not connect to Schedule.Service COM API.";
+                error = UiText.Pick("Görev Zamanlayıcı'ya bağlanılamadı.", "Could not connect to Schedule.Service COM API.");
                 return false;
             }
 
@@ -699,7 +700,7 @@ $"""
 
             using var proc = Process.Start(psi);
             if (proc is null)
-                return (-1, string.Empty, "Failed to start schtasks.exe.");
+                return (-1, string.Empty, UiText.Pick("schtasks.exe başlatılamadı.", "Failed to start schtasks.exe."));
 
             var stdoutTask = proc.StandardOutput.ReadToEndAsync();
             var stderrTask = proc.StandardError.ReadToEndAsync();

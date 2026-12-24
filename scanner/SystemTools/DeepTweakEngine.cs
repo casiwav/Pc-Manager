@@ -5,6 +5,7 @@ using System.IO;
 using System.Runtime.InteropServices;
 using System.Text.Json;
 using Microsoft.Win32;
+using Fosheptic.Scanner.UI;
 
 namespace Fosheptic.Scanner.SystemTools;
 
@@ -232,7 +233,7 @@ internal sealed partial class WindowsDeepTweakEnvironment : IDeepTweakEnvironmen
 
             using var proc = Process.Start(psi);
             if (proc is null)
-                return (false, string.Empty, $"Failed to start {exeName}.");
+                return (false, string.Empty, UiText.Pick($"{exeName} başlatılamadı.", $"Failed to start {exeName}."));
 
             var stdoutTask = proc.StandardOutput.ReadToEndAsync();
             var stderrTask = proc.StandardError.ReadToEndAsync();
@@ -305,7 +306,7 @@ internal sealed partial class WindowsDeepTweakEnvironment : IDeepTweakEnvironmen
     public (bool Success, string Detail) WritePowerAcIndex(Guid subgroupGuid, Guid settingGuid, int value) =>
         GetActivePowerScheme() is { } active
             ? WritePowerAcIndex(active, subgroupGuid, settingGuid, value)
-            : (false, "Unable to read active Windows power scheme.");
+            : (false, UiText.Pick("Etkin güç planı okunamadı.", "Unable to read active Windows power scheme."));
 
     public (bool Success, string Detail) WritePowerAcIndex(Guid schemeGuid, Guid subgroupGuid, Guid settingGuid, int value)
     {
@@ -429,9 +430,9 @@ internal sealed class DeepTweakEngine
         new("cpu-priority-sep", DeepTweakCategory.CpuScheduler,
             "Foreground Scheduler Boost (Win32PrioritySeparation)",
             "Ön Plan Zamanlayıcı Hızlandırma (Win32PrioritySeparation)",
-            "Sets Win32PrioritySeparation to 0x26 (short, variable 3:1 foreground boost) for snappier responsiveness.",
-            "Daha akıcı tepki süresi için Win32PrioritySeparation değerini 0x26 (kısa, değişken 3:1 ön plan önceliği) yapar.",
-            "Safe", InSafePreset: true, InGamingPreset: true, RequiresRestart: false),
+            "Sets Win32PrioritySeparation to 0x26. Desktop Windows already behaves this way by default, so it only helps if another tool changed the value.",
+            "Win32PrioritySeparation değerini 0x26 yapar. Windows masaüstünde zaten böyle çalışır; yalnızca başka bir araç bu değeri değiştirdiyse işe yarar.",
+            "Optional", InSafePreset: false, InGamingPreset: false, RequiresRestart: false),
 
         new("cpu-core-parking", DeepTweakCategory.CpuScheduler,
             "Disable CPU Core Parking (AC Power)",
@@ -485,9 +486,9 @@ internal sealed class DeepTweakEngine
         new("net-qos-zero", DeepTweakCategory.NetworkLatency,
             "Remove QoS Reserved Bandwidth Cap",
             "QoS Ayrılmış Bant Genişliği Sınırını Sıfırla",
-            "Sets Psched\\NonBestEffortLimit=0 so Windows does not reserve 20% bandwidth for QoS packets.",
-            "Windows'un QoS paketleri için %20 bant genişliği ayırmasını kaldırır (NonBestEffortLimit=0).",
-            "Safe", InSafePreset: true, InGamingPreset: true, RequiresRestart: false),
+            "Sets NonBestEffortLimit=0. Windows only holds bandwidth back while a program asks for QoS, so this does not make an ordinary connection faster.",
+            "NonBestEffortLimit=0 yapar. Windows yalnızca QoS isteyen bir program çalışırken bant genişliği ayırır; bu ayar normal bir bağlantıyı hızlandırmaz.",
+            "Optional", InSafePreset: false, InGamingPreset: false, RequiresRestart: false),
 
         new("net-nagle-off", DeepTweakCategory.NetworkLatency,
             "Disable Nagle's Algorithm (TCPNoDelay)",
@@ -527,9 +528,9 @@ internal sealed class DeepTweakEngine
         new("svc-bg-uwp-off", DeepTweakCategory.SafeServices,
             "Disable Background UWP Store Apps",
             "Arka Plan UWP Mağaza Uygulamalarını Kapat",
-            "Sets GlobalUserDisabled=1 and BackgroundAppGlobalToggle=0 so idle Store apps stop waking CPU/RAM.",
-            "Boştaki Mağaza/UWP uygulamalarının arka planda CPU ve RAM tüketmesini durdurur.",
-            "Safe", InSafePreset: true, InGamingPreset: true, RequiresRestart: false),
+            "Stops Store apps from running in the background. Apps such as WhatsApp or Mail may then show no notifications while closed.",
+            "Mağaza uygulamalarının arka planda çalışmasını durdurur. WhatsApp ve Posta gibi uygulamalar kapalıyken bildirim göstermeyebilir.",
+            "Optional", InSafePreset: false, InGamingPreset: false, RequiresRestart: false),
 
         new("svc-sysmain-manual", DeepTweakCategory.SafeServices,
             "Set SysMain (Superfetch) to Manual for NVMe SSDs",
@@ -592,12 +593,12 @@ internal sealed class DeepTweakEngine
     {
         var def = FindDefinition(id);
         if (def is null)
-            return new(false, 0, 1, $"Unknown tweak ID '{id}'.");
+            return new(false, 0, 1, UiText.Pick($"Bilinmeyen ayar: '{id}'.", $"Unknown tweak ID '{id}'."));
 
         if (def.Id == "mem-disable-paging-exec" && _env.TotalPhysicalMemoryBytes < SixteenGibBytes)
         {
             var gb = Math.Round(_env.TotalPhysicalMemoryBytes / (1024.0 * 1024.0 * 1024.0), 1);
-            return new(false, 0, 1, $"Skipped '{def.TitleEn}': requires >= 16 GB physical RAM (detected {gb:0.0} GB).");
+            return new(false, 0, 1, UiText.Pick($"'{def.TitleTr}' atlandı: en az 16 GB RAM gerekir (bu bilgisayarda {gb:0.0} GB).", $"Skipped '{def.TitleEn}': requires >= 16 GB physical RAM (detected {gb:0.0} GB)."));
         }
 
         EnsureBackupCaptured(def);
@@ -611,7 +612,7 @@ internal sealed class DeepTweakEngine
     {
         var def = FindDefinition(id);
         if (def is null)
-            return new(false, 0, 1, $"Unknown tweak ID '{id}'.");
+            return new(false, 0, 1, UiText.Pick($"Bilinmeyen ayar: '{id}'.", $"Unknown tweak ID '{id}'."));
 
         var backupFile = ReadBackupFile();
         if (backupFile is not null && backupFile.Items.TryGetValue(def.Id, out var backupItem))
@@ -621,15 +622,15 @@ internal sealed class DeepTweakEngine
             {
                 backupFile.Items.Remove(def.Id);
                 WriteBackupFile(backupFile);
-                return new(true, 1, 0, $"Reverted '{def.TitleEn}' from backup: {msg}");
+                return new(true, 1, 0, UiText.Pick($"'{def.TitleTr}' yedekten geri alındı: {msg}", $"Reverted '{def.TitleEn}' from backup: {msg}"));
             }
-            return new(false, 0, 1, $"Could not fully revert '{def.TitleEn}': {msg}");
+            return new(false, 0, 1, UiText.Pick($"'{def.TitleTr}' tam olarak geri alınamadı: {msg}", $"Could not fully revert '{def.TitleEn}': {msg}"));
         }
 
         var (defOk, defMsg) = RevertToWindowsDefaultCore(def);
         return defOk
-            ? new(true, 1, 0, $"Reverted '{def.TitleEn}' to Windows default: {defMsg}")
-            : new(false, 0, 1, $"Failed to revert '{def.TitleEn}': {defMsg}");
+            ? new(true, 1, 0, UiText.Pick($"'{def.TitleTr}' Windows varsayılanına döndü: {defMsg}", $"Reverted '{def.TitleEn}' to Windows default: {defMsg}"))
+            : new(false, 0, 1, UiText.Pick($"'{def.TitleTr}' geri alınamadı: {defMsg}", $"Failed to revert '{def.TitleEn}': {defMsg}"));
     }
 
     internal DeepTweakActionResult ApplyPreset(string presetName)
@@ -671,7 +672,7 @@ internal sealed class DeepTweakEngine
     {
         var backupFile = ReadBackupFile();
         if (backupFile is null || backupFile.Items.Count == 0)
-            return new(false, 0, 0, "No saved deep-tweak backups found.");
+            return new(false, 0, 0, UiText.Pick("Kayıtlı ince ayar yedeği yok.", "No saved deep-tweak backups found."));
 
         var restored = 0;
         var failed = 0;
@@ -899,7 +900,7 @@ internal sealed class DeepTweakEngine
                       & WriteDword(true, games, "Priority", 6, errors)
                       & WriteString(true, games, "Scheduling Category", "High", errors)
                       & WriteString(true, games, "SFIO Priority", "High", errors);
-                return ok ? (true, "MMCSS Games High Priority") : (false, string.Join("; ", errors));
+                return ok ? (true, UiText.Pick("MMCSS oyun önceliği yüksek", "MMCSS Games High Priority")) : (false, string.Join("; ", errors));
             }
 
             case "cpu-power-throttling":
@@ -917,12 +918,12 @@ internal sealed class DeepTweakEngine
 
             case "gpu-hags-on":
                 return WriteDword(true, @"SYSTEM\CurrentControlSet\Control\GraphicsDrivers", "HwSchMode", 2, errors)
-                    ? (true, "HwSchMode = 2 (reboot required)")
+                    ? (true, UiText.Pick("HwSchMode = 2 (yeniden başlatma gerekli)", "HwSchMode = 2 (reboot required)"))
                     : (false, string.Join("; ", errors));
 
             case "gpu-mpo-off":
                 return WriteDword(true, @"SOFTWARE\Microsoft\Windows\Dwm", "OverlayTestMode", 5, errors)
-                    ? (true, "OverlayTestMode = 5 (reboot required)")
+                    ? (true, UiText.Pick("OverlayTestMode = 5 (yeniden başlatma gerekli)", "OverlayTestMode = 5 (reboot required)"))
                     : (false, string.Join("; ", errors));
 
             case "net-throttling-off":
@@ -939,14 +940,14 @@ internal sealed class DeepTweakEngine
             {
                 var ifaces = _env.GetActiveTcpIpInterfaceSubKeys();
                 if (ifaces.Count == 0)
-                    return (false, "No active IPv4 network interface found.");
+                    return (false, UiText.Pick("Etkin IPv4 ağ bağdaştırıcısı yok.", "No active IPv4 network interface found."));
                 var ok = true;
                 foreach (var iface in ifaces)
                 {
                     ok &= WriteDword(true, iface, "TcpAckFrequency", 1, errors);
                     ok &= WriteDword(true, iface, "TCPNoDelay", 1, errors);
                 }
-                return ok ? (true, $"Applied to {ifaces.Count} active IPv4 adapter(s)") : (false, string.Join("; ", errors));
+                return ok ? (true, UiText.Pick($"{ifaces.Count} etkin IPv4 bağdaştırıcısına uygulandı", $"Applied to {ifaces.Count} active IPv4 adapter(s)")) : (false, string.Join("; ", errors));
             }
 
             case "storage-ntfs-lastaccess":
@@ -960,13 +961,13 @@ internal sealed class DeepTweakEngine
 
             case "mem-disable-paging-exec":
                 return WriteDword(true, @"SYSTEM\CurrentControlSet\Control\Session Manager\Memory Management", "DisablePagingExecutive", 1, errors)
-                    ? (true, "DisablePagingExecutive = 1 (reboot required)")
+                    ? (true, UiText.Pick("DisablePagingExecutive = 1 (yeniden başlatma gerekli)", "DisablePagingExecutive = 1 (reboot required)"))
                     : (false, string.Join("; ", errors));
 
             case "storage-hibernation-off":
             {
                 var (ok, _, err) = _env.RunSystemExe("powercfg.exe", ["-h", "off"]);
-                return ok ? (true, "Hibernation disabled (hiberfil.sys removed)") : (false, string.IsNullOrWhiteSpace(err) ? "powercfg -h off failed." : err.Trim());
+                return ok ? (true, UiText.Pick("Hazırda bekletme kapatıldı (hiberfil.sys silindi)", "Hibernation disabled (hiberfil.sys removed)")) : (false, string.IsNullOrWhiteSpace(err) ? "powercfg -h off failed." : err.Trim());
             }
 
             case "svc-telemetry-slim":
@@ -980,19 +981,19 @@ internal sealed class DeepTweakEngine
                     if (!exists) continue;
                     ok &= WriteDword(true, keyPath, "Start", startVal, errors);
                 }
-                return ok ? (true, "Telemetry & legacy services slimmed") : (false, string.Join("; ", errors));
+                return ok ? (true, UiText.Pick("Telemetri ve eski hizmetler azaltıldı", "Telemetry & legacy services slimmed")) : (false, string.Join("; ", errors));
             }
 
             case "svc-bg-uwp-off":
             {
                 var ok = WriteDword(false, @"Software\Microsoft\Windows\CurrentVersion\BackgroundAccessApplications", "GlobalUserDisabled", 1, errors)
                       & WriteDword(false, @"Software\Microsoft\Windows\CurrentVersion\Search", "BackgroundAppGlobalToggle", 0, errors);
-                return ok ? (true, "Background UWP apps disabled") : (false, string.Join("; ", errors));
+                return ok ? (true, UiText.Pick("Mağaza uygulamalarının arka planda çalışması kapatıldı", "Background UWP apps disabled")) : (false, string.Join("; ", errors));
             }
 
             case "svc-sysmain-manual":
                 return WriteDword(true, @"SYSTEM\CurrentControlSet\Services\SysMain", "Start", 3, errors)
-                    ? (true, "SysMain set to Manual (Start = 3)")
+                    ? (true, UiText.Pick("SysMain elle başlatmaya alındı (Start = 3)", "SysMain set to Manual (Start = 3)"))
                     : (false, string.Join("; ", errors));
 
             case "input-usb-suspend-off":
@@ -1004,7 +1005,7 @@ internal sealed class DeepTweakEngine
                       & WriteString(false, @"Control Panel\Mouse", "MouseThreshold1", "0", errors)
                       & WriteString(false, @"Control Panel\Mouse", "MouseThreshold2", "0", errors);
                 _ = _env.ApplyMouseAccelerationLive(0, 0, 0);
-                return ok ? (true, "Raw 1:1 mouse input applied") : (false, string.Join("; ", errors));
+                return ok ? (true, UiText.Pick("Fare hızlandırması kapatıldı (1:1)", "Raw 1:1 mouse input applied")) : (false, string.Join("; ", errors));
             }
 
             case "visual-animations-slim":
@@ -1012,7 +1013,7 @@ internal sealed class DeepTweakEngine
                 var ok = WriteDword(false, @"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize", "EnableTransparency", 0, errors)
                       & WriteDword(false, @"Software\Microsoft\Windows\CurrentVersion\Explorer\VisualEffects", "VisualFXSetting", 3, errors)
                       & WriteString(false, @"Control Panel\Desktop\WindowMetrics", "MinAnimate", "0", errors);
-                return ok ? (true, "Animations & transparency slimmed (ClearType kept)") : (false, string.Join("; ", errors));
+                return ok ? (true, UiText.Pick("Animasyon ve saydamlık azaltıldı (ClearType açık)", "Animations & transparency slimmed (ClearType kept)")) : (false, string.Join("; ", errors));
             }
 
             default:
@@ -1087,7 +1088,7 @@ internal sealed class DeepTweakEngine
             }
         }
 
-        return okAll ? (true, "Restored original values") : (false, string.Join("; ", errors));
+        return okAll ? (true, UiText.Pick("Eski değerler geri yüklendi", "Restored original values")) : (false, string.Join("; ", errors));
     }
 
     private (bool Success, string Detail) RevertToWindowsDefaultCore(DeepTweakDefinition def)
@@ -1140,10 +1141,10 @@ internal sealed class DeepTweakEngine
                       & _env.TryWriteRegistry(false, @"Control Panel\Mouse", "MouseThreshold2", "10", RegistryValueKind.String, out var m3);
                 _ = _env.ApplyMouseAccelerationLive(6, 10, 1);
                 if (!ok) errors.AddRange(new[] { m1, m2, m3 }.Where(s => !string.IsNullOrWhiteSpace(s))!);
-                return ok ? (true, "Default Windows mouse curve restored") : (false, string.Join("; ", errors));
+                return ok ? (true, UiText.Pick("Windows'un varsayılan fare ayarı geri yüklendi", "Default Windows mouse curve restored")) : (false, string.Join("; ", errors));
             }
             default:
-                return (false, "No backup found for this tweak.");
+                return (false, UiText.Pick("Bu ayarın yedeği yok.", "No backup found for this tweak."));
         }
     }
 
@@ -1186,7 +1187,7 @@ internal sealed class DeepTweakEngine
             case "gpu-mpo-off":
             {
                 var v = ReadDwordOrNull(true, @"SOFTWARE\Microsoft\Windows\Dwm", "OverlayTestMode");
-                return new(def, v == 5, v == 5 ? "MPO Disabled (5)" : "MPO Active (Default)");
+                return new(def, v == 5, v == 5 ? UiText.Pick("MPO kapalı (5)", "MPO Disabled (5)") : UiText.Pick("MPO açık (varsayılan)", "MPO Active (Default)"));
             }
             case "net-throttling-off":
             {
@@ -1201,7 +1202,7 @@ internal sealed class DeepTweakEngine
             case "net-nagle-off":
             {
                 var ifaces = _env.GetActiveTcpIpInterfaceSubKeys();
-                if (ifaces.Count == 0) return new(def, false, "No active IPv4 NIC");
+                if (ifaces.Count == 0) return new(def, false, UiText.Pick("Etkin IPv4 bağdaştırıcısı yok", "No active IPv4 NIC"));
                 var allApplied = ifaces.All(i =>
                     ReadDwordOrNull(true, i, "TcpAckFrequency") == 1 &&
                     ReadDwordOrNull(true, i, "TCPNoDelay") == 1);
@@ -1215,7 +1216,7 @@ internal sealed class DeepTweakEngine
                 var detail = mode switch
                 {
                     1 => "Disabled (0x80000001)",
-                    3 => "System Managed (Disabled)",
+                    3 => UiText.Pick("Sistem yönetiyor (kapalı)", "System Managed (Disabled)"),
                     0 => "Enabled (0)",
                     _ => "System Managed (2)"
                 };
@@ -1305,12 +1306,12 @@ internal sealed class DeepTweakEngine
 
         var (ok1, _, err1) = _env.RunSystemExe("powercfg.exe", ["-setacvalueindex", "SCHEME_CURRENT", subgroupGuid, settingGuid, value.ToString(CultureInfo.InvariantCulture)]);
         if (!ok1)
-            return (false, string.IsNullOrWhiteSpace(err1) ? "Failed to update AC power index." : err1.Trim());
+            return (false, string.IsNullOrWhiteSpace(err1) ? UiText.Pick("Fişe takılıyken geçerli güç ayarı değiştirilemedi.", "Failed to update AC power index.") : err1.Trim());
 
         var (ok2, _, err2) = _env.RunSystemExe("powercfg.exe", ["-setactive", "SCHEME_CURRENT"]);
         return ok2
             ? (true, $"AC index set to {value}")
-            : (false, string.IsNullOrWhiteSpace(err2) ? "Failed to activate power scheme." : err2.Trim());
+            : (false, string.IsNullOrWhiteSpace(err2) ? UiText.Pick("Güç planı etkinleştirilemedi.", "Failed to activate power scheme.") : err2.Trim());
     }
 
     private (bool Success, string Detail) SetPowerCfgAcIndex(Guid scheme, string subgroupGuid, string settingGuid, int value)
@@ -1324,7 +1325,7 @@ internal sealed class DeepTweakEngine
         var target = scheme.ToString("D");
         var (ok1, _, err1) = _env.RunSystemExe("powercfg.exe", ["-setacvalueindex", target, subgroupGuid, settingGuid, value.ToString(CultureInfo.InvariantCulture)]);
         if (!ok1)
-            return (false, string.IsNullOrWhiteSpace(err1) ? "Failed to update AC power index." : err1.Trim());
+            return (false, string.IsNullOrWhiteSpace(err1) ? UiText.Pick("Fişe takılıyken geçerli güç ayarı değiştirilemedi.", "Failed to update AC power index.") : err1.Trim());
 
         if (_env.GetActivePowerScheme() != scheme)
             return (true, $"AC index set to {value}");
@@ -1332,7 +1333,7 @@ internal sealed class DeepTweakEngine
         var (ok2, _, err2) = _env.RunSystemExe("powercfg.exe", ["-setactive", target]);
         return ok2
             ? (true, $"AC index set to {value}")
-            : (false, string.IsNullOrWhiteSpace(err2) ? "Failed to activate power scheme." : err2.Trim());
+            : (false, string.IsNullOrWhiteSpace(err2) ? UiText.Pick("Güç planı etkinleştirilemedi.", "Failed to activate power scheme.") : err2.Trim());
     }
 
     private int? QueryPowerCfgAcIndex(string subgroupGuid, string settingGuid)

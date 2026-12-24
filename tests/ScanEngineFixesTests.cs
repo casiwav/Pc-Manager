@@ -250,6 +250,8 @@ public sealed class ScanEngineFixesTests : IDisposable
     [InlineData(@"C:\Apps\Cheat Engine\a.exe", null, true)]
     [InlineData(@"C:\Apps\dll_injector.exe", null, true)]
     [InlineData(@"C:\Apps\injector.exe", "trusted-offline", false)]
+    [InlineData(@"C:\Apps\krnlinjector.exe", null, true)]
+    [InlineData(@"C:\Apps\krnlinjector.exe", "trusted-offline", false)]
     [InlineData(@"C:\Apps\kdmapper.exe", "trusted-offline", true)]
     public void Threat_names_match_whole_words_outside_the_profile(string path, string? signature, bool expected) =>
         Assert.Equal(expected, FileHeuristics.IsKnownThreatName(path, signature));

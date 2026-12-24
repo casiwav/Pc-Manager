@@ -5,6 +5,7 @@ using System.IO;
 using System.Management;
 using System.Reflection;
 using System.Runtime.InteropServices;
+using Fosheptic.Scanner.UI;
 
 namespace Fosheptic.Scanner.SystemTools;
 
@@ -202,12 +203,12 @@ internal sealed class DriverAndWindowsUpdateService
         if (scanStarted || settingsOpened)
         {
             message = scanStarted
-                ? "Windows Update scan triggered and Settings opened."
-                : "Opened Windows Update Settings.";
+                ? UiText.Pick("Güncelleme denetimi başlatıldı ve Ayarlar açıldı.", "Windows Update scan triggered and Settings opened.")
+                : UiText.Pick("Windows Update ayarları açıldı.", "Opened Windows Update Settings.");
             return true;
         }
 
-        message = "Unable to launch Windows Update.";
+        message = UiText.Pick("Windows Update açılamadı.", "Unable to launch Windows Update.");
         return false;
     }
 
@@ -263,7 +264,7 @@ internal sealed class DriverAndWindowsUpdateService
                 var (dateText, ageDays, isOutdated) = ParseWmiDriverDate(obj["DriverDate"]?.ToString());
                 var statusLabel = dateText == "Unknown"
                     ? "Unknown Date"
-                    : (isOutdated ? $"Older than 6 months ({ageDays}d)" : $"Recent ({ageDays}d)");
+                    : (isOutdated ? UiText.Pick($"6 aydan eski ({ageDays} gün)", $"Older than 6 months ({ageDays}d)") : UiText.Pick($"Güncel ({ageDays} gün)", $"Recent ({ageDays}d)"));
 
                 var officialUrl = GetOfficialVendorUrl(effectiveMfr, deviceName);
 
@@ -311,15 +312,15 @@ internal sealed class DriverAndWindowsUpdateService
 
             var sessionType = Type.GetTypeFromProgID("Microsoft.Update.Session");
             if (sessionType is null)
-                return new WindowsUpdateCheckResult(false, 0, [], "Windows Update COM session is unavailable.");
+                return new WindowsUpdateCheckResult(false, 0, [], UiText.Pick("Windows Update hizmetine ulaşılamadı.", "Windows Update COM session is unavailable."));
 
             session = Activator.CreateInstance(sessionType);
             if (session is null)
-                return new WindowsUpdateCheckResult(false, 0, [], "Failed to initialize Microsoft.Update.Session.");
+                return new WindowsUpdateCheckResult(false, 0, [], UiText.Pick("Windows Update oturumu açılamadı.", "Failed to initialize Microsoft.Update.Session."));
 
             searcher = sessionType.InvokeMember("CreateUpdateSearcher", BindingFlags.InvokeMethod, null, session, null);
             if (searcher is null)
-                return new WindowsUpdateCheckResult(false, 0, [], "Failed to create Windows Update searcher.");
+                return new WindowsUpdateCheckResult(false, 0, [], UiText.Pick("Windows Update araması başlatılamadı.", "Failed to create Windows Update searcher."));
 
             ct.ThrowIfCancellationRequested();
             searchResult = searcher.GetType().InvokeMember(
@@ -330,11 +331,11 @@ internal sealed class DriverAndWindowsUpdateService
                 ["IsInstalled=0 and Type='Software' and IsHidden=0"]);
 
             if (searchResult is null)
-                return new WindowsUpdateCheckResult(false, 0, [], "Windows Update search returned no result.");
+                return new WindowsUpdateCheckResult(false, 0, [], UiText.Pick("Windows Update araması sonuç vermedi.", "Windows Update search returned no result."));
 
             updatesCollection = searchResult.GetType().InvokeMember("Updates", BindingFlags.GetProperty, null, searchResult, null);
             if (updatesCollection is null)
-                return new WindowsUpdateCheckResult(true, 0, [], "No pending Windows updates found.");
+                return new WindowsUpdateCheckResult(true, 0, [], UiText.Pick("Bekleyen Windows güncellemesi yok.", "No pending Windows updates found."));
 
             var countObj = updatesCollection.GetType().InvokeMember("Count", BindingFlags.GetProperty, null, updatesCollection, null);
             var count = Convert.ToInt32(countObj ?? 0, CultureInfo.InvariantCulture);
@@ -382,8 +383,8 @@ internal sealed class DriverAndWindowsUpdateService
             }
 
             var summary = list.Count == 0
-                ? "Windows is up to date (0 pending software updates)."
-                : $"Found {list.Count} pending Windows update(s).";
+                ? UiText.Pick("Windows güncel, bekleyen güncelleme yok.", "Windows is up to date (0 pending software updates).")
+                : UiText.Pick($"Bekleyen Windows güncellemesi: {list.Count}.", $"Found {list.Count} pending Windows update(s).");
             return new WindowsUpdateCheckResult(true, list.Count, list, summary);
         }
         catch (OperationCanceledException)
@@ -392,7 +393,7 @@ internal sealed class DriverAndWindowsUpdateService
         }
         catch (Exception ex)
         {
-            return new WindowsUpdateCheckResult(false, 0, [], $"Windows Update check unavailable ({ex.Message}).");
+            return new WindowsUpdateCheckResult(false, 0, [], UiText.Pick($"Windows Update denetlenemedi ({ex.Message}).", $"Windows Update check unavailable ({ex.Message})."));
         }
         finally
         {

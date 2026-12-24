@@ -757,6 +757,8 @@ public partial class ScanWindow
 
     private async void OnToggleSingleDeepTweakClick(object sender, RoutedEventArgs args)
     {
+        using var busy = BusyButton.Hold(sender);
+        if (busy is null) return;
         if (sender is not Button { Tag: string id }) return;
         var existing = _allDeepTweakStates.FirstOrDefault(s => string.Equals(s.Definition.Id, id, StringComparison.OrdinalIgnoreCase));
         if (existing is null) return;

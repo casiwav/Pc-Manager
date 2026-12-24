@@ -73,6 +73,8 @@ internal static class FileHeuristics
         "triggerbot", "wallhack", "norecoil"
     };
 
+    private static readonly string[] GluedThreatWords = ["injector", "spoofer", "aimbot", "triggerbot", "wallhack", "norecoil"];
+
     private static readonly HashSet<string> ThreatNameSet = new(ThreatNameTokens, StringComparer.Ordinal);
 
     private static readonly HashSet<string> WindowsSystemNoiseNames = new(StringComparer.OrdinalIgnoreCase)
@@ -159,6 +161,10 @@ internal static class FileHeuristics
         bool Hit(string candidate) => ThreatNameSet.Contains(candidate) && !(signed && GenericThreatNames.Contains(candidate));
 
         if (Hit(word)) return true;
+        // "KrnlInjector.exe": unsigned files often glue these onto another name.
+        if (!signed && GluedThreatWords.Any(w => word.Length > w.Length &&
+                (word.EndsWith(w, StringComparison.Ordinal) || word.StartsWith(w, StringComparison.Ordinal))))
+            return true;
         var bare = word.TrimEnd('0', '1', '2', '3', '4', '5', '6', '7', '8', '9');
         if (bare.Length == word.Length) return false;
         // "xenos64", "AutoHotkeyU64", "toolx86"

@@ -5,6 +5,7 @@ using System.Runtime.InteropServices;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using Microsoft.Win32;
+using Fosheptic.Scanner.UI;
 
 namespace Fosheptic.Scanner.SystemTools;
 
@@ -230,8 +231,8 @@ internal sealed partial class PerformanceOptimizer
         var (ok, _, err) = _runTool("powercfg.exe", $"/setactive {targetGuid:D}");
         if (ok) MarkChanged(PowerPlanSetting);
         return ok
-            ? new(true, $"Active Windows power plan changed ({targetGuid:D}).")
-            : new(false, string.IsNullOrWhiteSpace(err) ? "Failed to switch power plan." : err.Trim());
+            ? new(true, UiText.Pick($"Etkin güç planı değiştirildi ({targetGuid:D}).", $"Active Windows power plan changed ({targetGuid:D})."))
+            : new(false, string.IsNullOrWhiteSpace(err) ? UiText.Pick("Güç planı değiştirilemedi.", "Failed to switch power plan.") : err.Trim());
     }
 
     internal PerfOperationOutcome ActivatePresetPlan(string preset)
@@ -252,12 +253,12 @@ internal sealed partial class PerformanceOptimizer
 
             var (ok, output, err) = _runTool("powercfg.exe", $"-duplicatescheme {UltimatePerformancePlanGuid:D}");
             if (!ok)
-                return new(false, string.IsNullOrWhiteSpace(err) ? "Failed to create Ultimate Performance scheme." : err.Trim());
+                return new(false, string.IsNullOrWhiteSpace(err) ? UiText.Pick("Nihai Performans planı oluşturulamadı.", "Failed to create Ultimate Performance scheme.") : err.Trim());
             var m = GuidOnlyRegex().Match(output);
             var createdGuid = m.Success && Guid.TryParse(m.Groups[1].Value, out var parsed) ? parsed : UltimatePerformancePlanGuid;
             return SetPowerPlan(createdGuid);
         }
-        return new(false, "Unknown power plan preset.");
+        return new(false, UiText.Pick("Bilinmeyen güç planı.", "Unknown power plan preset."));
     }
 
     internal static bool? GetGameModeEnabled()
@@ -279,7 +280,7 @@ internal sealed partial class PerformanceOptimizer
         if (!_registry.TryWriteDword(localMachine: false, GameBarSubKey, GameBarValue, enabled ? 1 : 0, out var error))
             return new(false, "Unable to update Game Mode: " + error);
         MarkChanged(GameModeSetting);
-        return new(true, enabled ? "Windows Game Mode enabled." : "Windows Game Mode disabled.");
+        return new(true, enabled ? UiText.Pick("Windows Oyun Modu açıldı.", "Windows Game Mode enabled.") : UiText.Pick("Windows Oyun Modu kapatıldı.", "Windows Game Mode disabled."));
     }
 
     internal static bool? GetHagsEnabled()
@@ -299,7 +300,7 @@ internal sealed partial class PerformanceOptimizer
         if (!OperatingSystem.IsWindows()) return new(false, "Supported on Windows only.");
         EnsureBackupSaved();
         if (!_registry.TryWriteDword(localMachine: true, HagsSubKey, HagsValue, enabled ? 2 : 1, out _))
-            return new(false, "Administrator privileges are required to modify HAGS.");
+            return new(false, UiText.Pick("HAGS ayarını değiştirmek yönetici izni ister.", "Administrator privileges are required to modify HAGS."));
         MarkChanged(HagsSetting);
         return new(true, enabled
             ? "Hardware-Accelerated GPU Scheduling (HAGS) enabled (reboot required)."
@@ -357,9 +358,9 @@ internal sealed partial class PerformanceOptimizer
             if (!OperatingSystem.IsWindows()) return new PerfOperationOutcome(false, "Supported on Windows only.");
             var (ok, stdout, stderr) = RunSystemTool("ipconfig.exe", "/flushdns", 3000, token);
             if (ok)
-                return new PerfOperationOutcome(true, "Windows DNS resolver cache flushed successfully.");
+                return new PerfOperationOutcome(true, UiText.Pick("DNS önbelleği boşaltıldı.", "Windows DNS resolver cache flushed successfully."));
             var detail = string.IsNullOrWhiteSpace(stderr) ? stdout : stderr;
-            return new PerfOperationOutcome(false, string.IsNullOrWhiteSpace(detail) ? "Failed to flush DNS cache." : detail.Trim());
+            return new PerfOperationOutcome(false, string.IsNullOrWhiteSpace(detail) ? UiText.Pick("DNS önbelleği boşaltılamadı.", "Failed to flush DNS cache.") : detail.Trim());
         }, token);
 
     internal PerfBackupState? ReadBackup()
@@ -421,7 +422,7 @@ internal sealed partial class PerformanceOptimizer
     internal PerfOperationOutcome RestoreBackup()
     {
         var backup = ReadBackup();
-        if (backup is null) return new(false, "No saved performance baseline backup found.");
+        if (backup is null) return new(false, UiText.Pick("Kayıtlı performans yedeği yok.", "No saved performance baseline backup found."));
 
         var notes = new List<string>();
         var okAll = true;
@@ -651,7 +652,7 @@ internal sealed partial class PerformanceOptimizer
                 WorkingDirectory = Environment.SystemDirectory
             };
             using var proc = Process.Start(psi);
-            if (proc is null) return (false, "", "Failed to start system utility.");
+            if (proc is null) return (false, "", UiText.Pick("Windows aracı başlatılamadı.", "Failed to start system utility."));
             var stdoutTask = proc.StandardOutput.ReadToEndAsync(token);
             var stderrTask = proc.StandardError.ReadToEndAsync(token);
             if (!proc.WaitForExit(timeoutMs))

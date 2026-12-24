@@ -8,6 +8,7 @@ using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using System.Text.RegularExpressions;
 using Fosheptic.Scanner.SystemTools;
+using Fosheptic.Scanner.UI;
 
 namespace Fosheptic.Scanner.Analysis;
 
@@ -590,7 +591,7 @@ public sealed partial class BsodAndHardwareDiagnostics
         if (string.IsNullOrWhiteSpace(filePath) || !File.Exists(filePath))
         {
             return new FileShredResult(false, false, false, 0, 0,
-                "Target file does not exist.",
+                UiText.Pick("Dosya bulunamadı.", "Target file does not exist."),
                 "Hedef dosya bulunamadı.");
         }
 
@@ -769,7 +770,7 @@ public sealed partial class BsodAndHardwareDiagnostics
             };
             using var proc = Process.Start(psi);
             if (proc is null)
-                return (false, string.Empty, "Failed to start system utility.");
+                return (false, string.Empty, UiText.Pick("Windows aracı başlatılamadı.", "Failed to start system utility."));
 
             var stdout = proc.StandardOutput.ReadToEnd();
             var stderr = proc.StandardError.ReadToEnd();

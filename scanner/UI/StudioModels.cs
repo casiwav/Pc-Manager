@@ -366,11 +366,31 @@ internal sealed record DiffEvidenceVm(
             : ShellHelpers.GetSeverityVisual("high") with { Label = UiText.Pick("KALDIRILDI", "REMOVED") };
         return new DiffEvidenceVm(
             vis.Label, vis.Bg, vis.Border, vis.Fg,
-            EvidenceAnalysis.TitleFor(e.Source),
+            ShellHelpers.LocalizeSource(EvidenceAnalysis.TitleFor(e.Source)),
             e.Name ?? "—",
             SmartTriage.ValueLabel(e.Value),
             e.FullPath ?? "—");
     }
+
+    /// <summary>A row of the comparison with the saved baseline. For a changed item the type column says what changed.</summary>
+    internal static DiffEvidenceVm From(BaselineDiffRow row)
+    {
+        if (row.Change != "changed") return From(row.Item, added: row.Change == "new") with { SourceLabel = row.SourceTitle };
+        var vis = ShellHelpers.GetSeverityVisual("medium") with { Label = UiText.Pick("DEĞİŞTİ", "CHANGED") };
+        var fields = row.ChangedFields.Split(", ", StringSplitOptions.RemoveEmptyEntries).Select(FieldLabel).Distinct();
+        return new DiffEvidenceVm(vis.Label, vis.Bg, vis.Border, vis.Fg, row.SourceTitle,
+            row.Name.Length == 0 ? "—" : row.Name, string.Join(", ", fields), row.Path.Length == 0 ? "—" : row.Path);
+    }
+
+    private static string FieldLabel(string field) => field switch
+    {
+        nameof(Evidence.Sha256) => UiText.Pick("içerik", "content"),
+        nameof(Evidence.Signature) => UiText.Pick("imza", "signature"),
+        nameof(Evidence.SizeBytes) => UiText.Pick("boyut", "size"),
+        nameof(Evidence.LocationClass) => UiText.Pick("konum", "location"),
+        nameof(Evidence.RelatedName) => UiText.Pick("ayrıntı", "detail"),
+        _ => UiText.Pick("durum", "status")
+    };
 }
 
 internal sealed record CollectorDeltaVm(

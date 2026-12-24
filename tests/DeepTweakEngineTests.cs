@@ -38,7 +38,9 @@ public sealed class DeepTweakEngineTests
         // Preset distribution checks
         var safeCount = catalog.Count(d => d.InSafePreset);
         var gamingCount = catalog.Count(d => d.InGamingPreset);
-        Assert.True(safeCount >= 9);
+        Assert.True(safeCount >= 7);
+        // These change nothing on a normal PC, or cost the user something, so no preset turns them on.
+        Assert.All(catalog.Where(d => d.Id is "cpu-priority-sep" or "net-qos-zero" or "svc-bg-uwp-off"), d => Assert.False(d.InGamingPreset));
         Assert.True(gamingCount > safeCount);
         Assert.All(catalog.Where(d => d.InSafePreset), d => Assert.True(d.InGamingPreset));
         Assert.All(catalog.Where(d => d.RiskLevel == "Optional"), d =>
@@ -95,10 +97,14 @@ public sealed class DeepTweakEngineTests
             // 2. Apply gaming preset on 8 GB host: all gaming tweaks except mem-disable-paging-exec apply
             var gamingRes = engine.ApplyPreset("gaming");
             Assert.True(gamingRes.Success);
-            Assert.Equal(15, gamingRes.AppliedCount);
+            Assert.Equal(12, gamingRes.AppliedCount);
             Assert.Equal(1, gamingRes.SkippedCount);
             Assert.True(engine.HasBackup());
             Assert.True(File.Exists(backupPath));
+
+            // No preset holds these, but each can still be applied and restored on its own.
+            foreach (var id in new[] { "cpu-priority-sep", "net-qos-zero", "svc-bg-uwp-off" })
+                Assert.True(engine.ApplyTweak(id).Success);
 
             // Verify applied states
             var states = engine.ReadAllStates();

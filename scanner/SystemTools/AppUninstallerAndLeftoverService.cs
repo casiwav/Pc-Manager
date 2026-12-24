@@ -167,27 +167,27 @@ internal sealed partial class AppUninstallerAndLeftoverService
     internal static UninstallerLaunchResult LaunchUninstaller(InstalledProgramEntry? entry)
     {
         if (entry is null || string.IsNullOrWhiteSpace(entry.UninstallString))
-            return new UninstallerLaunchResult(false, "No uninstall command is registered for this program.");
+            return new UninstallerLaunchResult(false, UiText.Pick("Bu programın kayıtlı bir kaldırma komutu yok.", "No uninstall command is registered for this program."));
 
         if (!OperatingSystem.IsWindows())
             return new UninstallerLaunchResult(false, "Launching uninstallers is supported on Windows only.");
 
         var (fileName, arguments) = SplitCommandLine(entry.UninstallString, File.Exists);
         if (string.IsNullOrWhiteSpace(fileName))
-            return new UninstallerLaunchResult(false, "Unable to parse uninstaller executable path.");
+            return new UninstallerLaunchResult(false, UiText.Pick("Kaldırma programının yolu okunamadı.", "Unable to parse uninstaller executable path."));
 
         try
         {
             var expanded = Environment.ExpandEnvironmentVariables(fileName).Trim().Trim('"');
             if (expanded.Any(char.IsControl) || arguments.Any(char.IsControl))
-                return new UninstallerLaunchResult(false, "Uninstaller command contains invalid control characters.");
+                return new UninstallerLaunchResult(false, UiText.Pick("Kaldırma komutu geçersiz karakter içeriyor.", "Uninstaller command contains invalid control characters."));
 
             var resolvedExe = SystemToolName(expanded) is { } tool
                 ? Path.Combine(Environment.SystemDirectory, tool)
                 : expanded;
 
             if (!Path.IsPathRooted(resolvedExe) || !File.Exists(resolvedExe))
-                return new UninstallerLaunchResult(false, $"Uninstaller executable not found: '{resolvedExe}'.");
+                return new UninstallerLaunchResult(false, UiText.Pick($"Kaldırma programı bulunamadı: '{resolvedExe}'.", $"Uninstaller executable not found: '{resolvedExe}'."));
 
             var psi = new ProcessStartInfo
             {
@@ -197,12 +197,12 @@ internal sealed partial class AppUninstallerAndLeftoverService
             };
             using var proc = Process.Start(psi);
             return proc is not null
-                ? new UninstallerLaunchResult(true, $"Launched uninstaller for '{entry.DisplayName}'.")
-                : new UninstallerLaunchResult(false, $"Failed to start uninstaller for '{entry.DisplayName}'.");
+                ? new UninstallerLaunchResult(true, UiText.Pick($"'{entry.DisplayName}' için kaldırma programı açıldı.", $"Launched uninstaller for '{entry.DisplayName}'."))
+                : new UninstallerLaunchResult(false, UiText.Pick($"'{entry.DisplayName}' için kaldırma programı başlatılamadı.", $"Failed to start uninstaller for '{entry.DisplayName}'."));
         }
         catch (Exception ex)
         {
-            return new UninstallerLaunchResult(false, $"Could not launch uninstaller: {ex.Message}");
+            return new UninstallerLaunchResult(false, UiText.Pick($"Kaldırma programı açılamadı: {ex.Message}", $"Could not launch uninstaller: {ex.Message}"));
         }
     }
 
@@ -327,7 +327,7 @@ internal sealed partial class AppUninstallerAndLeftoverService
             if (!IsSafeLeftoverCandidate(leaf, norm))
             {
                 failed++;
-                errors.Add($"Blocked protected path: {norm}");
+                errors.Add(UiText.Pick($"Korunan yol, dokunulmadı: {norm}", $"Blocked protected path: {norm}"));
                 continue;
             }
 

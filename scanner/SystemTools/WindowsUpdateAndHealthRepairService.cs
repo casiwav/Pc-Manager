@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.IO;
 using System.Text;
+using Fosheptic.Scanner.UI;
 
 namespace Fosheptic.Scanner.SystemTools;
 
@@ -118,7 +119,7 @@ internal sealed class WindowsUpdateAndHealthRepairService
 
                 if (!target.IsSafeToClean || !IsAllowedRemnantPath(target.Path))
                 {
-                    errors.Add($"Blocked unsafe remnant path: {target.Path}");
+                    errors.Add(UiText.Pick($"Güvenli olmayan yol, dokunulmadı: {target.Path}", $"Blocked unsafe remnant path: {target.Path}"));
                     continue;
                 }
 
@@ -127,7 +128,7 @@ internal sealed class WindowsUpdateAndHealthRepairService
 
                 if (HasReparsePoint(target.Path))
                 {
-                    errors.Add($"Skipped reparse point: {target.Path}");
+                    errors.Add(UiText.Pick($"Bağlantı olduğu için atlandı: {target.Path}", $"Skipped reparse point: {target.Path}"));
                     continue;
                 }
 
@@ -192,8 +193,8 @@ internal sealed class WindowsUpdateAndHealthRepairService
 
         var passedCount = steps.Count(s => s.Success);
         var summary = allSucceeded
-            ? $"All {steps.Count} Windows health repair steps completed successfully."
-            : $"Completed {passedCount}/{steps.Count} repair steps without errors; review step output for details.";
+            ? UiText.Pick($"{steps.Count} onarım adımının hepsi başarıyla bitti.", $"All {steps.Count} Windows health repair steps completed successfully.")
+            : UiText.Pick($"{steps.Count} onarım adımından {passedCount} tanesi hatasız bitti; ayrıntılar adımların çıktısında.", $"Completed {passedCount}/{steps.Count} repair steps without errors; review step output for details.");
 
         return new FullHealthRepairResult(allSucceeded, steps, summary);
     }
@@ -235,7 +236,7 @@ internal sealed class WindowsUpdateAndHealthRepairService
         var cmdDisplay = $"{Path.GetFileName(exePath)} {string.Join(' ', args)}";
         if (!File.Exists(exePath))
         {
-            var missing = $"Binary not found: {exePath}";
+            var missing = UiText.Pick($"Program bulunamadı: {exePath}", $"Binary not found: {exePath}");
             progress?.Report(missing);
             return new HealthRepairStepResult(stepName, cmdDisplay, false, -1, missing);
         }
@@ -255,11 +256,11 @@ internal sealed class WindowsUpdateAndHealthRepairService
         try
         {
             if (!process.Start())
-                return new HealthRepairStepResult(stepName, cmdDisplay, false, -1, $"Failed to start {Path.GetFileName(exePath)}.");
+                return new HealthRepairStepResult(stepName, cmdDisplay, false, -1, UiText.Pick($"{Path.GetFileName(exePath)} başlatılamadı.", $"Failed to start {Path.GetFileName(exePath)}."));
         }
         catch (Exception ex)
         {
-            var err = $"Unable to launch {Path.GetFileName(exePath)}: {ex.Message}";
+            var err = UiText.Pick($"{Path.GetFileName(exePath)} açılamadı: {ex.Message}", $"Unable to launch {Path.GetFileName(exePath)}: {ex.Message}");
             progress?.Report(err);
             return new HealthRepairStepResult(stepName, cmdDisplay, false, -1, err);
         }
@@ -287,7 +288,7 @@ internal sealed class WindowsUpdateAndHealthRepairService
         string summary;
         lock (tail)
         {
-            summary = tail.Count > 0 ? string.Join(" | ", tail) : $"Exit code {process.ExitCode}";
+            summary = tail.Count > 0 ? string.Join(" | ", tail) : UiText.Pick($"Çıkış kodu {process.ExitCode}", $"Exit code {process.ExitCode}");
         }
 
         return new HealthRepairStepResult(stepName, cmdDisplay, process.ExitCode == 0, process.ExitCode, summary);

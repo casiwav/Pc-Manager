@@ -108,7 +108,9 @@ public partial class ScanWindow
         var diff = _baselineManager.CompareWithSavedBaseline(_activeRecord.Report);
         if (diff is null)
         {
-            ShowToast(UiText.Pick("Önce bir Altın Baz kaydedin.", "Set a Golden Baseline first."));
+            ShowToast(_baselineManager.Exists()
+                ? UiText.Pick("Kayıtlı baz dosyası bozuk. Yeni bir baz kaydedin.", "The saved baseline is damaged. Save a new one.")
+                : UiText.Pick("Önce bir Altın Baz kaydedin.", "Set a Golden Baseline first."));
             return;
         }
 
@@ -118,7 +120,26 @@ public partial class ScanWindow
         BaselineStatusText.Foreground = diff.NewSuspiciousCount > 0
             ? (Brush)FindResource("StatusWarnFg")
             : (Brush)FindResource("StatusCleanFg");
-        ShowToast(UiText.Pick("Altın Baz karşılaştırması tamamlandı.", "Golden Baseline comparison complete."));
+
+        // The items themselves go to the comparison page, where they can be allowed or removed.
+        SwitchTab("diff");
+        DiffRiskDeltaText.Text = "—";
+        DiffVerdictChangeText.Text = "—";
+        DiffEvidenceDeltaText.Text = $"+{diff.AddedItems.Count} / -{diff.RemovedItems.Count}";
+        DiffIndicatorDeltaText.Text = $"+{diff.NewSuspiciousCount}";
+        DiffEvidenceGrid.ItemsSource = diff.Rows.Select(DiffEvidenceVm.From).ToList();
+        DiffCollectorsGrid.ItemsSource = null;
+        var text = diff.Rows.Count == 0
+            ? UiText.Pick("Kayıtlı baza göre hiçbir şey değişmemiş.", "Nothing has changed since the saved baseline.")
+            : UiText.Pick(
+                $"Kayıtlı baza göre: {diff.AddedItems.Count} yeni, {diff.ChangedItems.Count} değişen, {diff.RemovedItems.Count} kaldırılan öğe. Yeni başlangıç öğesi veya sürücü: {diff.NewStartupOrDriverCount}.",
+                $"Since the saved baseline: {diff.AddedItems.Count} new, {diff.ChangedItems.Count} changed, {diff.RemovedItems.Count} removed. New startup items or drivers: {diff.NewStartupOrDriverCount}.");
+        if (diff.SkippedCollectors.Count > 0)
+        {
+            var names = string.Join(", ", diff.SkippedCollectors.Select(id => ShellHelpers.LocalizeSource(EvidenceAnalysis.TitleFor(id))));
+            text += " " + UiText.Pick($"İki taramadan birinde tamamlanmadığı için karşılaştırılmadı: {names}.", $"Not compared, because one of the two scans did not finish them: {names}.");
+        }
+        DiffExplanationText.Text = text;
     }
 
     private void OnDeleteGoldenBaselineClick(object sender, RoutedEventArgs args)
@@ -143,17 +164,25 @@ public partial class ScanWindow
 
     private void AddToAllowlist(string? sha256, string? path, string? note)
     {
-        if (!string.IsNullOrWhiteSpace(sha256) && sha256 != "—")
+        try
         {
-            _allowlistStore.AddRule(AllowlistRuleKind.Sha256, sha256.Trim(), note);
+            if (!string.IsNullOrWhiteSpace(sha256) && sha256 != "—")
+            {
+                _allowlistStore.AddRule(AllowlistRuleKind.Sha256, sha256.Trim(), note);
+            }
+            else if (!string.IsNullOrWhiteSpace(path) && path != "—")
+            {
+                _allowlistStore.AddRule(AllowlistRuleKind.PathPrefix, path.Trim(), note);
+            }
+            else
+            {
+                ShowToast(UiText.Pick("İzin listesine eklenecek hash veya dosya yolu yok.", "No SHA-256 or path available to allowlist."));
+                return;
+            }
         }
-        else if (!string.IsNullOrWhiteSpace(path) && path != "—")
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            _allowlistStore.AddRule(AllowlistRuleKind.PathPrefix, path.Trim(), note);
-        }
-        else
-        {
-            ShowToast(UiText.Pick("İzin listesine eklenecek hash veya dosya yolu yok.", "No SHA-256 or path available to allowlist."));
+            ShowToast(ex.Message);
             return;
         }
 
@@ -439,6 +468,8 @@ public partial class ScanWindow
 
     private async void OnCheckFileLockClick(object sender, RoutedEventArgs args)
     {
+        using var busy = BusyButton.Hold(sender);
+        if (busy is null) return;
         var path = FileLockPathBox.Text?.Trim().Trim('"');
         if (string.IsNullOrWhiteSpace(path) || !File.Exists(path))
         {
@@ -459,6 +490,8 @@ public partial class ScanWindow
 
     private async void OnScanAppCachesClick(object sender, RoutedEventArgs args)
     {
+        using var busy = BusyButton.Hold(sender);
+        if (busy is null) return;
         var cfg = _settings.Load();
         var targets = await Task.Run(() => _appCacheCleaner.PreviewCaches());
         _appCacheItems = targets.Select(t =>
@@ -512,6 +545,8 @@ public partial class ScanWindow
 
     private async void OnScanOrphansClick(object sender, RoutedEventArgs args)
     {
+        using var busy = BusyButton.Hold(sender);
+        if (busy is null) return;
         var candidates = await Task.Run(() => _orphanScanner.ScanOrphans());
         _orphanItems = candidates.Select(OrphanRowVm.From).ToList();
         OrphanGrid.ItemsSource = _orphanItems;
@@ -534,6 +569,8 @@ public partial class ScanWindow
 
     private async void OnDeleteSelectedOrphanClick(object sender, RoutedEventArgs args)
     {
+        using var busy = BusyButton.Hold(sender);
+        if (busy is null) return;
         var targets = _orphanItems.Where(x => x.IsSelected).ToList();
         if (targets.Count == 0 && OrphanGrid.SelectedItem is OrphanRowVm selected)
             targets.Add(selected);
@@ -570,7 +607,7 @@ public partial class ScanWindow
         ShowToast(UiText.Pick(
             $"{moved} klasör Geri Dönüşüm Kutusu'na taşındı" + (failed > 0 ? $" ({failed} atlandı)." : "."),
             $"Moved {moved} folder(s) to Recycle Bin" + (failed > 0 ? $" ({failed} skipped)." : ".")));
-        OnScanOrphansClick(sender, args);
+        OnScanOrphansClick(this, args);
     }
 
     private async Task RefreshPrivacyAndHostsAsync()
@@ -588,6 +625,8 @@ public partial class ScanWindow
 
     private async void OnToggleTelemetryClick(object sender, RoutedEventArgs args)
     {
+        using var busy = BusyButton.Hold(sender);
+        if (busy is null) return;
         var cur = await Task.Run(() => _privacyManager.GetPrivacyStatus());
         var res = await Task.Run(() => _privacyManager.DisableWindowsTelemetry(!(cur.TelemetryDisabled == true)));
         await RefreshPrivacyAndHostsAsync();
@@ -597,6 +636,8 @@ public partial class ScanWindow
 
     private async void OnToggleAdIdClick(object sender, RoutedEventArgs args)
     {
+        using var busy = BusyButton.Hold(sender);
+        if (busy is null) return;
         var cur = await Task.Run(() => _privacyManager.GetPrivacyStatus());
         var res = await Task.Run(() => _privacyManager.DisableAdvertisingId(!(cur.AdvertisingIdDisabled == true)));
         await RefreshPrivacyAndHostsAsync();
@@ -606,6 +647,8 @@ public partial class ScanWindow
 
     private async void OnToggleDiagTrackClick(object sender, RoutedEventArgs args)
     {
+        using var busy = BusyButton.Hold(sender);
+        if (busy is null) return;
         var cur = await Task.Run(() => _privacyManager.GetPrivacyStatus());
         var res = await Task.Run(() => _privacyManager.DisableDiagTrackService(!(cur.DiagTrackDisabled == true)));
         await RefreshPrivacyAndHostsAsync();
@@ -615,6 +658,8 @@ public partial class ScanWindow
 
     private async void OnRestorePrivacyDefaultsClick(object sender, RoutedEventArgs args)
     {
+        using var busy = BusyButton.Hold(sender);
+        if (busy is null) return;
         var res = await Task.Run(() => _privacyManager.RestorePrivacyDefaults());
         await RefreshPrivacyAndHostsAsync();
         await RefreshPerformanceAsync();
@@ -625,6 +670,8 @@ public partial class ScanWindow
 
     private async void OnSaveHostsClick(object sender, RoutedEventArgs args)
     {
+        using var busy = BusyButton.Hold(sender);
+        if (busy is null) return;
         var payload = _hostsItems.Select(x => x.ToEntry()).ToList();
         var res = await Task.Run(() => _privacyManager.SaveHostsWithBackup(payload));
         ShowToast(res.Message);

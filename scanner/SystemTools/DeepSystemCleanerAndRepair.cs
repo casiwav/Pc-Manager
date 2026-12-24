@@ -261,7 +261,7 @@ internal sealed partial class DeepSystemCleanerAndRepair
 
             if (HasReparsePoint(spec.Path))
             {
-                errors.Add($"Skipped reparse point: {spec.Path}");
+                errors.Add(UiText.Pick($"Bağlantı olduğu için atlandı: {spec.Path}", $"Skipped reparse point: {spec.Path}"));
                 continue;
             }
 
@@ -315,7 +315,7 @@ internal sealed partial class DeepSystemCleanerAndRepair
             progress?.Report(new RepairStreamLine(msg, isErr, pct));
         }
 
-        Report("Starting Icon & Font cache cleanup...", pct: 10);
+        Report(UiText.Pick("Simge ve yazı tipi önbelleği temizleniyor...", "Starting Icon & Font cache cleanup..."), pct: 10);
 
         if (!string.IsNullOrWhiteSpace(localApp))
         {
@@ -357,7 +357,7 @@ internal sealed partial class DeepSystemCleanerAndRepair
                 if (TryDeleteFile(fontCache))
                 {
                     deleted++;
-                    Report("Removed FNTCACHE.DAT (rebuilds on next boot).");
+                    Report(UiText.Pick("FNTCACHE.DAT silindi (Windows bir sonraki açılışta yeniden oluşturur).", "Removed FNTCACHE.DAT (rebuilds on next boot)."));
                 }
                 else
                 {
@@ -384,16 +384,16 @@ internal sealed partial class DeepSystemCleanerAndRepair
                         CreateNoWindow = true
                     });
                     proc?.WaitForExit(3000);
-                    Report("Triggered shell icon refresh via ie4uinit.exe -show.", pct: 100);
+                    Report(UiText.Pick("Simgeler yenilendi (ie4uinit.exe -show).", "Triggered shell icon refresh via ie4uinit.exe -show."), pct: 100);
                 }
             }
             catch (Exception ex)
             {
-                Report($"Shell icon refresh warning: {ex.Message}", isErr: true, pct: 100);
+                Report(UiText.Pick($"Simgeler yenilenemedi: {ex.Message}", $"Shell icon refresh warning: {ex.Message}"), isErr: true, pct: 100);
             }
         }
 
-        var summary = $"Icon & Font cache rebuild finished: {deleted} removed, {skipped} locked.";
+        var summary = UiText.Pick($"Simge ve yazı tipi önbelleği yenilendi: {deleted} silindi, {skipped} kullanımda.", $"Icon & Font cache rebuild finished: {deleted} removed, {skipped} locked.");
         return new RepairExecutionResult(RepairCommandKind.RebuildIconAndFontCache, true, 0, summary, output);
     }
 
@@ -474,11 +474,11 @@ internal sealed partial class DeepSystemCleanerAndRepair
         try
         {
             if (!process.Start())
-                return new RepairExecutionResult(kind, false, -1, $"Failed to start {Path.GetFileName(fileName)}.", output);
+                return new RepairExecutionResult(kind, false, -1, UiText.Pick($"{Path.GetFileName(fileName)} başlatılamadı.", $"Failed to start {Path.GetFileName(fileName)}."), output);
         }
         catch (Exception ex)
         {
-            var msg = $"Unable to launch {Path.GetFileName(fileName)}: {ex.Message}";
+            var msg = UiText.Pick($"{Path.GetFileName(fileName)} açılamadı: {ex.Message}", $"Unable to launch {Path.GetFileName(fileName)}: {ex.Message}");
             output.Add(msg);
             return new RepairExecutionResult(kind, false, -1, msg, output);
         }
@@ -644,11 +644,11 @@ internal sealed partial class DeepSystemCleanerAndRepair
         }
         catch (ManagementException mex)
         {
-            return new RestorePointOperationResult(false, $"System Restore WMI error: {mex.Message}");
+            return new RestorePointOperationResult(false, UiText.Pick($"Sistem Geri Yükleme hatası: {mex.Message}", $"System Restore WMI error: {mex.Message}"));
         }
         catch (Exception ex)
         {
-            return new RestorePointOperationResult(false, $"Failed to create restore point: {ex.Message}");
+            return new RestorePointOperationResult(false, UiText.Pick($"Geri yükleme noktası oluşturulamadı: {ex.Message}", $"Failed to create restore point: {ex.Message}"));
         }
     }
 

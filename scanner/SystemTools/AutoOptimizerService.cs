@@ -2,6 +2,7 @@ using System.ComponentModel;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
 using Fosheptic.Scanner.Storage;
+using Fosheptic.Scanner.UI;
 
 namespace Fosheptic.Scanner.SystemTools;
 
@@ -248,7 +249,7 @@ internal sealed class AutoOptimizerService : IDisposable
             ? $"Standby list purged{(trimmedCount > 0 ? $" & {trimmedCount} processes trimmed" : "")} — {freedMb:0.0} MB reclaimed ({pctBefore:0.0}% -> {pctAfter:0.0}%)."
             : trimmedCount > 0
                 ? $"Trimmed {trimmedCount} idle processes — {freedMb:0.0} MB reclaimed ({pctBefore:0.0}% -> {pctAfter:0.0}%)."
-                : "Standby list purge requires Administrator privileges; no user working sets freed.";
+                : UiText.Pick("Bekleme listesini boşaltmak yönetici izni ister; bellek boşaltılamadı.", "Standby list purge requires Administrator privileges; no user working sets freed.");
 
         return new(success, freedBytes, pctBefore, pctAfter, trimmedCount, summary);
     }

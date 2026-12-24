@@ -4,6 +4,7 @@ using System.Runtime.InteropServices;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using Microsoft.Win32;
+using Fosheptic.Scanner.UI;
 
 namespace Fosheptic.Scanner.SystemTools;
 
@@ -791,8 +792,8 @@ internal sealed partial class PrivacyAndBrowserAuditService
         var risky = perms.Where(p => HighRiskExtensionPermissions.Contains(p)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
         var isHighRisk = risky.Count > 0;
         var reason = isHighRisk
-            ? $"Requests high-risk permissions: {string.Join(", ", risky)}"
-            : "Standard extension permissions.";
+            ? UiText.Pick($"Yüksek riskli izinler istiyor: {string.Join(", ", risky)}", $"Requests high-risk permissions: {string.Join(", ", risky)}")
+            : UiText.Pick("Olağan eklenti izinleri.", "Standard extension permissions.");
 
         return new BrowserExtensionEntry(
             Browser: browser,
@@ -854,7 +855,7 @@ internal sealed partial class PrivacyAndBrowserAuditService
             }
             catch (Exception ex)
             {
-                return new PrivacyShieldActionResult(false, $"Failed to write privacy backup: {ex.Message}", null);
+                return new PrivacyShieldActionResult(false, UiText.Pick($"Gizlilik yedeği yazılamadı: {ex.Message}", $"Failed to write privacy backup: {ex.Message}"), null);
             }
         }
 
@@ -866,7 +867,7 @@ internal sealed partial class PrivacyAndBrowserAuditService
         }
 
         return errors.Count == 0
-            ? new PrivacyShieldActionResult(true, "Applied Windows privacy shield settings.", _backupPath)
+            ? new PrivacyShieldActionResult(true, UiText.Pick("Gizlilik ayarları uygulandı.", "Applied Windows privacy shield settings."), _backupPath)
             : new PrivacyShieldActionResult(false, $"Partial apply. Errors: {string.Join("; ", errors)}", _backupPath);
     }
 
@@ -893,7 +894,7 @@ internal sealed partial class PrivacyAndBrowserAuditService
     internal PrivacyShieldActionResult RestorePrivacyDefaults()
     {
         if (!File.Exists(_backupPath))
-            return new PrivacyShieldActionResult(false, "No privacy shield backup found.", null);
+            return new PrivacyShieldActionResult(false, UiText.Pick("Gizlilik yedeği yok.", "No privacy shield backup found."), null);
 
         PrivacyShieldBackup? backup;
         try
@@ -902,11 +903,11 @@ internal sealed partial class PrivacyAndBrowserAuditService
         }
         catch (Exception ex)
         {
-            return new PrivacyShieldActionResult(false, $"Failed to read privacy backup: {ex.Message}", _backupPath);
+            return new PrivacyShieldActionResult(false, UiText.Pick($"Gizlilik yedeği okunamadı: {ex.Message}", $"Failed to read privacy backup: {ex.Message}"), _backupPath);
         }
 
         if (backup is null)
-            return new PrivacyShieldActionResult(false, "Privacy backup file is empty.", _backupPath);
+            return new PrivacyShieldActionResult(false, UiText.Pick("Gizlilik yedeği boş.", "Privacy backup file is empty."), _backupPath);
 
         var errors = new List<string>();
         foreach (var item in backup.Entries)
@@ -933,7 +934,7 @@ internal sealed partial class PrivacyAndBrowserAuditService
         if (errors.Count == 0) RetireBackup();
 
         return errors.Count == 0
-            ? new PrivacyShieldActionResult(true, "Restored Windows privacy settings from backup.", _backupPath)
+            ? new PrivacyShieldActionResult(true, UiText.Pick("Gizlilik ayarları yedekten geri yüklendi.", "Restored Windows privacy settings from backup."), _backupPath)
             : new PrivacyShieldActionResult(false, $"Partial restore. Errors: {string.Join("; ", errors)}", _backupPath);
     }
 
@@ -975,24 +976,24 @@ internal sealed partial class PrivacyAndBrowserAuditService
 
                     if (name.Equals("autorun.inf", StringComparison.OrdinalIgnoreCase))
                     {
-                        findings.Add(new UsbThreatFinding(file, name, "autorun-inf", isHidden, "USB autorun.inf auto-execution configuration found."));
+                        findings.Add(new UsbThreatFinding(file, name, "autorun-inf", isHidden, UiText.Pick("USB sürücüde otomatik çalıştırma dosyası (autorun.inf) var.", "USB autorun.inf auto-execution configuration found.")));
                         continue;
                     }
 
                     if (HasDoubleExtensionExecutable(name))
                     {
-                        findings.Add(new UsbThreatFinding(file, name, "double-extension", isHidden, $"Masquerading double-extension executable ({name})."));
+                        findings.Add(new UsbThreatFinding(file, name, "double-extension", isHidden, UiText.Pick($"Çift uzantılı, kendini gizleyen program ({name}).", $"Masquerading double-extension executable ({name}).")));
                         continue;
                     }
 
                     var ext = Path.GetExtension(name);
                     if (ext.Equals(".lnk", StringComparison.OrdinalIgnoreCase) && isHidden)
                     {
-                        findings.Add(new UsbThreatFinding(file, name, "hidden-lnk", true, "Hidden shortcut (.lnk) on removable drive."));
+                        findings.Add(new UsbThreatFinding(file, name, "hidden-lnk", true, UiText.Pick("Çıkarılabilir sürücüde gizli kısayol (.lnk).", "Hidden shortcut (.lnk) on removable drive.")));
                     }
                     else if (SuspiciousUsbScriptExtensions.Contains(ext))
                     {
-                        findings.Add(new UsbThreatFinding(file, name, "script-dropper", isHidden, $"Potentially dangerous script/executable ({ext}) on removable drive."));
+                        findings.Add(new UsbThreatFinding(file, name, "script-dropper", isHidden, UiText.Pick($"Çıkarılabilir sürücüde tehlikeli olabilecek dosya ({ext}).", $"Potentially dangerous script/executable ({ext}) on removable drive.")));
                     }
                 }
                 catch

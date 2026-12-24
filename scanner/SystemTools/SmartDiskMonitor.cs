@@ -2,6 +2,7 @@ using System.Collections;
 using System.Globalization;
 using System.Reflection;
 using System.Runtime.InteropServices;
+using Fosheptic.Scanner.UI;
 
 namespace Fosheptic.Scanner.SystemTools;
 
@@ -120,7 +121,7 @@ internal static class SmartDiskMonitor
         if (string.Equals(healthStatus, "Unhealthy", StringComparison.OrdinalIgnoreCase))
             warnings.Add("Disk reports Unhealthy status — back up data immediately");
         else if (string.Equals(healthStatus, "Warning", StringComparison.OrdinalIgnoreCase))
-            warnings.Add("Disk reports Health Warning status");
+            warnings.Add(UiText.Pick("Disk sağlık uyarısı veriyor", "Disk reports Health Warning status"));
 
         if (temperatureC is >= 75.0)
             warnings.Add($"Critical temperature ({temperatureC.Value.ToString("0.0", CultureInfo.InvariantCulture)} °C)");
@@ -128,9 +129,9 @@ internal static class SmartDiskMonitor
             warnings.Add($"Elevated temperature ({temperatureC.Value.ToString("0.0", CultureInfo.InvariantCulture)} °C)");
 
         if (wearPercent is >= 90)
-            warnings.Add($"Critical flash wear ({wearPercent.Value}%)");
+            warnings.Add(UiText.Pick($"Disk ömrü kritik (aşınma %{wearPercent.Value})", $"Critical flash wear ({wearPercent.Value}%)"));
         else if (wearPercent is >= 80)
-            warnings.Add($"High flash wear ({wearPercent.Value}%)");
+            warnings.Add(UiText.Pick($"Disk aşınması yüksek (%{wearPercent.Value})", $"High flash wear ({wearPercent.Value}%)"));
 
         if ((readErrorsTotal ?? 0) > 0)
             warnings.Add($"Read errors: {readErrorsTotal!.Value}");
