@@ -23,8 +23,9 @@ internal sealed partial class QuickScan
     // Computes bounded SHA-256 hashes (<= 16 MiB each, 128 MiB budget) for executables/plugins/scripts.
     private static async Task<Collection> DownloadHistoryEvidence(CancellationToken token)
     {
-        var records = new List<Evidence>();
+        var records = NewRecords();
         var limited = false;
+        var missingRoot = false;
         const int limit = 120;
         const long maxSingleHashBytes = 16L * 1024 * 1024;
         long hashBudgetRemaining = 128L * 1024 * 1024;
@@ -40,7 +41,8 @@ internal sealed partial class QuickScan
         // a) Downloads folder (top directory + up to 16 immediate subdirectories)
         try
         {
-            var downloads = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads");
+            var downloads = UserFolders.Downloads;
+            if (!Directory.Exists(downloads)) missingRoot = true;
             CollectFolderCandidates(downloads, "windows-downloads-folder", includeSubdirectories: true, includeGeneric: true,
                 downloadsActionable, downloadsGeneric, ref limited, token);
         }
@@ -49,7 +51,8 @@ internal sealed partial class QuickScan
         // b) Desktop folder (actionable extensions)
         try
         {
-            var desktop = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Desktop");
+            var desktop = UserFolders.Desktop;
+            if (!Directory.Exists(desktop)) missingRoot = true;
             CollectFolderCandidates(desktop, "windows-desktop-folder", includeSubdirectories: true, includeGeneric: false,
                 desktopActionable, null, ref limited, token);
         }
@@ -200,6 +203,7 @@ internal sealed partial class QuickScan
         foreach (var item in selectedFiles)
         {
             token.ThrowIfCancellationRequested();
+            if (OutOfTime) break;
             var safeName = SafeName(Path.GetFileName(item.Path));
             if (safeName is null) { limited = true; continue; }
 
@@ -217,7 +221,7 @@ internal sealed partial class QuickScan
                 size = info.Length;
 
                 if (item.Category is "executable-download" or "plugin-download" or "script-download" &&
-                    size <= maxSingleHashBytes)
+                    size <= maxSingleHashBytes && !UserFolders.IsOnlineOnly(item.Path))
                 {
                     if (size <= hashBudgetRemaining)
                     {
@@ -289,6 +293,7 @@ internal sealed partial class QuickScan
             });
         }
 
+        if (missingRoot) return new Collection("limited", records, "source_missing");
         return records.Count == 0 && !limited
             ? new Collection("absent", records)
             : new Collection(limited ? "limited" : "collected", records,
@@ -710,7 +715,7 @@ internal sealed partial class QuickScan
     private static Task<Collection> LogCleanerTracesEvidence(CancellationToken token)
     {
         const int limit = 60;
-        var records = new List<Evidence>();
+        var records = NewRecords();
         var limited = false;
 
         // a) Check critical forensic services for tampering / recent restart
@@ -876,7 +881,7 @@ internal sealed partial class QuickScan
                 limited ? (records.Count >= limit ? "record_limit" : "query_limit") : null));
     }
 
-    private static void CollectServiceTamperTraces(List<Evidence> records, int limit, CancellationToken token)
+    private static void CollectServiceTamperTraces(IList<Evidence> records, int limit, CancellationToken token)
     {
         const uint scManagerConnect = 0x0001;
         const uint serviceQueryStatus = 0x0004;
@@ -968,7 +973,7 @@ internal sealed partial class QuickScan
     }
 
     private static void CollectByovdDriverTraces(
-        List<Evidence> records,
+        IList<Evidence> records,
         int limit,
         ref bool limited,
         CancellationToken token)
@@ -1109,7 +1114,7 @@ internal sealed partial class QuickScan
         return slash >= 0 ? clean[(slash + 1)..] : clean;
     }
 
-    private static void CollectInputFilterDriverTraces(List<Evidence> records, int limit, CancellationToken token)
+    private static void CollectInputFilterDriverTraces(IList<Evidence> records, int limit, CancellationToken token)
     {
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var classGuids = new[]
@@ -1169,7 +1174,7 @@ internal sealed partial class QuickScan
         }
     }
 
-    private static void CollectKernelServiceInstalls(List<Evidence> records, int limit, CancellationToken token)
+    private static void CollectKernelServiceInstalls(IList<Evidence> records, int limit, CancellationToken token)
     {
         const string filter = "*[System[(EventID=7045) and TimeCreated[timediff(@SystemTime)<=604800000]]]";
         var sysDriversPrefix = Path.Combine(Environment.SystemDirectory, "drivers") + @"\";
@@ -1227,7 +1232,7 @@ internal sealed partial class QuickScan
     // These are reliable indicators of deliberate log wiping.
     private static Task<Collection> EventLogClearEvidence(CancellationToken token)
     {
-        var records = new List<Evidence>();
+        var records = NewRecords();
         var limited = false;
         var denied = false;
         var anySource = false;

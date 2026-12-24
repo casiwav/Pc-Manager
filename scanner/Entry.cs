@@ -138,7 +138,10 @@ internal static class Entry
         var runScan = false;
         var diffBaseline = false;
         var redact = false;
+        var saveBaseline = false;
         string? exportJsonPath = null;
+        string? exportHtmlPath = null;
+        string? exportMdPath = null;
 
         for (var i = 0; i < args.Length; i++)
         {
@@ -159,13 +162,21 @@ internal static class Entry
                 case "--redact":
                     redact = true;
                     break;
+                case "--save-baseline":
+                    saveBaseline = true;
+                    break;
                 case "--export-json":
+                case "--export-html":
+                case "--export-md":
                     if (i + 1 >= args.Length || string.IsNullOrWhiteSpace(args[i + 1]) || args[i + 1].StartsWith("--", StringComparison.Ordinal))
                     {
-                        stderr.WriteLine("Error: --export-json requires an output file path.");
+                        stderr.WriteLine($"Error: {arg.ToLowerInvariant()} requires an output file path.");
                         return 3;
                     }
-                    exportJsonPath = args[++i];
+                    var path = args[++i];
+                    if (arg.Equals("--export-json", StringComparison.OrdinalIgnoreCase)) exportJsonPath = path;
+                    else if (arg.Equals("--export-html", StringComparison.OrdinalIgnoreCase)) exportHtmlPath = path;
+                    else exportMdPath = path;
                     break;
                 default:
                     stderr.WriteLine($"Error: Unknown argument '{arg}'. Run with --help for usage.");
@@ -179,9 +190,9 @@ internal static class Entry
             return 0;
         }
 
-        if (!runScan && !diffBaseline && exportJsonPath is null)
+        if (!runScan && !diffBaseline && !saveBaseline && exportJsonPath is null && exportHtmlPath is null && exportMdPath is null)
         {
-            stderr.WriteLine("Error: Specify --scan, --diff-baseline, or --help.");
+            stderr.WriteLine("Error: Specify --scan, --diff-baseline, --save-baseline, an --export option, or --help.");
             return 3;
         }
 
@@ -190,6 +201,16 @@ internal static class Entry
             var targetStore = store ?? new LocalScanStore();
             var baselineMgr = baselineManager ?? new BaselineManager();
             StoredScanRecord? record = null;
+
+            // Read the baseline before the scan, so a damaged file is reported at once.
+            var baseline = diffBaseline ? baselineMgr.LoadBaseline() : null;
+            if (diffBaseline && baseline is null && baselineMgr.Exists())
+            {
+                stderr.WriteLine(UiText.Pick(
+                    $"Hata: Referans (baseline) dosyası bozuk veya okunamıyor: {baselineMgr.BaselinePath}",
+                    $"Error: The baseline file is damaged or cannot be read: {baselineMgr.BaselinePath}"));
+                return 3;
+            }
 
             if (runScan)
             {
@@ -211,9 +232,8 @@ internal static class Entry
             }
 
             var triage = SmartTriage.Evaluate(record.Report, record.Analysis);
-            var hasSuspicious = triage.SuspiciousCount > 0 ||
-                                triage.SuspiciousFindings.Count > 0 ||
-                                string.Equals(record.Verdict, "review_required", StringComparison.OrdinalIgnoreCase);
+            // Decided by the current triage, so files allowed by the user no longer count.
+            var hasSuspicious = triage.SuspiciousFindings.Count > 0 || triage.VerdictKey is "review" or "action";
 
             if (runScan)
             {
@@ -234,9 +254,20 @@ internal static class Entry
                 stdout.WriteLine($"Exported {(redact ? "PII-redacted " : "")}JSON: {exportJsonPath}");
             }
 
+            if (exportHtmlPath is not null)
+            {
+                ReportExporter.ExportHtmlToFile(record, exportHtmlPath, UiText.Lang, redact);
+                stdout.WriteLine($"Exported {(redact ? "PII-redacted " : "")}HTML: {exportHtmlPath}");
+            }
+
+            if (exportMdPath is not null)
+            {
+                ReportExporter.ExportMarkdownToFile(record, exportMdPath, UiText.Lang, redact);
+                stdout.WriteLine($"Exported {(redact ? "PII-redacted " : "")}Markdown: {exportMdPath}");
+            }
+
             if (diffBaseline)
             {
-                var baseline = baselineMgr.LoadBaseline();
                 if (baseline is null)
                 {
                     if (!runScan)
@@ -256,7 +287,13 @@ internal static class Entry
                 }
             }
 
-            return hasSuspicious ? 2 : 0;
+            if (saveBaseline)
+            {
+                baselineMgr.SaveBaseline(record.Report);
+                stdout.WriteLine($"Baseline    : Saved to {baselineMgr.BaselinePath}");
+            }
+
+            return hasSuspicious ? 2 : triage.VerdictKey == "incomplete" ? 4 : 0;
         }
         catch (OperationCanceledException)
         {
@@ -284,13 +321,17 @@ internal static class Entry
         stdout.WriteLine("  --help                              Show this help message and exit (0)");
         stdout.WriteLine("  --scan                              Run full local system scan without opening GUI");
         stdout.WriteLine("  --export-json <path>                Write scan report JSON to <path>");
-        stdout.WriteLine("  --redact                            Mask username, hostname, user paths, private IP/MAC");
+        stdout.WriteLine("  --export-html <path>                Write an HTML report to <path>");
+        stdout.WriteLine("  --export-md <path>                  Write a Markdown report to <path>");
+        stdout.WriteLine("  --redact                            Mask username, hostname, user paths, private IP/MAC in exports");
         stdout.WriteLine("  --diff-baseline                     Compare scan against saved golden baseline");
+        stdout.WriteLine("  --save-baseline                     Save this scan (or the latest one) as the baseline");
         stdout.WriteLine();
         stdout.WriteLine("Exit Codes:");
-        stdout.WriteLine("  0 = Clean / Success");
-        stdout.WriteLine("  2 = Suspicious findings detected");
-        stdout.WriteLine("  3 = Error or invalid arguments");
+        stdout.WriteLine(UiText.Pick("  0 = Temiz / başarılı", "  0 = Clean / Success"));
+        stdout.WriteLine(UiText.Pick("  2 = Şüpheli bulgu var veya inceleme gerekli", "  2 = Suspicious findings, or something needs review"));
+        stdout.WriteLine(UiText.Pick("  3 = Hata veya geçersiz argüman", "  3 = Error or invalid arguments"));
+        stdout.WriteLine(UiText.Pick("  4 = Eksik tarama: temel kontroller tamamlanamadı", "  4 = Incomplete scan: core checks did not finish"));
     }
 
     private static void TryAttachParentConsole()

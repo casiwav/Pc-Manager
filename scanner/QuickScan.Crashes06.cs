@@ -8,7 +8,7 @@ internal sealed partial class QuickScan
     private static Task<Collection> CrashEvidence06(CancellationToken token)
     {
         const string filter = "*[System[((EventID=1000 and Provider[@Name='Application Error']) or (EventID=1001 and Provider[@Name='Windows Error Reporting'])) and TimeCreated[timediff(@SystemTime)<=86400000]]]";
-        var records = new List<Evidence>();
+        var records = NewRecords();
         var limited = false;
         try
         {

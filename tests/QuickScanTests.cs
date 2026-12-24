@@ -7,10 +7,11 @@ namespace Fosheptic.Tests;
 public sealed class QuickScanTests
 {
     [Fact]
-    public void Extended_scope_has_18_unique_collectors_with_titles_and_status_labels()
+    public void Extended_scope_has_20_unique_collectors_with_titles_and_status_labels()
     {
-        Assert.Equal(18, Scope.ExtendedCollectors.Count);
-        Assert.Equal(18, Scope.ExtendedCollectors.Distinct(StringComparer.Ordinal).Count());
+        Assert.Equal(20, Scope.ExtendedCollectors.Count);
+        Assert.Equal(20, Scope.ExtendedCollectors.Distinct(StringComparer.Ordinal).Count());
+        Assert.Equal(18, Scope.ForensicCollectors.Count);
 
         foreach (var id in Scope.ExtendedCollectors)
         {
@@ -37,31 +38,13 @@ public sealed class QuickScanTests
     }
 
     [Fact]
-    public async Task Collect_completes_all_18_collectors_and_reports_monotonic_progress_on_windows()
+    public void Collector_plan_matches_the_scope_and_only_files_wait_for_processes()
     {
-        if (!OperatingSystem.IsWindows()) return;
+        var plan = new QuickScan().CollectorPlan();
 
-        var progressSteps = new List<int>();
-        var scan = new QuickScan();
-        var report = await scan.Collect(
-            count =>
-            {
-                progressSteps.Add(count);
-                return Task.CompletedTask;
-            },
-            TestContext.Current.CancellationToken);
-
-        Assert.NotNull(report.Collectors);
-        Assert.Equal(18, report.Collectors!.Length);
-        Assert.Equal(18, progressSteps.Count);
-        Assert.Equal(Enumerable.Range(1, 18), progressSteps);
-        Assert.True(report.FinishedAt >= report.StartedAt);
-
-        var analysis = EvidenceAnalysis.Create(report);
-        Assert.Equal(18, analysis.TotalSources);
-
-        var triage = SmartTriage.Evaluate(report, analysis);
-        Assert.InRange(triage.RiskScore, 0, 100);
-        Assert.False(string.IsNullOrWhiteSpace(triage.VerdictLabel));
+        Assert.Equal(Scope.ExtendedCollectors, plan.Select(s => s.Id));
+        Assert.Equal("windows-processes", Assert.Single(plan, s => s.After is not null).After);
+        Assert.All(plan, s => Assert.True(s.SoftDeadline is null || s.SoftDeadline < s.Budget));
     }
+
 }

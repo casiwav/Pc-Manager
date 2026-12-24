@@ -44,7 +44,7 @@ internal sealed partial class QuickScan
 
     private static Task<Collection> UsbFileActivityEvidence(CancellationToken token)
     {
-        var records = new List<Evidence>();
+        var records = NewRecords();
         var limited = false;
         const int limit = 80;
 
@@ -356,7 +356,7 @@ internal sealed partial class QuickScan
 
     private static void ScanShellbags(RegistryKey key, HashSet<string> fixedDrives, HashSet<string> removableDrives,
         HashSet<string> usbMappedDrives, HashSet<string> seenDrives,
-        List<Evidence> records, ref bool limited, int limit, CancellationToken token, int depth)
+        IList<Evidence> records, ref bool limited, int limit, CancellationToken token, int depth)
     {
         if (depth > 3) return;
         if (records.Count >= limit) { limited = true; return; }

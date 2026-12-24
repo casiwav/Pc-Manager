@@ -27,35 +27,39 @@ internal sealed partial class QuickScan
     private static void ScanLiveBinaryAndDllIntegrity(
         Process[] allProcesses,
         List<Process> userTargetProcesses,
-        List<Evidence> records,
+        IList<Evidence> records,
         ref long inspectBudgetRemaining,
-        CancellationToken token)
+        CancellationToken token,
+        ref bool truncated)
     {
         var deadline = Environment.TickCount64 + 1800;
         var added = 0;
         var candidates = new List<(Process Proc, bool IsUserTarget)>(8);
-        var seenPids = new HashSet<int>();
+        var seenPaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
+        // One check per program file: a second process of the same program adds nothing.
+        bool Claim(Process process)
+        {
+            try { return process.MainModule?.FileName is { } path && seenPaths.Add(path); }
+            catch (Exception e) when (e is Win32Exception or InvalidOperationException) { return false; }
+        }
+
+        if (userTargetProcesses.Count > 6) truncated = true;
         foreach (var target in userTargetProcesses)
         {
             if (candidates.Count >= 6) break;
-            try
-            {
-                if (seenPids.Add(target.Id)) candidates.Add((target, true));
-            }
-            catch { }
+            if (Claim(target)) candidates.Add((target, true));
         }
         foreach (var p in allProcesses)
         {
-            if (candidates.Count >= 8) break;
             try
             {
-                if (p.Id == Environment.ProcessId) continue;
-                var pn = p.ProcessName;
-                if (IntegrityHostProcessNames.Contains(pn) && seenPids.Add(p.Id))
-                    candidates.Add((p, false));
+                if (p.Id == Environment.ProcessId || !IntegrityHostProcessNames.Contains(p.ProcessName)) continue;
             }
-            catch { }
+            catch (InvalidOperationException) { continue; }
+            if (!Claim(p)) continue;
+            if (candidates.Count >= 8) { truncated = true; break; }
+            candidates.Add((p, false));
         }
 
         var seenFindings = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -63,7 +67,7 @@ internal sealed partial class QuickScan
         foreach (var (proc, isUserTarget) in candidates)
         {
             token.ThrowIfCancellationRequested();
-            if (added >= 12 || Environment.TickCount64 > deadline) break;
+            if (added >= 12 || Environment.TickCount64 > deadline) { truncated = true; break; }
 
             string safeProc;
             IntPtr hProc = IntPtr.Zero;

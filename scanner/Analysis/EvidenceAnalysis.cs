@@ -37,8 +37,10 @@ internal sealed record EvidenceAnalysis(
     internal static EvidenceAnalysis Create(ScanReport report)
     {
         var advanced = report.ScannerVersion is "0.6.0" or "0.7.0" or "0.8.0" or Scope.Version;
-        var extended = advanced && report.Collectors?.Length == Scope.ExtendedCollectors.Count;
+        var extended = advanced && report.Collectors is { Length: var reported } &&
+            (reported == Scope.ForensicCollectors.Count || reported == Scope.ExtendedCollectors.Count);
         var indicators = new List<EvidenceIndicator>();
+        var modifiedBinaries = new List<int>();
 
         for (var i = 0; i < report.Evidence.Length; i++)
         {
@@ -161,9 +163,7 @@ internal sealed record EvidenceAnalysis(
                 e.RelatedName.Contains("truncated", StringComparison.OrdinalIgnoreCase) ||
                 e.RelatedName.Contains("timestomp", StringComparison.OrdinalIgnoreCase)))
             {
-                indicators.Add(new("usn-dll-modified", "review", "NTFS USN binary overwrite or timestamp/size modification",
-                    $"Disk modification ({e.RelatedName}) detected for {e.Name}.",
-                    e.Source, [i]));
+                modifiedBinaries.Add(i);
             }
 
             if (e.Source == "download-history" && e.Provenance == "windows-temp-folder" && e.Value is "executable-download" or "plugin-download")
@@ -244,11 +244,13 @@ internal sealed record EvidenceAnalysis(
             }
 
             if (extended && IsDualUseToolSource(e.Source) && (!IsProcessSource(e.Source) || e.Value is "process" or "module") &&
-                DualUseToolSignal(e.Name, e.Source) is { } tool)
+                DualUseToolSignal(e.Name, e.Source, e.Signature) is { } tool)
             {
                 indicators.Add(new("system-utility-tool", tool.Severity, tool.Title, tool.Description, e.Source, [i]));
             }
         }
+
+        AddModifiedBinaryIndicators(report.Evidence, modifiedBinaries, indicators);
 
         if (advanced)
         {
@@ -262,7 +264,7 @@ internal sealed record EvidenceAnalysis(
         }
 
         var coverage = (report.Collectors ?? []).Select(c => new EvidenceCoverage(c.Id, TitleFor(c.Id), c.Status, c.EvidenceCount, Explanation(c, advanced, extended))).ToArray();
-        var total = extended ? Scope.ExtendedCollectors.Count : Scope.CollectorsFor(report.ScannerVersion).Count;
+        var total = extended ? report.Collectors!.Length : Scope.CollectorsFor(report.ScannerVersion).Count;
         var assessed = coverage.Count(c => c.Status == "collected");
         var overall = indicators.Any(i => i.Severity == "review") ? "review_required" : coverage.Length != total || assessed != total ? "coverage_limited" : "no_indicators";
         var title = overall switch
@@ -280,9 +282,50 @@ internal sealed record EvidenceAnalysis(
         if (advanced && overall == "no_indicators" && indicators.Count > 0)
         {
             title = "Informational Notices";
-            summary = "Only informational notices were recorded (such as system utilities or unsigned user software); no confirmed tamper anomalies were found.";
+            summary = $"{indicators.Count} informational {(indicators.Count == 1 ? "notice was" : "notices were")} recorded (such as system utilities or unsigned user software); no confirmed tamper anomalies were found.";
         }
         return new(advanced ? "1.2" : "1.0", overall, title, summary, [.. indicators], coverage, assessed, total);
+    }
+
+    // Updates overwrite program files every day, so one grouped notice covers them.
+    // A modification is only worth reviewing when the same file also shows a real trust problem.
+    private static void AddModifiedBinaryIndicators(Evidence[] evidence, List<int> modified, List<EvidenceIndicator> indicators)
+    {
+        if (modified.Count == 0) return;
+
+        var suspectByName = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        for (var i = 0; i < evidence.Length; i++)
+        {
+            var e = evidence[i];
+            if (e.Source == "windows-usn" || string.IsNullOrWhiteSpace(e.Name)) continue;
+            var tampered = e.Value is "signed-binary-patched" or "dll-hijack-proxy";
+            if (!tampered)
+            {
+                if (e.Signature is not ("unsigned" or "untrusted-offline" or "digest-mismatch")) continue;
+                var path = SmartTriage.NormalizeEvidencePath(e.FullPath);
+                var risky = FileTrust.IsHighRiskStagingPath(path) ||
+                    (!FileTrust.IsStandardSoftwareDirectoryPath(path) && FileHeuristics.IsSuspiciousUserPath(path));
+                // A system file that no longer verifies was changed outside Windows servicing.
+                if (!risky && !FileTrust.IsWindowsSystemDirectoryPath(path)) continue;
+            }
+            suspectByName.TryAdd(e.Name, i);
+        }
+
+        var routine = new List<int>();
+        foreach (var i in modified)
+        {
+            var e = evidence[i];
+            if (e.Name is not null && suspectByName.TryGetValue(e.Name, out var suspect))
+                indicators.Add(new("usn-dll-modified", "review", "Changed program file with a trust problem",
+                    $"{e.Name} was changed on disk ({e.RelatedName}) and a file with this name fails trust checks.", e.Source, [i, suspect]));
+            else
+                routine.Add(i);
+        }
+
+        if (routine.Count > 0)
+            indicators.Add(new("usn-dll-modified", "notice", "Program files were updated",
+                $"{routine.Count} program file {(routine.Count == 1 ? "change was" : "changes were")} recorded. This is normal during updates.",
+                "windows-usn", [.. routine]));
     }
 
     internal static string TitleFor(string id)
@@ -307,6 +350,8 @@ internal sealed record EvidenceAnalysis(
             "amcache-history" => "Amcache Application Inventory",
             "shimcache-history" => "ShimCache Execution History",
             "userassist-history" => "UserAssist Execution History",
+            "network-connections" => "Network Connections",
+            "kernel-drivers" => "Loaded Kernel Drivers",
             _ => id
         };
     }
@@ -324,6 +369,10 @@ internal sealed record EvidenceAnalysis(
     private static (string Code, string Severity, string Title, string Description)? PowerShellSignal(string? value, string? command = null)
     {
         var suffix = string.IsNullOrWhiteSpace(command) ? "" : $" (Command: {command})";
+        // The execution policy is not an antivirus protection; installers and developers change it routinely.
+        if (value == "protection-disable" && command?.TrimStart().StartsWith("Set-ExecutionPolicy", StringComparison.OrdinalIgnoreCase) == true)
+            return ("powershell-execution-policy", "notice", "PowerShell execution policy changed",
+                $"PowerShell telemetry recorded an execution policy change{suffix}.");
         return value switch
         {
             "protection-disable" => ("powershell-protection-change", "review", "PowerShell protection-disable command pattern",
@@ -401,14 +450,12 @@ internal sealed record EvidenceAnalysis(
         source is "windows-bam-dam" or "download-history" or "amcache-history" or
         "shimcache-history" or "userassist-history" or "usb-file-activity" or "windows-autoruns";
 
-    private static (string Severity, string Title, string Description)? DualUseToolSignal(string? name, string source)
+    private static (string Severity, string Title, string Description)? DualUseToolSignal(string? name, string source, string? signature)
     {
         if (string.IsNullOrWhiteSpace(name)) return null;
-        var compact = NormalizeToolName(name);
         foreach (var (token, displayName, severity) in DualUseToolRules)
         {
-            if (!name.Contains(token, StringComparison.OrdinalIgnoreCase) &&
-                !compact.Contains(token, StringComparison.OrdinalIgnoreCase))
+            if (!FileHeuristics.ContainsToolWord(name, token, signature))
                 continue;
             var sourceTitle = TitleFor(source);
             return severity == "notice"
@@ -420,17 +467,6 @@ internal sealed record EvidenceAnalysis(
                     $"{sourceTitle} observed \"{name}\" matching {displayName}. Verify path and user intent.");
         }
         return null;
-    }
-
-    private static string NormalizeToolName(string value)
-    {
-        Span<char> buffer = value.Length <= 128 ? stackalloc char[value.Length] : new char[value.Length];
-        var len = 0;
-        foreach (var c in value)
-        {
-            if (c is not (' ' or '_' or '-')) buffer[len++] = c;
-        }
-        return new string(buffer[..len]);
     }
 
     private static string Explanation(CollectorResult result, bool advanced, bool extended)
@@ -454,11 +490,14 @@ internal sealed record EvidenceAnalysis(
             "amcache-history" => " Reads Amcache, AppCompat Store, Windows PCA launch logs, RADAR, and MuiCache read-only.",
             "shimcache-history" => " Reads Windows AppCompatCache (ShimCache) execution paths read-only (up to 80 entries).",
             "userassist-history" => " Reads UserAssist and FeatureUsage AppSwitched execution counters (up to 100 entries).",
+            "network-connections" => " Lists current TCP/UDP endpoints and their programs (up to 200).",
+            "kernel-drivers" => " Checks signatures of loaded kernel drivers (up to 250).",
             _ => ""
         };
         var limit = result.Limitation switch
         {
-            "time_budget" => " 12-second collector time budget reached.",
+            "time_budget" => " Collector time budget reached; results are partial.",
+            "deep_check_limit" => " Deep checks covered only the highest-risk programs.",
             "record_limit" or "query_limit" => " Record or query cap reached.",
             "access_denied" => " Access denied by Windows.",
             "unsupported_format" => " Some binary formats were unsupported.",

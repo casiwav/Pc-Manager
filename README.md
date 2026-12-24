@@ -48,7 +48,16 @@ Open-source, 100% local **Windows System Scanner, File Classifier, Security & Sy
 FOSHEPTIC.exe --help
 FOSHEPTIC.exe --scan --export-json report.json --redact
 FOSHEPTIC.exe --scan --diff-baseline --export-json diff-report.json
+FOSHEPTIC.exe --scan --export-html report.html --export-md report.md --redact
+FOSHEPTIC.exe --scan --save-baseline
 ```
+
+| Exit code | Meaning |
+| --- | --- |
+| 0 | Clean, or the command succeeded |
+| 2 | Suspicious findings, or something needs review (allowed files do not count) |
+| 3 | Error, invalid arguments, or a damaged baseline file |
+| 4 | Incomplete scan: core checks did not finish |
 
 ## Network Policy
 

@@ -121,7 +121,7 @@ public sealed class BinaryIntegrityAndSecurityTests
             },
             new("windows-usn", "collected", "file-modified")
             {
-                Name = "version.dll",
+                Name = "d3d11.dll",
                 Provenance = "windows-usn-journal",
                 ObservedAt = past,
                 RelatedName = "overwritten"

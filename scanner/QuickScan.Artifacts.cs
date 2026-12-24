@@ -142,7 +142,7 @@ internal sealed partial class QuickScan
     private static Task<Collection> UsbHistoryEvidence(CancellationToken token)
     {
         const int usbLimit = 80;
-        var records = new List<Evidence>();
+        var records = NewRecords();
         var limited = false;
         var usbStorMap = new Dictionary<string, (string? Friendly, DateTimeOffset? First, DateTimeOffset? Last, DateTimeOffset? Write)>(StringComparer.OrdinalIgnoreCase);
         try
@@ -256,7 +256,7 @@ internal sealed partial class QuickScan
         return Task.FromResult(new Collection("limited", records, limited ? "query_limit" : "scope_limited"));
     }
 
-    private static void CollectPciDmaDevices(List<Evidence> records, int usbLimit, ref bool limited, CancellationToken token)
+    private static void CollectPciDmaDevices(IList<Evidence> records, int usbLimit, ref bool limited, CancellationToken token)
     {
         // Known FPGA / PCIe DMA chipset vendor IDs & firmware tokens
         string[] dmaTokens = ["pcileech", "screamer", "captaindama", "captaindma", "lurker", "enigmax1", "raptordma", "m2dma", "ft601", "ftd3xx", "kmbox", "xilinx"];
@@ -353,7 +353,7 @@ internal sealed partial class QuickScan
 
     private static Task<Collection> AutorunEvidence(CancellationToken token)
     {
-        var records = new List<Evidence>();
+        var records = NewRecords();
         var limited = false;
         foreach (var hive in new[] { Registry.CurrentUser, Registry.LocalMachine })
         foreach (var suffix in new[] { "Run", "RunOnce" })
@@ -384,7 +384,7 @@ internal sealed partial class QuickScan
     private static Task<Collection> PowerShellMetadataEvidence(CancellationToken token)
     {
         const string queryText = "*[System[(EventID=4104) and TimeCreated[timediff(@SystemTime)<=86400000]]]";
-        var records = new List<Evidence>();
+        var records = NewRecords();
         try
         {
             var query = new EventLogQuery("Microsoft-Windows-PowerShell/Operational", PathType.LogName, queryText) { ReverseDirection = true };
