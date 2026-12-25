@@ -1,25 +1,28 @@
-<div class="church" data-engine="/assets/church.js" data-nave="/assets/church/nave.bin" data-relics="/assets/church/relics.bin" data-env="/assets/church/env.webp" data-bay="/assets/church/bay.webp" data-end="/assets/church/end.webp" data-logo="/assets/wordmark.webp" aria-hidden="true"></div>
+<div class="church" data-engine="/assets/church.js" data-nave="/assets/church/nave.bin" data-relics="/assets/church/relics.bin" data-env="/assets/church/env.webp" data-bay="/assets/church/bay.webp" data-end="/assets/church/end.webp" data-logo="/assets/wordmark.webp" data-bevel="/assets/wordmark-bevel.webp" aria-hidden="true"></div>
 
 <section class="hero" data-stop="hero">
-  <div class="metal" data-metal="lake" data-logo="/assets/wordmark.webp" data-bevel="/assets/wordmark-bevel.webp" data-env="/assets/church/env.webp" data-engine="/assets/liquid.js" aria-hidden="true"></div>
   <div class="hero-in">
     <img class="wordmark spot" src="/assets/wordmark.webp" alt="Fosheptic" width="1260" height="540" fetchpriority="high">
-    <h1 class="words">{{hero_title}}</h1>
+    <div class="words">
+    <h1>{{hero_title}}</h1>
     <p class="cta">
       <a class="btn chrome" href="{{download}}">{{hero_download}}</a>
       <a class="btn" href="{{repo}}">{{hero_source}}</a>
     </p>
     <p class="meta"><span data-v="version">v{{version}}</span> · {{hero_meta}} · <span data-v="size">{{size_mb}}</span> MB</p>
+    </div>
   </div>
   <p class="hint">{{hero_hint}}</p>
 </section>
 
 <section class="app" id="features" data-stop="app" aria-label="{{stage_label}}">
+  <div class="words">
   <h2>{{features_title}}</h2>
   <p class="lede">{{features_lede}}</p>
   <div class="tabs" role="group" aria-label="{{app_tabs}}">
     <button type="button" aria-pressed="true" data-show="/assets/app-home-{{lang}}.webp" data-alt="{{stage_alt}}">{{app_home}}</button>
     {{#hubs}}<button type="button" aria-pressed="false" data-show="/assets/app-{{shot}}-{{lang}}.webp" data-alt="{{alt_text}}">{{name}}</button>{{/hubs}}
+  </div>
   </div>
   <div class="window"><img src="/assets/app-home-{{lang}}.webp" alt="{{stage_alt}}" width="1600" height="1000"></div>
 </section>
@@ -31,7 +34,7 @@
       <p class="name">{{name}}</p>
       <h2>{{head}}</h2>
       <ul>{{=points}}</ul>
-      {{#crop}}<div class="shard" role="img" aria-label="{{alt_text}}"><img src="/assets/crop-{{shot}}-{{lang}}.webp" alt="" width="720" height="330" loading="lazy" decoding="async"></div>
+      {{#crop}}<div class="shard" data-screen="/assets/crop-{{shot}}-{{lang}}.webp" role="img" aria-label="{{alt_text}}"><img src="/assets/crop-{{shot}}-{{lang}}.webp" alt="" width="680" height="300" loading="lazy" decoding="async"></div>
       {{/crop}}{{#swatches}}<div class="themes">
         <p>{{theme_pick}}</p>
         <p class="swatches">
@@ -49,9 +52,8 @@
 </section>
 {{/hubs}}
 <section class="zero" id="privacy" data-stop="zero">
-  <div class="metal" data-metal="zero" data-env="/assets/church/env.webp" data-engine="/assets/liquid.js" aria-hidden="true"></div>
   <div class="spot" role="img" aria-label="0 B"></div>
-  <div class="say words">
+  <div class="say">
     <h2>{{zero_title}}</h2>
     <p class="lede">{{zero_body}}</p>
     <dl>{{#net}}<div><dt>{{what}}</dt><dd>{{when}}</dd></div>{{/net}}</dl>
@@ -69,20 +71,19 @@
   </div>
 </section>
 
-<section class="install" id="download" data-stop="end">
-  <div class="altar">
-    <div>
+<section class="chapter install" id="download" data-stop="end">
+  <div class="pin">
+    <div class="say">
       <h2>{{install_title}}</h2>
       <p class="lede">{{install_body}}</p>
       <p class="cta"><a class="btn chrome" href="{{download}}">{{hero_download}}</a> <a class="btn" href="{{base}}changelog/">{{install_notes}}</a></p>
-    </div>
-    <div>
-      <p>{{install_smart}}</p>
+      <p class="check">{{install_smart}}</p>
       <div class="hash">
         <code id="cmd">(Get-FileHash .\Fosheptic-Setup-Latest.exe).Hash</code>
         <button type="button" data-copy="cmd" data-done="{{copied}}">{{copy}}</button>
         <code class="sum" data-v="sha256">{{sha256}}</code>
       </div>
     </div>
-  </div>
+    <div class="spot"></div>
+    {{=footer}}  </div>
 </section>
