@@ -802,7 +802,7 @@ internal sealed record AllowlistRuleVm(
     public static AllowlistRuleVm From(AllowlistRule r) =>
         new(
             r.Id,
-            r.Kind.ToString(),
+            CellText.Of(r.Kind),
             r.Value,
             string.IsNullOrWhiteSpace(r.Note) ? "—" : r.Note,
             ShellHelpers.FormatTimestamp(r.CreatedAt));
