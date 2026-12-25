@@ -149,14 +149,21 @@ public sealed class ScanEngineFixesTests : IDisposable
         var firstDone = false;
         var dependentSawFirst = false;
         var gate = new object();
+        using var together = new ManualResetEventSlim();
         var plan = new List<CollectorStep>();
         for (var i = 0; i < 8; i++)
         {
             var index = i;
             plan.Add(Step($"c{i}", _ =>
             {
-                lock (gate) peak = Math.Max(peak, ++running);
-                Thread.Sleep(index == 0 ? 200 : 40);
+                lock (gate)
+                {
+                    peak = Math.Max(peak, ++running);
+                    if (running > 1) together.Set();
+                }
+                // The first one stays until another one runs beside it, however slow the machine is.
+                if (index == 0) together.Wait(TimeSpan.FromSeconds(10));
+                Thread.Sleep(40);
                 lock (gate) running--;
                 if (index == 0) firstDone = true;
                 if (index == 1) dependentSawFirst = firstDone;

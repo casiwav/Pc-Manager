@@ -40,17 +40,6 @@
 <main id="main">
 {{=body}}
 </main>
-<footer>
-  <img src="/assets/wordmark.webp" alt="Fosheptic" width="1260" height="540" loading="lazy">
-  <p>{{footer_legal}}</p>
-  <ul>
-    <li><a href="{{repo}}">{{footer_source}}</a></li>
-    <li><a href="{{repo}}/issues">{{footer_issues}}</a></li>
-    <li><a href="{{repo}}/blob/main/LICENSE">{{footer_license}}</a></li>
-    <li><a href="{{base}}changelog/">{{nav_changelog}}</a></li>
-    <li><a href="{{base}}privacy/">{{nav_privacy}}</a></li>
-  </ul>
-</footer>
-<script src="/assets/site.js" defer></script>
+{{#outside}}{{=footer}}{{/outside}}<script src="/assets/site.js" defer></script>
 </body>
 </html>

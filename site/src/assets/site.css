@@ -31,19 +31,23 @@ code{font:.92em/1.5 "Cascadia Mono",Consolas,ui-monospace,monospace;overflow-wra
 
 /* The church (church.js) stands still behind everything; the page moves through it */
 .church{position:fixed;inset:0;height:100lvh;z-index:-2;background:#050607 url(/assets/church/nave.webp) 50%/cover no-repeat}
-.church canvas,.metal canvas{display:block;width:100%;height:100%;opacity:0;transition:opacity .9s}
-.church.on canvas,.live .metal canvas{opacity:1}
-.metal{position:absolute;inset:0;z-index:-1}
-.hero,.zero{position:relative;isolation:isolate}
-.live>.spot,.live>.hero-in .spot{opacity:0}
+/* While the live picture gets ready: darkness and the name, never the still picture. site.js sets .still where nothing will be drawn */
+@media(scripting:enabled) and (prefers-reduced-motion:no-preference){
+  body:not(.still) .church{background:radial-gradient(70% 60% at 50% 32%,#14171b,#050607)}
+  body:not(.still):not(.standing) :is(.chapter .spot img,.zero .spot){visibility:hidden}
+}
+.church canvas{display:block;width:100%;height:100%;opacity:0;transition:opacity 1.6s cubic-bezier(.4,0,.3,1)}
+.church.on canvas{opacity:1}
+.hero,.zero,.app,.install{position:relative;isolation:isolate}
+.standing .hero .spot,.standing .zero .spot,.standing .shard img{opacity:0}
 .standing .chapter .spot img{display:none}
-.spot{transition:opacity .6s}
+.spot{transition:opacity .6s}.hero .spot{transition:opacity .8s .8s}
 .zero .spot{background:url(/assets/church/zero.webp) 50%/contain no-repeat;aspect-ratio:1000/760}
 
 /* Hero */
 .hero{height:max(100svh,620px);overflow:clip}
 .hero-in{position:relative;display:flex;flex-direction:column;align-items:center;text-align:center;padding:max(80px,13svh) var(--gut) 0}
-.hero::before{content:"";position:absolute;z-index:-2;inset:0;background:radial-gradient(54% 62% at 50% 42%,#000e 35%,#0007 72%,#0000)}
+
 .wordmark{width:min(64vw,calc(46svh*2.33),1100px);user-select:none;-webkit-user-drag:none}
 .hero h1{font-size:clamp(26px,min(2.7vw,4.6svh),44px);line-height:1.1;max-width:min(52vw,22em);margin-top:clamp(4px,1.4svh,18px)}
 .cta{display:flex;flex-wrap:wrap;gap:14px;margin-top:28px}
@@ -54,7 +58,7 @@ code{font:.92em/1.5 "Cascadia Mono",Consolas,ui-monospace,monospace;overflow-wra
 .btn.chrome:hover{background-position:100% 0}
 .meta{font-size:15px;color:var(--silver);margin-top:18px}
 .hint{position:absolute;left:50%;bottom:max(20px,3svh);translate:-50%;white-space:nowrap;font:16px/40px var(--din);color:var(--white);background:#000c;border-radius:99px;padding:0 20px;visibility:hidden}
-.live .hint{visibility:visible}
+.standing .hint{visibility:visible}
 .motion{flex:none;width:40px;height:40px;border:0;border-radius:99px;background:#08090ad9;box-shadow:inset 0 0 0 1px #4a5056;color:var(--white);cursor:pointer;display:grid;place-items:center}
 .motion[hidden]{display:none}.motion:hover{box-shadow:inset 0 0 0 1px var(--white)}
 .motion::before{content:"";width:11px;height:13px;background:linear-gradient(90deg,currentColor 4px,#0000 4px 7px,currentColor 7px)}
@@ -62,7 +66,7 @@ code{font:.92em/1.5 "Cascadia Mono",Consolas,ui-monospace,monospace;overflow-wra
 
 /* The app, full size, with all of its screens */
 .app{padding:clamp(60px,14svh,150px) var(--gut) clamp(90px,20svh,220px);text-align:center;position:relative;perspective:1800px}
-.app::before{content:"";position:absolute;inset:0;z-index:-1;background:radial-gradient(70% 42% at 50% 24%,#000c,#0000)}
+
 .app .lede{margin:18px auto 0}
 .tabs{display:flex;flex-wrap:wrap;justify-content:center;gap:8px;margin:34px auto 22px}
 .tabs button{font:17px var(--din);color:var(--silver);background:#08090ad9;border:0;border-radius:99px;padding:0 20px;min-height:44px;box-shadow:inset 0 0 0 1px #4a5056;cursor:pointer}
@@ -77,23 +81,23 @@ code{font:.92em/1.5 "Cascadia Mono",Consolas,ui-monospace,monospace;overflow-wra
 .pin .spot{height:min(74svh,44vw);display:grid;place-items:center}
 .pin .spot img{height:100%;width:auto;object-fit:contain;transition:opacity .6s}
 .disk .pin,.fan .pin,.hourglass .pin{grid-template-columns:minmax(0,1.08fr) minmax(0,1fr)}
-.shield .pin,.arrows .pin,.rose .pin{grid-template-columns:minmax(0,1fr) minmax(0,1.08fr)}
+.shield .pin,.arrows .pin,.rose .pin,.install .pin{grid-template-columns:minmax(0,1fr) minmax(0,1.08fr)}
 .shield .spot,.arrows .spot,.rose .spot{order:2}
 .say{position:relative;max-width:620px;color:#e3e7ea;text-shadow:0 0 18px #000b}
-/* The dark behind the words belongs to the held part, not to the fading one: that way it costs nothing to scroll */
-.pin{background:radial-gradient(58% 72% at var(--side,76%) 50%,#000000eb 38%,#0009 68%,#0000)}
-.shield .pin,.arrows .pin,.rose .pin{--side:24%}
+/* church.js darkens the picture behind the words. Without it each block of words brings its own soft shadow, which ends before the block does */
+.words,.say{position:relative}
+body:not(.standing) :is(.words,.say)::before{content:"";position:absolute;z-index:-1;inset:-22% -30%;background:radial-gradient(closest-side,#000d 45%,#0009 68%,#0000);pointer-events:none}
 /* One hidden drawing of the app window while the page loads, so the browser has its effects ready before anyone scrolls */
-.rehearsal{position:fixed;inset:0;z-index:3;overflow:hidden;opacity:.01;pointer-events:none}
+.rehearsal{position:fixed;inset:0;z-index:3;overflow:hidden;opacity:.002;pointer-events:none}
 .rehearsal .app{padding-top:80px}.rehearsal .window{animation:none;will-change:transform;transform:rotateX(12deg) scale(.95)}
 .shield .say,.arrows .say,.rose .say{justify-self:end}
 .name{font:500 21px/1 var(--din);color:var(--silver);margin-bottom:14px}
 .say ul{list-style:none;padding:0;margin:clamp(14px,2.6svh,28px) 0 0;font-size:clamp(15px,min(1.2vw,2svh),18px);line-height:1.5}
 .say li{padding:clamp(6px,1.15svh,12px) 0;border-top:1px solid #ffffff2e}
 .say li strong{display:block;font:500 24px/1.3 var(--din);color:var(--white)}
-/* The crops fade out in the picture itself: a mask would make the browser stop for a moment */
-.shard{margin-top:clamp(10px,2svh,22px)}
-.shard img{width:auto;height:auto;max-width:100%;max-height:27svh}
+/* The place of the liquid mirror that church.js pours; the picture stands in for it */
+.shard{margin-top:clamp(14px,2.8svh,30px)}
+.shard img{width:auto;height:auto;max-width:100%;max-height:25svh;border-radius:28px;border:2px solid #0000;background:linear-gradient(#0d0f10,#060708) padding-box,linear-gradient(155deg,#f5f7f8,#6d747b 16%,#24282b 42%,#4a5056 68%,#dfe3e6) border-box}
 .themes{margin-top:clamp(14px,2.6svh,28px)}
 .swatches{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
 .swatches button{--c:#f4f4f5;font:16px var(--din);color:var(--white);background:#08090ad9;border:0;border-radius:99px;min-height:44px;padding:0 16px 0 12px;box-shadow:inset 0 0 0 1px #4a5056;cursor:pointer;display:flex;align-items:center;gap:9px}
@@ -102,20 +106,25 @@ code{font:.92em/1.5 "Cascadia Mono",Consolas,ui-monospace,monospace;overflow-wra
 .swatches :nth-child(2){--c:#10b981}.swatches :nth-child(3){--c:#ef4444}.swatches :nth-child(4){--c:#3b82f6}.swatches :nth-child(5){--c:#f59e0b}.swatches :nth-child(6){--c:#8b5cf6}.swatches :nth-child(7){--c:#38bdf8}
 
 /* 0 B */
-.zero::before{content:"";position:absolute;z-index:-2;inset:0;background:radial-gradient(90% 60% at 50% 50%,#000d 42%,#0008 70%,#0000)}
+
 .zero{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:clamp(24px,4vw,80px);align-items:center;min-height:110svh;padding:80px var(--gut)}
 .zero dl{margin:30px 0 0}
 .zero dl div{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr);gap:20px;padding:13px 0;border-top:1px solid #ffffff2e}
 .zero dt{font-weight:600;color:var(--white)}.zero dd{margin:0}
 
 /* Under the great window */
-.install{min-height:150svh;display:flex;align-items:flex-end;padding:0 var(--gut) clamp(24px,6svh,70px)}
-.altar{width:min(1240px,100%);margin:auto auto 0;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);gap:clamp(28px,5vw,80px);align-items:end;padding:clamp(26px,3.4vw,54px);border:1px solid #0000;border-radius:18px;background:linear-gradient(#0a0b0cf2,#050607f7) padding-box,linear-gradient(175deg,#fff,#6d747b 14%,#24282b 40%,#4a5056 70%,#dfe3e6) border-box}
-.install h2{font-size:clamp(36px,4.4vw,66px)}
-.hash{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px 16px;align-items:center;margin-top:20px;padding:18px 20px;background:#000;border-radius:12px;box-shadow:inset 0 0 0 1px var(--line)}
-.hash code{color:var(--white)}.hash .sum{grid-column:1/-1;color:#a0a7ad}
-.hash button{font:600 15px var(--din);color:var(--white);background:#1b1e21;border:0;border-radius:99px;padding:10px 16px;min-height:44px;cursor:pointer}
-.hash button:hover{background:#2b2f33}
+/* The last picture: it lands, and the page ends there. The closing line stands in it, not after it */
+.install.chapter{height:118svh}
+.install .pin{grid-template-rows:minmax(0,1fr) auto;row-gap:0;padding-bottom:0}
+.install .spot{height:min(66svh,44vw)}
+.install .say{max-width:680px}
+.install .check{margin-top:clamp(14px,3svh,36px)}
+.install footer{grid-column:1/-1;margin:0 calc(-1*var(--gut));padding:44px var(--gut) 20px;background:linear-gradient(#0000,#0009 55%,#000d)}
+.install footer img{width:150px}
+.hash{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:14px 20px;align-items:center;margin-top:18px;padding:16px 0;border:solid #ffffff2e;border-width:1px 0}
+.hash code{color:var(--white)}.hash .sum{grid-column:1/-1;color:var(--silver);padding-top:14px;border-top:1px solid #ffffff2e}
+.hash button{font:600 16px var(--din);color:#08090a;background:linear-gradient(100deg,#aab1b8,#f7f9fa 22%,#c4cacf 40%,#fff 52%,#9aa2a9 68%,#eceff1 84%,#b4bbc1) 0 0/220% 100%;box-shadow:inset 0 1px 0 #fff,inset 0 -2px 4px #0004;border:0;border-radius:99px;padding:0 20px;min-height:44px;cursor:pointer;transition:background-position .6s cubic-bezier(.2,.7,.2,1)}
+.hash button:hover{background-position:100% 0}
 
 /* Text pages */
 .page{position:relative;padding:clamp(120px,14vw,190px) var(--gut) 100px;max-width:1240px;margin:auto}
@@ -129,19 +138,20 @@ body:not(.home)::before{content:"";position:absolute;z-index:-1;inset:0 0 auto;h
 .notes ul{margin:0;padding-left:20px}.notes li+li{margin-top:12px}
 .notes{margin-top:56px}
 
-footer{display:grid;grid-template-columns:200px minmax(0,1fr) auto;gap:20px 48px;align-items:center;padding:48px var(--gut);background:#000;font-size:15px;color:#a0a7ad}
+footer{display:grid;grid-template-columns:200px minmax(0,1fr) auto;gap:20px 48px;align-items:center;padding:48px var(--gut);position:relative;padding-top:90px;background:linear-gradient(#0000,#000c 80px,#000);font-size:15px;color:#a0a7ad}
 footer ul{display:flex;flex-wrap:wrap;gap:6px 24px;list-style:none;margin:0;padding:0}
 footer a{color:var(--silver)}
 
 /* Too little room to hold a chapter in place: let it scroll */
+@media(max-height:760px){.install.chapter{height:auto}.install .pin{position:relative;height:auto;min-height:100svh}}
 @media(max-height:620px),(max-width:900px) and (max-height:740px){.chapter{height:auto}.pin{position:relative;height:auto;min-height:100svh}}
 @media(max-width:900px){
   .nav nav{display:none}.nav .mark{margin-right:auto}
-  .pin,.disk .pin,.fan .pin,.hourglass .pin,.shield .pin,.arrows .pin,.rose .pin,.zero,.altar{grid-template-columns:minmax(0,1fr)}
+  .pin,.disk .pin,.fan .pin,.hourglass .pin,.shield .pin,.arrows .pin,.rose .pin,.install .pin,.zero{grid-template-columns:minmax(0,1fr)}
   .pin{align-content:center;padding-top:64px;gap:10px}.pin .spot{order:0!important;height:min(38svh,82vw)}
   .say{max-width:none;justify-self:stretch!important}.shard{display:none}
-  .pin{background:linear-gradient(#0000 24%,#000c 50%,#000c 90%,#0000)}
   .say h2{font-size:clamp(34px,min(9.4vw,5.4svh),56px)}
+  .install.chapter{height:auto}.install .pin{position:relative;height:auto;min-height:100svh;grid-template-rows:none}.install .spot{order:-1!important}.install footer{margin-top:40px;padding-top:80px;background:linear-gradient(#0000,#000c 80px,#000e)}
   .rose .pin .spot{height:min(25svh,70vw)}.rose .say ul{display:none}
   .zero .spot{max-height:44svh;width:100%}
   .notes article{grid-template-columns:minmax(0,1fr)}
@@ -159,16 +169,18 @@ footer a{color:var(--silver)}
 @supports(animation-timeline:view()){
   @media(prefers-reduced-motion:no-preference){
     .window{animation:surface linear both;animation-timeline:view();animation-range:entry 0% cover 40%}
-    .hero-in{animation:sink linear both;animation-timeline:scroll();animation-range:0 80svh}
+    .hero-in{animation:sink linear both;animation-timeline:scroll();animation-range:0 30svh}
     .hint{animation:fade linear both;animation-timeline:scroll();animation-range:0 30svh}
     @media(min-height:741px),(min-width:901px) and (min-height:621px){
       .chapter{view-timeline:--chapter}
       .chapter .say{animation:arrive linear both,leave linear forwards;animation-timeline:--chapter;animation-range:entry 55% contain 8%,contain 90% exit 45%}
+      .install .say{animation:arrive linear both;animation-timeline:--chapter;animation-range:entry 55% contain 8%}
+      .install footer{animation:fade linear both reverse;animation-timeline:--chapter;animation-range:entry 80% contain 60%}
     }
   }
 }
 @keyframes surface{from{transform:rotateX(24deg) translateY(60px) scale(.92)}}
-@keyframes sink{to{transform:translateY(16svh);opacity:0}}
+@keyframes sink{to{opacity:0}}
 @keyframes fade{to{opacity:0}}
 @keyframes arrive{from{opacity:0;transform:translateY(9svh)}}
 @keyframes leave{to{opacity:0;transform:translateY(-9svh)}}
