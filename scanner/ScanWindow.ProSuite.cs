@@ -365,13 +365,22 @@ public partial class ScanWindow
         ShowToast(res.Message);
     }
 
-    private void OnScanUsbShieldClick(object sender, RoutedEventArgs args)
-    {
-        var drive = TxtUsbDrive.Text.Trim();
-        var findings = PrivacyAndBrowserAuditService.ScanRemovableDrive(drive);
-        UsbFindingsGrid.ItemsSource = findings;
-        ShowToast(UiText.Pick($"{findings.Count} şüpheli USB öğesi bulundu.", $"Found {findings.Count} suspicious USB item(s)."));
-    }
+    private async void OnScanUsbShieldClick(object sender, RoutedEventArgs args) =>
+        await RunExclusiveAsync("usb-scan", async () =>
+        {
+            var drive = TxtUsbDrive.Text.Trim();
+            if (!Directory.Exists(drive))
+            {
+                UsbFindingsGrid.ItemsSource = null;
+                ShowToast(UiText.Pick($"Sürücü bulunamadı: {drive}", $"Drive not found: {drive}"));
+                return;
+            }
+            var findings = await Task.Run(() => PrivacyAndBrowserAuditService.ScanRemovableDrive(drive));
+            UsbFindingsGrid.ItemsSource = findings;
+            ShowToast(findings.Count == 0
+                ? UiText.Pick("Sürücüde şüpheli bir öğe bulunmadı.", "Nothing suspicious was found on the drive.")
+                : UiText.Pick($"{findings.Count} şüpheli USB öğesi bulundu.", $"Found {findings.Count} suspicious USB item(s)."));
+        }, BtnScanUsb);
 
     private Task RunUninstallerJobAsync(Func<Task> work) =>
         RunExclusiveAsync("uninstaller", work, BtnLoadInstalledApps, BtnScanLeftovers, BtnCleanLeftovers);
@@ -453,7 +462,10 @@ public partial class ScanWindow
             TxtUnlockFilePath.Text = dlg.FileName;
     }
 
-    private void OnFindLocksClick(object sender, RoutedEventArgs args)
+    private async void OnFindLocksClick(object sender, RoutedEventArgs args) =>
+        await RunExclusiveAsync("find-locks", FindLocksAsync, BtnFindLocks);
+
+    private async Task FindLocksAsync()
     {
         var path = TxtUnlockFilePath.Text.Trim().Trim('"');
         if (string.IsNullOrWhiteSpace(path))
@@ -468,7 +480,7 @@ public partial class ScanWindow
             return;
         }
 
-        var locks = _unlockerWingetService.FindLockingProcesses(path);
+        var locks = await Task.Run(() => _unlockerWingetService.FindLockingProcesses(path));
         LockingProcessesGrid.ItemsSource = locks;
         if (locks.Count == 0) ShowToast(UiText.Pick("Bu dosyayı kilitleyen bir program bulunamadı.", "No program was found locking this file."));
     }
