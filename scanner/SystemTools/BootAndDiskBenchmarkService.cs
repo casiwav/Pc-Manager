@@ -358,7 +358,7 @@ public sealed class BootAndDiskBenchmarkService
         }
         catch (Exception ex)
         {
-            return new PreFormatBackupResult(false, backupFolder, exportedFiles, 0, $"Pre-format backup failed: {ex.Message}");
+            return new PreFormatBackupResult(false, backupFolder, exportedFiles, 0, UiText.Pick($"Yedek alınamadı: {ex.Message}", $"Pre-format backup failed: {ex.Message}"));
         }
     }
 

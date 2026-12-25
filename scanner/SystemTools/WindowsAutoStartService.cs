@@ -325,7 +325,7 @@ $"""
                 ? cliDetail.Trim()
                 : (!string.IsNullOrWhiteSpace(comCreateErr)
                     ? comCreateErr
-                    : $"schtasks.exe failed with exit code {createCode} (Administrator privileges required).");
+                    : UiText.Pick($"Başlangıç görevi oluşturulamadı (kod {createCode}). Yönetici yetkisi gerekiyor.", $"schtasks.exe failed with exit code {createCode} (Administrator privileges required)."));
             return new(false, IsEnabled(), detail);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
