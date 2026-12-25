@@ -553,7 +553,9 @@ public partial class ScanWindow
         OrphanGrid.ItemsSource = _orphanItems;
         BtnSelectAllOrphans.Content = UiText.Pick("Tümünü Seç", "Select All");
         var total = candidates.Sum(c => c.SizeBytes);
-        OrphanSummaryText.Text = UiText.Pick(
+        OrphanSummaryText.Text = _orphanItems.Count == 0
+            ? UiText.Pick("Artık klasör bulunamadı.", "No leftover folders were found.")
+            : UiText.Pick(
             $"{_orphanItems.Count} artık klasör bulundu ({ShellHelpers.FormatBytes(total)}). Silme işlemi Geri Dönüşüm Kutusu'na taşır.",
             $"Found {_orphanItems.Count} leftover folder(s) ({ShellHelpers.FormatBytes(total)}). Deletion moves safely to Recycle Bin.");
     }

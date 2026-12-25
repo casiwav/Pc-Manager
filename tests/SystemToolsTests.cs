@@ -289,7 +289,8 @@ public sealed class SystemToolsTests
 
             var orphanScanner = new OrphanedAppScanner(
                 rootsOverride: [("LocalAppData", orphanRoot)],
-                installedTokensOverride: []);
+                installedTokensOverride: [],
+                unusedFor: TimeSpan.Zero);
             var orphans = orphanScanner.ScanOrphans();
             var orphan = Assert.Single(orphans);
             Assert.Equal(128, orphan.SizeBytes);

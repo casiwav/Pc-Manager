@@ -20,6 +20,8 @@
 - **"Verify file" checks the signature for real**: a signed program that was changed afterwards used to be shown as signed. Large files, USB scans and the clean preview no longer freeze the window.
 - **Lists that show what is really there**: scheduled tasks stayed empty on some PCs, and the DNS page offered a dozen adapters that do not exist. Names with Turkish letters, browser extensions and cleaning targets are now readable.
 - **Game ping that means something**: the "Valve" address was in Seoul for everyone. The test now finds the five Counter-Strike 2 regions closest to you. Windows Update also lists waiting drivers, and no longer claims a 90 GB download.
+- **Leftover folders you can trust**: folders of Store apps, Steam games and portable programs you still use were listed as leftovers. Now only folders that nothing owns and that have not changed for 90 days appear.
+- **Is this PC ready for my games?** The anti-cheat page says in plain words what Valorant, FACEIT, Battlefield 6, Call of Duty and others still need, and no longer calls memory integrity a must for everyone. DMA protection and graphics card memory are read correctly.
 - **Error log at hand**: if something went wrong, the update window has a button that shows the error log. An error in one tool no longer makes a running scan look finished.
 - **Security**: edited quarantine records and setting backups can no longer make the app write to the Windows folder, delete another file or change unrelated registry values. A quarantined file that came from the Windows folder is given back on the desktop.
 
@@ -41,6 +43,8 @@
 - **"Dosyayı Doğrula" imzayı gerçekten denetliyor**: imzalandıktan sonra değiştirilmiş bir program eskiden imzalı görünüyordu. Büyük dosyalar, USB taraması ve temizlik önizlemesi artık pencereyi dondurmuyor.
 - **Gerçekte ne varsa onu gösteren listeler**: zamanlanmış görevler bazı bilgisayarlarda boş kalıyor, DNS sayfası var olmayan bir düzine bağdaştırıcı sunuyordu. Türkçe harfli adlar, tarayıcı uzantıları ve temizlik hedefleri artık okunuyor.
 - **Anlamı olan oyun ping'i**: "Valve" adresi herkes için Seul'deydi. Test artık sana en yakın beş Counter-Strike 2 bölgesini buluyor. Windows Update bekleyen sürücüleri de listeliyor ve 90 GB'lık indirme göstermiyor.
+- **Güvenebileceğin artık klasör listesi**: hâlâ kullandığın mağaza uygulamalarının, Steam oyunlarının ve taşınabilir programların klasörleri artık sayılıyordu. Şimdi yalnızca sahibi olmayan ve 90 gündür değişmeyen klasörler çıkıyor.
+- **Bilgisayarım oyunlarıma hazır mı?** Hile koruması sayfası Valorant, FACEIT, Battlefield 6, Call of Duty ve diğerleri için neyin eksik olduğunu açıkça söylüyor; Bellek Bütünlüğü'nü artık herkese zorunlu göstermiyor. DMA koruması ve ekran kartı belleği doğru okunuyor.
 - **Hata kaydı elinin altında**: bir şey ters gittiyse güncelleme penceresinde hata kaydını gösteren bir düğme var. Bir araçtaki hata artık süren taramayı bitmiş gibi göstermiyor.
 - **Güvenlik**: değiştirilmiş karantina kayıtları ve ayar yedekleri artık uygulamaya Windows klasörüne dosya yazdıramıyor, başka bir dosyayı sildiremiyor ve ilgisiz kayıt defteri değerlerini değiştirtemiyor. Windows klasöründen karantinaya alınmış bir dosya masaüstüne geri veriliyor.
 
