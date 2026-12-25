@@ -152,6 +152,19 @@ public sealed class RealPcOutputTests : IDisposable
     [InlineData(null, null)]
     public void Bios_date_is_readable(string? wmi, string? expected) => Assert.Equal(expected, BsodAndHardwareDiagnostics.FormatBiosDate(wmi));
 
+    [Fact]
+    public void Crash_events_name_the_program_in_any_language()
+    {
+        var crash = BsodAndHardwareDiagnostics.ClassifyCrashEvent(1000, "Application Error", DateTimeOffset.UtcNow, "Hatalı uygulama adı",
+            ["game.exe", "1.0", "6b1aa3d9", "nvwgf2umx.dll", "32.0", "x", "c0000005"]);
+        Assert.Equal("game.exe çöktü (modül: nvwgf2umx.dll).", crash.SummaryTr);
+        Assert.Null(crash.BugCheckCode);
+
+        var blue = BsodAndHardwareDiagnostics.ClassifyCrashEvent(41, "Microsoft-Windows-Kernel-Power", DateTimeOffset.UtcNow, "", ["159", "0x3"]);
+        Assert.StartsWith("Mavi Ekran 0x0000009F", blue.SummaryTr);
+        Assert.StartsWith("Kernel-Power 41", BsodAndHardwareDiagnostics.ClassifyCrashEvent(41, "Microsoft-Windows-Kernel-Power", DateTimeOffset.UtcNow, "", ["0"]).SummaryTr);
+    }
+
     private void Locale(string name, string json)
     {
         var folder = Directory.CreateDirectory(Path.Combine(_folder, "_locales", name)).FullName;

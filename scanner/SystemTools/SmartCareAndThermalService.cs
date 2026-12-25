@@ -279,7 +279,9 @@ public sealed class SmartCareAndThermalService
                 bootText,
                 boot.SlowStartupApps.Count > 0
                     ? UiText.Pick($"{boot.SlowStartupApps.Count} program açılışı yavaşlatıyor.", $"{boot.SlowStartupApps.Count} programs slow down the start.")
-                    : UiText.Pick("Açılış normal görünüyor.", "The start looks normal.")),
+                    : boot.BootDurationMs is null
+                        ? UiText.Pick("Windows bu bilgisayarın açılış süresini kaydetmemiş.", "Windows has not recorded how long this PC takes to start.")
+                        : UiText.Pick("Açılış normal görünüyor.", "The start looks normal.")),
             new("startup-snapshot",
                 UiText.Pick("Windows ile açılan programlar", "Programs that start with Windows"),
                 startupCount >= 12 ? SmartCareSeverity.Warning : SmartCareSeverity.Good,
