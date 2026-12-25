@@ -31,19 +31,21 @@ code{font:.92em/1.5 "Cascadia Mono",Consolas,ui-monospace,monospace;overflow-wra
 .nav .get{color:#0a0b0c;background:linear-gradient(#f5f7f8,#b8bfc5);padding:8px 18px;border-radius:99px}
 .nav .get:hover{color:#000;background:#fff}
 
-/* Films: the first frame is the background, the video fades in over it */
-.film{background:#000 50% 100%/cover no-repeat}
-.film video{display:block;width:100%;height:100%;object-fit:cover;object-position:50% 100%;opacity:0;transition:opacity .5s}
-.film.on video{opacity:1}
-[data-film=lake]{background-image:url(/assets/film/lake.webp)}
-[data-film=zero]{background-image:url(/assets/film/zero.webp);aspect-ratio:1000/760}
+/* Liquid metal: a still picture, over which the live one (liquid.js) fades in */
+.metal{position:absolute;inset:0;z-index:-1;background:50% 100%/cover no-repeat}
+.hero,.zero,.install{position:relative;isolation:isolate}
+.spot{transition:opacity .6s}
+.live .spot{opacity:0}
+.metal canvas{display:block;width:100%;height:100%;opacity:0;transition:opacity .6s}
+.live .metal canvas{opacity:1}
+[data-metal=lake]{background-image:url(/assets/metal/lake.webp)}
+.zero .spot{background:url(/assets/metal/zero.webp) 50%/contain no-repeat;aspect-ratio:1000/760}
 
 /* Hero */
-.hero{position:relative;height:max(100svh,660px);overflow:hidden;isolation:isolate}
-.hero .film{position:absolute;inset:0;z-index:-1}
+.hero{height:max(100svh,660px);overflow:hidden}
 .hero::after{content:"";position:absolute;inset:auto 0 0;height:26%;z-index:-1;background:linear-gradient(#0000,#000)}
 .hero-in{display:flex;flex-direction:column;align-items:center;text-align:center;padding:max(76px,10svh) var(--gut) 0}
-.wordmark{width:min(56vw,calc(46svh*2.33),980px);user-select:none}
+.wordmark{width:min(56vw,calc(46svh*2.33),980px);user-select:none;-webkit-user-drag:none}
 .hero h1{font-size:clamp(25px,min(2.6vw,4.4svh),42px);max-width:min(44vw,20em);margin-top:clamp(0px,1svh,14px)}
 .cta{display:flex;flex-wrap:wrap;gap:14px;margin-top:26px}
 .hero .cta{justify-content:center}
@@ -57,6 +59,10 @@ code{font:.92em/1.5 "Cascadia Mono",Consolas,ui-monospace,monospace;overflow-wra
 
 /* Chrome edge: a one-pixel line that catches light like the bevel of the wordmark */
 .stage img,.plate{border:1px solid #0000;background:linear-gradient(#0d0f10,#060708) padding-box,linear-gradient(155deg,#f5f7f8,#6d747b 16%,#24282b 42%,#4a5056 68%,#dfe3e6) border-box}
+
+.plate{position:relative}
+.plate::after{content:"";position:absolute;inset:-1px;border-radius:inherit;padding:1.5px;pointer-events:none;opacity:0;transition:opacity .3s;background:radial-gradient(340px circle at var(--x,50%) var(--y,0),#fff,#fff0);mask:linear-gradient(#000 0 0) content-box exclude,linear-gradient(#000 0 0)}
+.plate:hover::after{opacity:1}
 
 /* The app window, surfacing from the lake */
 .stage{position:relative;z-index:1;margin-top:-17svh;padding:0 var(--gut);perspective:1600px}
@@ -120,9 +126,8 @@ footer a{color:var(--silver)}
   footer{grid-template-columns:minmax(0,1fr)}footer img{width:180px}
 }
 @media(max-aspect-ratio:4/5){
-  [data-tall]{background-image:url(/assets/film/tall.webp)}
+  [data-metal=lake]{background-image:url(/assets/metal/tall.webp)}
   .hero{height:auto;padding-bottom:120vw}
-  .hero .film{inset:auto 0 0;height:178vw}
   .hero-in{padding-top:84px}
   .wordmark{width:min(92vw,720px)}.hero h1{max-width:19em}
   .stage{margin-top:-30vw}.motion{bottom:36vw}
@@ -141,4 +146,4 @@ footer a{color:var(--silver)}
 }
 @keyframes surface{from{transform:rotateX(26deg) scale(.94)}}
 @keyframes sink{to{transform:translateY(16svh);opacity:0}}
-@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}.btn,.film video{transition:none}}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}.btn,.metal canvas,.spot{transition:none}}
