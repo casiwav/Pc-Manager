@@ -855,9 +855,7 @@ public partial class ScanWindow
         IEnumerable<StartupEntry> pool = _allStartupEntries;
         if (!string.IsNullOrWhiteSpace(q))
         {
-            pool = pool.Where(e =>
-                e.Name.Contains(q, StringComparison.OrdinalIgnoreCase) ||
-                e.Command.Contains(q, StringComparison.OrdinalIgnoreCase));
+            pool = pool.Where(e => SmartTriage.ContainsWords(q, e.Name, e.Command));
         }
 
         var vms = pool.Select(StartupEntryVm.From).ToList();

@@ -4,6 +4,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
+using Fosheptic.Scanner.Analysis;
 using Fosheptic.Scanner.Storage;
 using Fosheptic.Scanner.SystemTools;
 using Fosheptic.Scanner.UI;
@@ -31,7 +32,7 @@ public partial class ScanWindow
     private bool _proSuiteLoaded;
     private IReadOnlyList<CommandPaletteItem> _allCommands = [];
 
-    private sealed record CommandPaletteItem(string Title, Action Execute);
+    internal sealed record CommandPaletteItem(string Title, Action Execute, string Words = "");
     private sealed record UpdateRemnantRowVm(string Name, string SizeText, int FileCount, string Path, UpdateRemnantTarget Raw);
     private sealed record GuardResultRowVm(string Kind, string Target, string Detail, StartupGuardItem? StartupItem = null);
     private sealed record CamMicRowVm(
@@ -389,9 +390,26 @@ public partial class ScanWindow
     {
         UninstallerStatusText.Say("Yüklü uygulamalar okunuyor...", "Reading installed apps...");
         var apps = await Task.Run(() => _uninstallerService.ListInstalledPrograms());
-        InstalledAppsGrid.ItemsSource = apps;
+        ShowInstalledApps(apps);
         UninstallerStatusText.Say($"{apps.Count} uygulama listelendi.", $"Loaded {apps.Count} app(s).");
     });
+
+    private IReadOnlyList<InstalledProgramEntry> _installedApps = [];
+
+    internal void ShowInstalledApps(IReadOnlyList<InstalledProgramEntry> apps)
+    {
+        _installedApps = apps;
+        InstalledAppsSearchBox.Visibility = apps.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        OnInstalledAppsSearchChanged(this, new RoutedEventArgs());
+    }
+
+    private void OnInstalledAppsSearchChanged(object sender, RoutedEventArgs args)
+    {
+        var q = InstalledAppsSearchBox.Text;
+        InstalledAppsGrid.ItemsSource = string.IsNullOrWhiteSpace(q)
+            ? _installedApps
+            : _installedApps.Where(a => SmartTriage.ContainsWords(q, a.DisplayName, a.Publisher, a.InstallLocation)).ToList();
+    }
 
     private void OnLaunchUninstallerClick(object sender, RoutedEventArgs args)
     {
@@ -1048,37 +1066,23 @@ public partial class ScanWindow
         _allCommands =
         [
             new(UiText.Pick("PC'mi Temizle", "Clean My PC"), () => OnHomeCleanClick(this, new RoutedEventArgs())),
-            new(UiText.Pick("Geri Al Merkezi", "Undo Center"), () => SwitchTab("undo")),
             new(UiText.Pick("Hızlı Tarama Başlat", "Quick Scan"), () => OnRequestRescanClick(this, new RoutedEventArgs())),
             new(UiText.Pick("Akıllı Bakım Denetimi", "Smart Care Audit"), () => { NavOverview.IsChecked = true; SwitchTab("overview"); OnSmartCareAuditClick(this, new RoutedEventArgs()); }),
             new(UiText.Pick("1-Tık Akıllı Bakım Uygula", "1-Click Smart Care Fix"), () => { NavOverview.IsChecked = true; SwitchTab("overview"); OnSmartCareFixClick(this, new RoutedEventArgs()); }),
             new(UiText.Pick("RAM Temizle", "Clean RAM"), () => OnCleanRamNowClick(this, new RoutedEventArgs())),
-            new(UiText.Pick("Windows Update Kalıntıları & Onarım", "Windows Update Remnants & Repair"), () => { NavCleanHub.IsChecked = true; SwitchTab("clean-repair"); }),
-            new(UiText.Pick("Disk & Çift Dosya Analizi", "Disk & Duplicates"), () => { NavCleanHub.IsChecked = true; SwitchTab("clean-disk"); }),
-            new(UiText.Pick("Başlangıç & Güvenlik Duvarı", "Startup & Firewall"), () => { NavSecurityHub.IsChecked = true; SwitchTab("pro-guard"); }),
-            new(UiText.Pick("Güvenlik Duvarı Engelleyici", "Firewall Blocker"), () => { NavSecurityHub.IsChecked = true; SwitchTab("pro-guard"); }),
             new(UiText.Pick("Kamera & Mikrofon İzleyici", "Camera & Mic Monitor"), () => { NavSecurityHub.IsChecked = true; SwitchTab("pro-privacy"); OnRefreshCamMicClick(this, new RoutedEventArgs()); }),
             new(UiText.Pick("Tarayıcı Eklenti Denetimi", "Browser Extensions"), () => { NavSecurityHub.IsChecked = true; SwitchTab("pro-privacy"); OnScanExtensionsClick(this, new RoutedEventArgs()); }),
-            new(UiText.Pick("Windows Gizlilik Kalkanı", "Privacy Shield"), () => { NavSecurityHub.IsChecked = true; SwitchTab("pro-privacy"); }),
             new(UiText.Pick("Revo Tipi Kaldırıcı", "Revo Uninstaller"), () => { NavCleanHub.IsChecked = true; SwitchTab("clean-apps"); OnLoadInstalledAppsClick(this, new RoutedEventArgs()); }),
-            new(UiText.Pick("Dosya Kilit Açıcı", "File Unlocker"), () => { NavCleanHub.IsChecked = true; SwitchTab("clean-unlock"); }),
             new(UiText.Pick("Winget Güncellemeleri", "Winget Updates"), () => { NavUpdatesHub.IsChecked = true; SwitchTab("updateshub"); SubUpdWinget.IsChecked = true; OnCheckWingetClick(this, new RoutedEventArgs()); }),
             new(UiText.Pick("Oyun Sunucusu Ping Testi", "Game Server Ping"), () => { NavSystemHub.IsChecked = true; SwitchTab("pro-net"); OnRunGamePingClick(this, new RoutedEventArgs()); }),
             new(UiText.Pick("LAN Cihaz Tarayıcı", "LAN Scanner"), () => { NavSystemHub.IsChecked = true; SwitchTab("pro-net"); OnScanLanClick(this, new RoutedEventArgs()); }),
             new(UiText.Pick("Disk Hız Testi", "Disk Benchmark"), () => { NavSystemHub.IsChecked = true; SwitchTab("pro-boot"); OnRunDiskBenchClick(this, new RoutedEventArgs()); }),
             new(UiText.Pick("Açılış Süresi Analizi", "Boot Analyzer"), () => { NavSystemHub.IsChecked = true; SwitchTab("pro-boot"); OnAnalyzeBootClick(this, new RoutedEventArgs()); }),
             new(UiText.Pick("Format Öncesi Yedek", "Pre-Format Backup"), () => { NavSystemHub.IsChecked = true; SwitchTab("pro-boot"); OnExportPreFormatClick(this, new RoutedEventArgs()); }),
-            new(UiText.Pick("Taranan Öğeler", "Scanned Items"), () => SwitchTab("evidence")),
-            new(UiText.Pick("3. Parti Yazılımlar", "3rd-Party Software"), () => SwitchTab("thirdparty")),
-            new(UiText.Pick("USB & Harici Sürücüler", "USB & External Drives"), () => SwitchTab("usb")),
-            new(UiText.Pick("Derin İnceleme", "Deep Inspect"), () => SwitchTab("deepinspect")),
-            new(UiText.Pick("İmza Kılavuzu", "Signature Guide"), () => SwitchTab("intel")),
-            new(UiText.Pick("Başlangıç Yöneticisi", "Startup Manager"), () => SwitchTab("startup")),
-            new(UiText.Pick("Derin PC Ayarları", "Deep PC Tweaks"), () => SwitchTab("deeptweaks")),
-            new(UiText.Pick("Appx Paketleri & Zamanlanmış Görevler", "Appx Packages & Scheduled Tasks"), () => SwitchTab("clean-apps")),
-            new(UiText.Pick("Tarama Geçmişi", "Scan History"), () => SwitchTab("history")),
+            new(UiText.Pick("Site Engelle (HOSTS)", "Block a Site (HOSTS)"), () => { SwitchTab("performance"); TxtHostsSite.BringIntoView(); TxtHostsSite.Focus(); }),
             new(UiText.Pick("Mini HUD Aç / Kapat", "Toggle Mini HUD"), ToggleMiniHud),
-            new(UiText.Pick("Güncellemeleri Denetle", "Check Updates"), () => OnOpenUpdateModalClick(this, new RoutedEventArgs()))
+            new(UiText.Pick("Güncellemeleri Denetle", "Check Updates"), () => OnOpenUpdateModalClick(this, new RoutedEventArgs())),
+            .. PageCommands()
         ];
         TxtCommandSearch.Text = string.Empty;
         CommandPaletteList.ItemsSource = _allCommands;
@@ -1088,6 +1092,57 @@ public partial class ScanWindow
         TxtCommandSearch.Focus();
     }
 
+    /// <summary>Every page, taken from the tabs themselves so that none can be forgotten.</summary>
+    internal IEnumerable<CommandPaletteItem> PageCommands()
+    {
+        yield return new(UiText.Pick("Ana Sayfa", "Home"), () => SwitchTab("overview"));
+        yield return new(UiText.Pick("Güncellemeler", "Updates"), () => SwitchTab("updateshub"), "driver sürücü windows update winget");
+        yield return new(UiText.Pick("Tema Stüdyosu", "Theme Studio"), () => SwitchTab("themestudio"), "renk görünüm color appearance");
+        foreach (var tab in new Panel[] { SubNavSecurity, SubNavClean, SubNavSystem }.SelectMany(p => p.Children.OfType<RadioButton>()))
+        {
+            if (tab.Tag is string tag) yield return new(tab.Content?.ToString() ?? tag, () => SwitchTab(tag), PageWords.GetValueOrDefault(tag, ""));
+        }
+    }
+
+    /// <summary>What people may call the things on a page, in both languages.</summary>
+    private static readonly Dictionary<string, string> PageWords = new()
+    {
+        ["findings"] = "risk şüpheli virüs suspicious virus izin listesi",
+        ["evidence"] = "kanıt evidence bütün kayıtlar all records",
+        ["thirdparty"] = "program yazılım software yayıncı publisher",
+        ["usb"] = "bellek stick flash aygıt device",
+        ["intel"] = "hile cheat tehdit threat bilgi",
+        ["securitycenter"] = "virüs antivirüs antivirus dışlama exclusion vault",
+        ["pro-guard"] = "firewall internet engelle block hosts yedek backup",
+        ["pro-privacy"] = "kamera mikrofon camera microphone eklenti extension telemetri telemetry",
+        ["anticheat"] = "anti-cheat hile valorant vanguard faceit secure boot tpm",
+        ["inspector"] = "dosya doğrula verify sha hash virustotal imza signature",
+        ["deepinspect"] = "ağ bağlantı network kernel driver sürücü işlem process memory bellek",
+        ["clean-guided"] = "temizlik önbellek cache geçici temp çöp junk",
+        ["clean-repair"] = "sfc dism onarım repair geri yükleme noktası restore point kalıntı remnants",
+        ["clean-disk"] = "büyük dosya large files çift duplicate depolama storage",
+        ["clean-apps"] = "program kaldır uninstall revo zamanlanmış görev scheduled task sağ tık context menu",
+        ["clean-unlock"] = "kilitli locked silinemiyor in use",
+        ["performance"] = "ram bellek güç planı power plan oyun modu game mode hags hosts telemetri telemetry dns gizlilik privacy",
+        ["startup"] = "açılış boot otomatik başlat autostart",
+        ["deeptweaks"] = "tweak optimizasyon optimize ince ayar",
+        ["undo"] = "geri yükle restore varsayılan default",
+        ["health"] = "sıcaklık temperature cpu gpu disk smart ssd",
+        ["fancontrol"] = "gpu ekran kartı soğutma cooling",
+        ["pro-net"] = "ping dns sunucu server cihaz device wifi",
+        ["pro-boot"] = "hız testi speed test benchmark format",
+        ["netgamediag"] = "mavi ekran blue screen çökme dns sürücü driver pil battery",
+        ["diff"] = "karşılaştır baseline fark",
+        ["history"] = "geçmiş rapor report izin listesi allowlist",
+    };
+
+    internal static List<CommandPaletteItem> FindCommands(IReadOnlyList<CommandPaletteItem> commands, string query) =>
+    [
+        // A name that matches comes before a page that only has something to do with it.
+        .. commands.Where(c => SmartTriage.ContainsWords(query, c.Title)),
+        .. commands.Where(c => !SmartTriage.ContainsWords(query, c.Title) && SmartTriage.ContainsWords(query, c.Title, c.Words))
+    ];
+
     private void CloseCommandPalette() => CommandPaletteOverlay.Visibility = Visibility.Collapsed;
 
     private void OnCommandSearchTextChanged(object sender, TextChangedEventArgs args)
@@ -1095,7 +1150,7 @@ public partial class ScanWindow
         var q = TxtCommandSearch.Text.Trim();
         var filtered = string.IsNullOrEmpty(q)
             ? _allCommands
-            : _allCommands.Where(c => c.Title.Contains(q, StringComparison.OrdinalIgnoreCase)).ToList();
+            : FindCommands(_allCommands, q);
         CommandPaletteList.ItemsSource = filtered;
         if (filtered.Count > 0) CommandPaletteList.SelectedIndex = 0;
     }
@@ -1105,11 +1160,13 @@ public partial class ScanWindow
         if (e.Key == Key.Down && CommandPaletteList.Items.Count > 0)
         {
             CommandPaletteList.SelectedIndex = Math.Min(CommandPaletteList.Items.Count - 1, CommandPaletteList.SelectedIndex + 1);
+            CommandPaletteList.ScrollIntoView(CommandPaletteList.SelectedItem);
             e.Handled = true;
         }
         else if (e.Key == Key.Up && CommandPaletteList.Items.Count > 0)
         {
             CommandPaletteList.SelectedIndex = Math.Max(0, CommandPaletteList.SelectedIndex - 1);
+            CommandPaletteList.ScrollIntoView(CommandPaletteList.SelectedItem);
             e.Handled = true;
         }
         else if (e.Key == Key.Enter && CommandPaletteList.SelectedItem is CommandPaletteItem item)
