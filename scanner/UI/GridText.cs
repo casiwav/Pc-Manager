@@ -6,7 +6,7 @@ using System.Windows.Media;
 namespace Fosheptic.Scanner.UI;
 
 /// <summary>
-/// Behaviour shared by all tables: text that does not fit ends in "…" and is shown in full when the pointer
+/// Behaviour shared by all tables: columns sort by value (<see cref="GridSort"/>), text that does not fit ends in "…" and is shown in full when the pointer
 /// rests on it, and the small result tables stay away until they have a result.
 /// </summary>
 internal static class GridText
@@ -19,6 +19,8 @@ internal static class GridText
         {
             if (child is DataGrid grid)
             {
+                GridSort.Attach(grid);
+
                 // Tables that grow with their rows have a height limit; the others fill their page and keep their place.
                 if (!double.IsPositiveInfinity(grid.MaxHeight))
                 {
@@ -27,6 +29,12 @@ internal static class GridText
                         Source = grid,
                         Converter = new BooleanToVisibilityConverter()
                     });
+                }
+
+                // The column that takes the remaining space would shrink to nothing in a small window; the table scrolls instead.
+                foreach (var column in grid.Columns)
+                {
+                    if (column.Width.IsStar && column.MinWidth < 120) column.MinWidth = 120;
                 }
 
                 foreach (var column in grid.Columns.OfType<DataGridTextColumn>())

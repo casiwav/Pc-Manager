@@ -41,4 +41,19 @@ jobs:
 
       - name: Verify publish & installer build
         shell: pwsh
-        run: ./scripts/Build-Release.ps1 -Version "1.0.0" -SkipTests -RequireInstaller
+        run: ./scripts/Build-Release.ps1 -Version "99.0.0" -SkipTests -RequireInstaller
+
+      # 99.0.0, so the app does not find a newer version of itself while it is being tested.
+      - name: Install, scan, open every page, undo and remove
+        shell: powershell
+        timeout-minutes: 12
+        run: ./scripts/Test-InstalledApp.ps1 -Setup (Get-ChildItem artifacts/release/Fosheptic-Setup-*.exe).FullName -Pictures smoke
+
+      - name: Keep the pictures
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: app-pictures
+          path: smoke
+          if-no-files-found: ignore
+          retention-days: 7

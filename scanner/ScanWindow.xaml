@@ -18,6 +18,7 @@
     <Window.Resources>
         <BooleanToVisibilityConverter x:Key="BoolToVis" />
         <local:PercentStringToDoubleConverter x:Key="PctStrConv" />
+        <ui:CellText x:Key="CellText" />
     </Window.Resources>
 
     <Grid x:Name="ScannerSurface" ClipToBounds="True" MouseMove="OnSurfaceMouseMove" MouseLeave="OnSurfaceMouseLeave">
@@ -1412,17 +1413,13 @@
                         </Grid.RowDefinitions>
 
                         <Border Grid.Row="0" Style="{StaticResource GlassCard}" Margin="0,0,0,10" Padding="14,10">
-                            <Grid>
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="*" />
-                                    <ColumnDefinition Width="Auto" />
-                                </Grid.ColumnDefinitions>
-                                <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,16,0">
+                            <StackPanel>
+                                <StackPanel Margin="0,0,0,8">
                                     <TextBlock Text="LOCAL SCAN STORAGE · GOLDEN BASELINE · CLI" FontSize="10.5" FontWeight="SemiBold" Foreground="#A3A3A3" />
                                     <TextBlock x:Name="HistoryStoragePathText" Text="" FontSize="11.5" FontFamily="Consolas" Foreground="#D4D4D4" TextTrimming="CharacterEllipsis" Margin="0,2,0,0" />
                                     <TextBlock Text="CLI Tip: FOSHEPTIC.exe --scan --export-json report.json --redact --diff-baseline" FontSize="10.5" FontFamily="Consolas" Foreground="#737373" TextWrapping="Wrap" Margin="0,2,0,0" />
                                 </StackPanel>
-                                <WrapPanel Grid.Column="1" HorizontalAlignment="Right" VerticalAlignment="Center">
+                                <WrapPanel>
                                     <Button Content="Set as Golden Baseline" Style="{StaticResource GhostButton}" Height="29" Padding="9,3" Click="OnSetGoldenBaselineClick" Margin="0,0,5,4" />
                                     <Button Content="Compare with Baseline" Style="{StaticResource GhostButton}" Height="29" Padding="9,3" Click="OnCompareGoldenBaselineClick" Margin="0,0,5,4" />
                                     <Button Content="Open Folder" Style="{StaticResource GhostButton}" Height="29" Padding="9,3" Click="OnOpenStorageFolderClick" Margin="0,0,5,4" />
@@ -1430,7 +1427,7 @@
                                     <Button Content="Compare" Style="{StaticResource GhostButton}" Height="29" Padding="9,3" Click="OnCompareSelectedHistoryClick" Margin="0,0,5,4" />
                                     <Button Content="Delete" Style="{StaticResource DangerButton}" Height="29" Padding="9,3" Click="OnDeleteSelectedHistoryClick" Margin="0,0,0,4" />
                                 </WrapPanel>
-                            </Grid>
+                            </StackPanel>
                         </Border>
 
                         <DataGrid x:Name="HistoryGrid" Grid.Row="1" Style="{StaticResource DarkDataGrid}"
@@ -1481,7 +1478,7 @@
                                 <ScrollViewer VerticalScrollBarVisibility="Auto">
                                     <StackPanel>
                                         <TextBlock x:Name="HistoryDetailTitle" Text="Click any saved scan above to preview its summary, collectors, and file location."
-                                                   FontSize="12.5" FontWeight="SemiBold" Foreground="#EDEDED" />
+                                                   FontSize="12.5" FontWeight="SemiBold" Foreground="#EDEDED" TextWrapping="Wrap" />
                                         <TextBlock x:Name="HistoryDetailSummary" Text="" FontSize="11.5" Foreground="#A3A3A3" TextWrapping="Wrap" Margin="0,4,0,0" />
                                         <TextBlock x:Name="HistoryDetailMeta" Text="" FontSize="10.5" FontFamily="Consolas" Foreground="#A3A3A3" TextWrapping="Wrap" Margin="0,5,0,0" />
                                     </StackPanel>
@@ -1531,10 +1528,14 @@
                                     <ColumnDefinition Width="Auto" />
                                 </Grid.ColumnDefinitions>
                                 <WrapPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,14,0">
-                                    <TextBlock x:Name="LblDiffBaseline" Text="Baseline Scan:" FontSize="12" Foreground="#A3A3A3" VerticalAlignment="Center" Margin="0,0,8,4" />
-                                    <ComboBox x:Name="DiffBaselineCombo" Style="{StaticResource DarkComboBox}" Width="220" Height="30" DisplayMemberPath="DisplayLabel" Margin="0,0,14,4" />
-                                    <TextBlock x:Name="LblDiffTarget" Text="Target Scan:" FontSize="12" Foreground="#A3A3A3" VerticalAlignment="Center" Margin="0,0,8,4" />
-                                    <ComboBox x:Name="DiffTargetCombo" Style="{StaticResource DarkComboBox}" Width="220" Height="30" DisplayMemberPath="DisplayLabel" Margin="0,0,12,4" />
+                                    <StackPanel Orientation="Horizontal">
+                                        <TextBlock x:Name="LblDiffBaseline" Text="Baseline Scan:" FontSize="12" Foreground="#A3A3A3" VerticalAlignment="Center" Margin="0,0,8,4" />
+                                        <ComboBox x:Name="DiffBaselineCombo" Style="{StaticResource DarkComboBox}" Width="220" Height="30" DisplayMemberPath="DisplayLabel" Margin="0,0,14,4" />
+                                    </StackPanel>
+                                    <StackPanel Orientation="Horizontal">
+                                        <TextBlock x:Name="LblDiffTarget" Text="Target Scan:" FontSize="12" Foreground="#A3A3A3" VerticalAlignment="Center" Margin="0,0,8,4" />
+                                        <ComboBox x:Name="DiffTargetCombo" Style="{StaticResource DarkComboBox}" Width="220" Height="30" DisplayMemberPath="DisplayLabel" Margin="0,0,12,4" />
+                                    </StackPanel>
                                 </WrapPanel>
                                 <Button x:Name="BtnRunDiff" Grid.Column="1" Content="Compare" Style="{StaticResource PrimaryButton}" Height="30" VerticalAlignment="Center" Click="OnCompareScansClick" />
                             </Grid>
@@ -2367,7 +2368,7 @@
                                     <DataGridTextColumn Header="LOCAL" Binding="{Binding LocalEndpoint}" Width="165" FontFamily="Consolas" />
                                     <DataGridTextColumn Header="REMOTE" Binding="{Binding RemoteEndpoint}" Width="165" FontFamily="Consolas" Foreground="#D4D4D4" />
                                     <DataGridTextColumn Header="STATE" Binding="{Binding State}" Width="110" FontFamily="Consolas" Foreground="#A3A3A3" />
-                                    <DataGridTextColumn Header="PID" Binding="{Binding Pid}" Width="65" FontFamily="Consolas" />
+                                    <DataGridTextColumn Header="PID" Binding="{Binding Pid}" Width="75" FontFamily="Consolas" />
                                     <DataGridTextColumn Header="PROCESS" Binding="{Binding ProcessName}" Width="165" FontWeight="SemiBold" />
                                     <DataGridTemplateColumn Header="CLASSIFICATION" Width="*">
                                         <DataGridTemplateColumn.CellTemplate>
@@ -2658,9 +2659,9 @@
                                     <TextBlock x:Name="DefenderStatusText" Text="Ready." FontSize="11.5" Foreground="#D4D4D4" TextWrapping="Wrap" Margin="0,0,0,8" />
                                     <DataGrid x:Name="DefenderExclusionsGrid" Style="{StaticResource DarkDataGrid}" AutoGenerateColumns="False" IsReadOnly="True" MaxHeight="320" SelectionMode="Extended">
                                         <DataGrid.Columns>
-                                            <DataGridTextColumn Header="CATEGORY" Binding="{Binding Category}" Width="120" />
+                                            <DataGridTextColumn Header="CATEGORY" Binding="{Binding Category, Converter={StaticResource CellText}}" Width="120" />
                                             <DataGridTextColumn Header="VALUE" Binding="{Binding Value}" Width="*" />
-                                            <DataGridTextColumn Header="SUSPICIOUS" Binding="{Binding IsSuspicious}" Width="95" />
+                                            <DataGridTextColumn Header="SUSPICIOUS" Binding="{Binding IsSuspicious, Converter={StaticResource CellText}}" Width="95" />
                                             <DataGridTextColumn Header="REASON" Binding="{Binding Reason}" Width="240" />
                                         </DataGrid.Columns>
                                     </DataGrid>
@@ -3303,7 +3304,7 @@
                                             <DataGridTextColumn Header="PID" Binding="{Binding Pid}" Width="80" />
                                             <DataGridTextColumn Header="PROCESS" Binding="{Binding ProcessName}" Width="200" />
                                             <DataGridTextColumn Header="TYPE" Binding="{Binding AppType}" Width="140" />
-                                            <DataGridTextColumn Header="PROTECTED" Binding="{Binding IsProtectedSystemProcess}" Width="*" />
+                                            <DataGridTextColumn Header="PROTECTED" Binding="{Binding IsProtectedSystemProcess, Converter={StaticResource CellText}}" Width="*" />
                                         </DataGrid.Columns>
                                     </DataGrid>
                                     <StackPanel Visibility="Collapsed">
@@ -3526,11 +3527,15 @@
                             <Border x:Name="FanCurveCard" Style="{StaticResource GlassCard}" Margin="0,0,0,14" Padding="18,16">
                                 <StackPanel>
                                     <Grid Margin="0,0,0,10">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
                                         <StackPanel>
                                             <TextBlock Text="Custom Temperature-to-Fan Curve" FontSize="14.5" FontWeight="SemiBold" Foreground="#FFFFFF" Margin="0,0,0,2" />
-                                            <TextBlock Text="5-point curve (30°C–95°C × 0%–100%) with ±2°C hysteresis and automatic 88°C → 100% emergency override." FontSize="11.5" Foreground="#A3A3A3" />
+                                            <TextBlock Text="5-point curve (30°C–95°C × 0%–100%) with ±2°C hysteresis and automatic 88°C → 100% emergency override." FontSize="11.5" Foreground="#A3A3A3" TextWrapping="Wrap" />
                                         </StackPanel>
-                                        <WrapPanel HorizontalAlignment="Right" VerticalAlignment="Center">
+                                        <WrapPanel Grid.Column="1" VerticalAlignment="Center" Margin="14,0,0,0">
                                             <Button Content="Silent" Style="{StaticResource CompactToolbarButton}" Tag="silent" Margin="0,0,6,0" Click="OnFanCurvePresetClick" />
                                             <Button Content="Balanced" Style="{StaticResource CompactToolbarButton}" Tag="balanced" Margin="0,0,6,0" Click="OnFanCurvePresetClick" />
                                             <Button Content="Aggressive" Style="{StaticResource CompactToolbarButton}" Tag="aggressive" Click="OnFanCurvePresetClick" />
