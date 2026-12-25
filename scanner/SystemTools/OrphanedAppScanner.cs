@@ -80,11 +80,20 @@ internal sealed class OrphanedAppScanner
 
     private readonly IReadOnlyList<(string RootCategory, string RootPath)>? _rootsOverride;
     private readonly IReadOnlyCollection<string>? _installedTokensOverride;
+    private readonly TimeSpan _unusedFor;
+
+    /// <summary>
+    /// A folder that changed more recently than this belongs to something that is still used, whether or not Windows
+    /// lists it: games from Steam, portable programs and command line tools never appear among the installed apps.
+    /// </summary>
+    internal static readonly TimeSpan DefaultUnusedFor = TimeSpan.FromDays(90);
 
     internal OrphanedAppScanner(
         IReadOnlyList<(string RootCategory, string RootPath)>? rootsOverride = null,
-        IReadOnlyCollection<string>? installedTokensOverride = null)
+        IReadOnlyCollection<string>? installedTokensOverride = null,
+        TimeSpan? unusedFor = null)
     {
+        _unusedFor = unusedFor ?? DefaultUnusedFor;
         _rootsOverride = rootsOverride;
         _installedTokensOverride = installedTokensOverride;
     }
@@ -96,13 +105,15 @@ internal sealed class OrphanedAppScanner
             ? BuildNormalizedTokenSet(_installedTokensOverride)
             : ReadInstalledAppTokens();
 
-        return ScanRoots(roots, installedTokens);
+        return ScanRoots(roots, installedTokens, _unusedFor);
     }
 
     internal static List<OrphanCandidate> ScanRoots(
         IEnumerable<(string RootCategory, string RootPath)> roots,
-        HashSet<string> installedNormalizedTokens)
+        HashSet<string> installedNormalizedTokens,
+        TimeSpan unusedFor)
     {
+        var usedSince = DateTimeOffset.UtcNow - unusedFor;
         var results = new List<OrphanCandidate>();
         var seenPaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
@@ -145,6 +156,7 @@ internal sealed class OrphanedAppScanner
                         var lastWrite = info.LastWriteTimeUtc == DateTime.MinValue
                             ? DateTimeOffset.UtcNow
                             : new DateTimeOffset(DateTime.SpecifyKind(info.LastWriteTimeUtc, DateTimeKind.Utc));
+                        if (lastWrite > usedSince) continue;
                         results.Add(new OrphanCandidate(
                             dir,
                             0,
@@ -160,12 +172,13 @@ internal sealed class OrphanedAppScanner
                     var modified = latestWriteUtc > DateTime.MinValue
                         ? new DateTimeOffset(DateTime.SpecifyKind(latestWriteUtc, DateTimeKind.Utc))
                         : new DateTimeOffset(DateTime.SpecifyKind(info.LastWriteTimeUtc, DateTimeKind.Utc));
+                    if (modified > usedSince) continue;
 
                     results.Add(new OrphanCandidate(
                         dir,
                         sizeBytes,
                         modified,
-                        UiText.Pick($"Kurulu bir program ya da yayıncıyla eşleşmiyor ({category})", $"No matching installed application or publisher found in HKLM/HKCU Uninstall keys ({category})"))
+                        UiText.Pick($"Kurulu bir programla eşleşmiyor ve uzun süredir değişmedi ({category})", $"Matches no installed program and has not changed for a long time ({category}, Uninstall keys)"))
                     {
                         FolderName = folderName,
                         RootCategory = category
@@ -376,8 +389,46 @@ internal sealed class OrphanedAppScanner
         ReadUninstallHive(Registry.LocalMachine, uninstallPath, tokens);
         ReadUninstallHive(Registry.LocalMachine, wowUninstallPath, tokens);
         ReadUninstallHive(Registry.CurrentUser, uninstallPath, tokens);
+        AddStoreApps(tokens);
+        AddGames(tokens);
 
         return tokens;
+    }
+
+    /// <summary>Store and MSIX apps, such as Claude or WhatsApp, are not in the uninstall list.</summary>
+    private static void AddStoreApps(HashSet<string> tokens)
+    {
+        try
+        {
+            using var packages = Registry.CurrentUser.OpenSubKey(
+                @"Software\Classes\Local Settings\Software\Microsoft\Windows\CurrentVersion\AppModel\Repository\Packages");
+            foreach (var fullName in packages?.GetSubKeyNames() ?? [])
+                AddTokenAndParts(StoreAppName(fullName), tokens);
+        }
+        catch (Exception ex) when (ex is System.Security.SecurityException or IOException or UnauthorizedAccessException)
+        {
+            // The list only gets longer without these names; nothing is deleted by itself.
+        }
+    }
+
+    /// <summary>"Claude_1.2.0.0_x64__pzs8sxrjxfjjc" is the app "Claude".</summary>
+    internal static string StoreAppName(string packageFullName) => packageFullName.Split('_')[0];
+
+    private static void AddGames(HashSet<string> tokens)
+    {
+        foreach (var (_, folder) in CheatRemnantCleaner.DiscoverGameFolders())
+        {
+            try
+            {
+                AddTokenAndParts(Path.GetFileName(folder), tokens);
+                foreach (var game in Directory.EnumerateDirectories(folder))
+                    AddTokenAndParts(Path.GetFileName(game), tokens);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                // A library on a drive that is not connected.
+            }
+        }
     }
 
     private static void ReadUninstallHive(RegistryKey hive, string subKeyPath, HashSet<string> tokens)

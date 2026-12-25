@@ -147,7 +147,8 @@ public sealed class SystemSuiteFeaturesTests
 
             var scanner = new OrphanedAppScanner(
                 rootsOverride: [("LocalAppData", localMock)],
-                installedTokensOverride: ["InstalledAppSuite"]);
+                installedTokensOverride: ["InstalledAppSuite"],
+                unusedFor: TimeSpan.Zero);
 
             var orphans = scanner.ScanOrphans();
             Assert.Single(orphans);

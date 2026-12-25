@@ -191,6 +191,17 @@ internal sealed partial class WindowsAntiCheatEnvironment : IAntiCheatEnvironmen
         return (false, "TPM 2.0 not detected or access denied.");
     }
 
+    /// <summary>Null when this Windows version cannot tell.</summary>
+    internal static bool? ReadKernelDmaProtection()
+    {
+        const int systemDmaGuardPolicyInformation = 202;
+        return NtQuerySystemInformation(systemDmaGuardPolicyInformation, out var enabled, sizeof(byte), IntPtr.Zero) == 0 ? enabled != 0 : null;
+    }
+
+    [DllImport("ntdll.dll")]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    private static extern int NtQuerySystemInformation(int infoClass, out byte info, int length, IntPtr returned);
+
     public (bool VbsRunning, bool HvciRunning, bool KernelDmaEnabled, string VbsHvciDetail, string KernelDmaDetail) QueryDeviceGuardAndDma()
     {
         var vbsRunning = false;
@@ -207,7 +218,7 @@ internal sealed partial class WindowsAntiCheatEnvironment : IAntiCheatEnvironmen
         {
             using var searcher = new System.Management.ManagementObjectSearcher(
                 @"\\.\root\Microsoft\Windows\DeviceGuard",
-                "SELECT VirtualizationBasedSecurityStatus, SecurityServicesRunning, AvailableSecurityProperties FROM Win32_DeviceGuard");
+                "SELECT VirtualizationBasedSecurityStatus, SecurityServicesRunning FROM Win32_DeviceGuard");
             foreach (var obj in searcher.Get())
             {
                 var vbsStatus = Convert.ToInt32(obj["VirtualizationBasedSecurityStatus"] ?? 0);
@@ -216,12 +227,6 @@ internal sealed partial class WindowsAntiCheatEnvironment : IAntiCheatEnvironmen
                 if (obj["SecurityServicesRunning"] is uint[] running)
                 {
                     hvciRunning = running.Contains(2u);
-                }
-
-                if (obj["AvailableSecurityProperties"] is uint[] avail && avail.Contains(7u))
-                {
-                    dmaEnabled = true;
-                    dmaDetail = "Kernel DMA Protection supported/active (DeviceGuard property 7).";
                 }
 
                 vbsDetail = $"VBS Status={vbsStatus} (2=Running), HVCI={(hvciRunning ? "Running" : "Off")}.";
@@ -251,25 +256,11 @@ internal sealed partial class WindowsAntiCheatEnvironment : IAntiCheatEnvironmen
                 vbsDetail += " HVCI configured in registry (Enabled=1).";
         }
 
-        // Check Kernel DMA Protection policy/state in registry
-        var (dmaPolicyExists, dmaPolicyVal) = ReadLocalMachineRegistry(
-            @"SOFTWARE\Policies\Microsoft\Windows\Kernel DMA Protection",
-            "DeviceEnumerationPolicy");
-        if (dmaPolicyExists && Convert.ToInt32(dmaPolicyVal) is 0 or 1)
+        // Windows' own answer, the one msinfo32 shows. Registry policies only say what should happen on a PC that has it.
+        if (ReadKernelDmaProtection() is { } dma)
         {
-            dmaEnabled = true;
-            dmaDetail = $"Kernel DMA Protection policy active (DeviceEnumerationPolicy={dmaPolicyVal}).";
-        }
-        else if (!dmaEnabled)
-        {
-            var (allowedExists, _) = ReadLocalMachineRegistry(
-                @"SYSTEM\CurrentControlSet\Control\DmaSecurity",
-                "AllowedBuses");
-            if (allowedExists)
-            {
-                dmaEnabled = true;
-                dmaDetail = "Kernel DMA Protection AllowedBuses registry key present.";
-            }
+            dmaEnabled = dma;
+            dmaDetail = dma ? "Kernel DMA Protection is on." : "Kernel DMA Protection is off.";
         }
 
         return (vbsRunning, hvciRunning, dmaEnabled, vbsDetail, dmaDetail);

@@ -1939,7 +1939,7 @@
                                         </Grid.ColumnDefinitions>
                                         <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,16,0">
                                             <TextBlock Text="ORPHANED APP &amp; UNINSTALL LEFTOVER SCANNER" FontSize="11.5" FontWeight="SemiBold" Foreground="#A3A3A3" />
-                                            <TextBlock x:Name="OrphanSummaryText" Text="Safe preview of leftover AppData/ProgramData folders. Deletion moves items to the Windows Recycle Bin (never permanent-delete; OS/vendor folders strictly protected)." FontSize="11" Foreground="#A3A3A3" TextWrapping="Wrap" Margin="0,2,0,0" />
+                                            <TextBlock x:Name="OrphanSummaryText" Text="Folders that match no installed program, Store app or game and have not changed for 90 days. A program that needs no installation can still own one, so look before you delete. Nothing is erased for good; it goes to the Recycle Bin." FontSize="11" Foreground="#A3A3A3" TextWrapping="Wrap" Margin="0,2,0,0" />
                                         </StackPanel>
                                         <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
                                             <Button Content="Scan Leftovers" Style="{StaticResource GhostButton}" Height="30" Margin="0,0,6,0" Click="OnScanOrphansClick" />
