@@ -197,20 +197,13 @@ internal sealed partial class QuickScan
                 var name = SafeName(processName);
                 if (name is null) continue;
 
-                string? processPath = null;
-                try
+                var processPath = ProcessPath.Of(process.Id);
+                if (processPath is null)
                 {
-                    var path = process.MainModule?.FileName;
-                    if (!string.IsNullOrWhiteSpace(path) && path.Length <= 512 && !path.Any(char.IsControl))
-                        processPath = path;
-                }
-                catch (Exception error) when (error is Win32Exception or InvalidOperationException)
-                {
-                    limited = true;
+                    if (!ProcessPath.IsKernelPart(process.Id, processName)) limited = true;
                     continue;
                 }
-
-                if (processPath is null) continue;
+                if (processPath.Length > 512 || processPath.Any(char.IsControl)) continue;
 
                 var isWindowsSys = FileTrust.IsWindowsSystemDirectoryPath(processPath);
                 if (!isWindowsSys)

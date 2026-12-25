@@ -30,7 +30,10 @@ internal sealed record DualUseToolEntry(
 internal sealed record ManualGuideStep(
     string Id,
     string Title,
-    string Description);
+    string Description)
+{
+    public string CopyLabel => UI.UiText.Pick("Kopyala", "Copy");
+}
 
 internal sealed record VerificationCommands(
     string? ExplorerCommand,
