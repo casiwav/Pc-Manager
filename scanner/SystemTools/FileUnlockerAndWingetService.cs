@@ -360,9 +360,17 @@ internal sealed class FileUnlockerAndWingetService
         if (string.IsNullOrWhiteSpace(wingetPath) || !File.Exists(wingetPath))
             return (-1, string.Empty, "winget.exe not found in WindowsApps.");
 
+        using var alias = WingetAlias.Open(wingetPath);
+        if (alias is null)
+        {
+            return (-1, string.Empty, UiText.Pick(
+                "winget dosyası Microsoft'un kısayolu değil; güvenlik için çalıştırılmadı.",
+                "The winget file is not Microsoft's link, so it was not run."));
+        }
+
         var psi = new ProcessStartInfo
         {
-            FileName = wingetPath,
+            FileName = alias.Path,
             UseShellExecute = false,
             RedirectStandardOutput = true,
             RedirectStandardError = true,
