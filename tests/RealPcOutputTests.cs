@@ -92,6 +92,26 @@ public sealed class RealPcOutputTests : IDisposable
         Assert.Equal("Windows Update Download Cache", CleanNames.Show("Windows Update Download Cache"));
     }
 
+    [Theory]
+    [InlineData(0, "Bilinmiyor")]
+    [InlineData(92832.2, "Bilinmiyor")]
+    [InlineData(512, "En çok 512 MB")]
+    public void Update_size_is_only_shown_when_it_means_something(double mb, string expected)
+    {
+        UiText.Lang = "tr";
+        Assert.Equal(expected, new PendingWindowsUpdateEntry("KB", "KB1", mb, false).SizeText.Replace(".0", "").Replace(",0", ""));
+    }
+
+    [Fact]
+    public void Driver_updates_are_named_as_drivers()
+    {
+        UiText.Lang = "tr";
+        PendingWindowsUpdateEntry update = new("Windows", "KB1", 1, false), driver = new("Realtek", "", 0, false, IsDriver: true);
+        Assert.Equal("Sürücü: Realtek", driver.DisplayTitle);
+        Assert.Equal("Bekleyen Windows güncellemesi: 2 (1 sürücü).", DriverAndWindowsUpdateService.Summarize([update, driver]));
+        Assert.Equal("Bekleyen Windows güncellemesi: 1.", DriverAndWindowsUpdateService.Summarize([update]));
+    }
+
     private void Locale(string name, string json)
     {
         var folder = Directory.CreateDirectory(Path.Combine(_folder, "_locales", name)).FullName;

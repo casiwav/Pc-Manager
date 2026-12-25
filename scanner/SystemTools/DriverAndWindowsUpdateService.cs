@@ -24,7 +24,19 @@ internal sealed record PendingWindowsUpdateEntry(
     string Title,
     string KbArticle,
     double SizeMb,
-    bool IsMandatory);
+    bool IsMandatory,
+    bool IsDriver = false)
+{
+    // Windows reports the total of every file an update could need, for every PC. For some updates that is 90 GB,
+    // while the real download is a few hundred MB, so a size like that says nothing.
+    private const double LargestBelievableMb = 20 * 1024;
+
+    internal string SizeText => SizeMb is <= 0 or > LargestBelievableMb
+        ? UiText.Pick("Bilinmiyor", "Unknown")
+        : UiText.Pick($"En çok {ShellHelpers.FormatBytes((long)(SizeMb * 1024 * 1024))}", $"Up to {ShellHelpers.FormatBytes((long)(SizeMb * 1024 * 1024))}");
+
+    internal string DisplayTitle => IsDriver ? UiText.Pick($"Sürücü: {Title}", $"Driver: {Title}") : Title;
+}
 
 internal sealed record WindowsUpdateCheckResult(
     bool Success,
@@ -284,6 +296,16 @@ internal sealed class DriverAndWindowsUpdateService
             .ToList();
     }
 
+    internal static string Summarize(IReadOnlyList<PendingWindowsUpdateEntry> updates)
+    {
+        var drivers = updates.Count(u => u.IsDriver);
+        return updates.Count == 0
+            ? UiText.Pick("Windows güncel, bekleyen güncelleme yok.", "Windows is up to date, no updates are waiting.")
+            : drivers == 0
+                ? UiText.Pick($"Bekleyen Windows güncellemesi: {updates.Count}.", $"Windows updates waiting: {updates.Count}.")
+                : UiText.Pick($"Bekleyen Windows güncellemesi: {updates.Count} ({drivers} sürücü).", $"Windows updates waiting: {updates.Count} ({drivers} drivers).");
+    }
+
     private static WindowsUpdateCheckResult CheckWindowsUpdatesCore(CancellationToken ct)
     {
         if (!OperatingSystem.IsWindows())
@@ -316,7 +338,7 @@ internal sealed class DriverAndWindowsUpdateService
                 BindingFlags.InvokeMethod,
                 null,
                 searcher,
-                ["IsInstalled=0 and Type='Software' and IsHidden=0"]);
+                ["IsInstalled=0 and IsHidden=0"]);
 
             if (searchResult is null)
                 return new WindowsUpdateCheckResult(false, 0, [], UiText.Pick("Windows Update araması sonuç vermedi.", "Windows Update search returned no result."));
@@ -346,6 +368,10 @@ internal sealed class DriverAndWindowsUpdateService
                         upd.GetType().InvokeMember("IsMandatory", BindingFlags.GetProperty, null, upd, null) ?? false,
                         CultureInfo.InvariantCulture);
 
+                    var isDriver = Convert.ToInt32(
+                        upd.GetType().InvokeMember("Type", BindingFlags.GetProperty, null, upd, null) ?? 1,
+                        CultureInfo.InvariantCulture) == 2;
+
                     var kbArticle = string.Empty;
                     kbCollection = upd.GetType().InvokeMember("KBArticleIDs", BindingFlags.GetProperty, null, upd, null);
                     if (kbCollection is not null)
@@ -361,7 +387,7 @@ internal sealed class DriverAndWindowsUpdateService
                         }
                     }
 
-                    list.Add(new PendingWindowsUpdateEntry(title, kbArticle, sizeMb, isMandatory));
+                    list.Add(new PendingWindowsUpdateEntry(title, kbArticle, sizeMb, isMandatory, isDriver));
                 }
                 finally
                 {
@@ -370,10 +396,7 @@ internal sealed class DriverAndWindowsUpdateService
                 }
             }
 
-            var summary = list.Count == 0
-                ? UiText.Pick("Windows güncel, bekleyen güncelleme yok.", "Windows is up to date (0 pending software updates).")
-                : UiText.Pick($"Bekleyen Windows güncellemesi: {list.Count}.", $"Found {list.Count} pending Windows update(s).");
-            return new WindowsUpdateCheckResult(true, list.Count, list, summary);
+            return new WindowsUpdateCheckResult(true, list.Count, list, Summarize(list));
         }
         catch (OperationCanceledException)
         {
