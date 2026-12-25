@@ -681,14 +681,14 @@
                                                 </Border>
                                                 <Border Background="#0E0E12" BorderBrush="#26262C" BorderThickness="1" CornerRadius="8" Padding="10,8" Margin="0,0,6,0">
                                                     <StackPanel>
-                                                        <TextBlock x:Name="LblKpiIndicators" Text="ANOMALIES" FontSize="9.5" FontWeight="SemiBold" Foreground="#A3A3A3" TextWrapping="Wrap" />
+                                                        <TextBlock x:Name="LblKpiIndicators" Text="TO CHECK" FontSize="9.5" FontWeight="SemiBold" Foreground="#A3A3A3" TextWrapping="Wrap" />
                                                         <TextBlock x:Name="KpiIndicators" Text="0" FontSize="19" FontWeight="Bold" FontFamily="Consolas" Foreground="#F4F4F5" Margin="0,3,0,1" />
-                                                        <TextBlock x:Name="KpiDirectMatchesNote" Text="Suspicious: 0" FontSize="10" Foreground="#737373" TextWrapping="Wrap" />
+                                                        <TextBlock x:Name="KpiDirectMatchesNote" Text="Notes: 0" FontSize="10" Foreground="#737373" TextWrapping="Wrap" />
                                                     </StackPanel>
                                                 </Border>
                                                 <Border Background="#0E0E12" BorderBrush="#26262C" BorderThickness="1" CornerRadius="8" Padding="10,8" Margin="0,0,6,0">
                                                     <StackPanel>
-                                                        <TextBlock x:Name="LblKpiCollectors" Text="COLLECTORS" FontSize="9.5" FontWeight="SemiBold" Foreground="#A3A3A3" TextWrapping="Wrap" />
+                                                        <TextBlock x:Name="LblKpiCollectors" Text="SOURCES" FontSize="9.5" FontWeight="SemiBold" Foreground="#A3A3A3" TextWrapping="Wrap" />
                                                         <TextBlock x:Name="KpiCollectors" Text="0/20" FontSize="19" FontWeight="Bold" FontFamily="Consolas" Foreground="#F4F4F5" Margin="0,3,0,1" />
                                                         <TextBlock x:Name="LblKpiCollectorsSub" Text="Local sources" FontSize="10" Foreground="#737373" TextWrapping="Wrap" />
                                                     </StackPanel>

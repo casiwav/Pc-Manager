@@ -576,6 +576,7 @@ internal static class UiLocalizer
         ("SCAN SUMMARY & DESKTOP CONTROLS", "TARAMA ÖZETİ & MASAÜSTÜ KONTROLLERİ"),
         ("ANOMALIES", "ANOMALİ"),
         ("Suspicious: 0", "Şüpheli: 0"),
+        ("Notes: 0", "Not: 0"),
         ("Local sources", "Yerel kaynak"),
         ("Top Desktop Bar: On", "Üst Masaüstü Çubuğu: Açık"),
         ("Mini Game HUD", "Mini Oyun HUD"),
