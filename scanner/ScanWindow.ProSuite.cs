@@ -32,7 +32,12 @@ public partial class ScanWindow
     private bool _proSuiteLoaded;
     private IReadOnlyList<CommandPaletteItem> _allCommands = [];
 
-    internal sealed record CommandPaletteItem(string Title, Action Execute, string Words = "");
+    internal sealed record CommandPaletteItem(string Title, Action Execute, string Words = "")
+    {
+        /// <summary>What a screen reader says for the row.</summary>
+        public override string ToString() => Title;
+    }
+
     private sealed record UpdateRemnantRowVm(string Name, string SizeText, int FileCount, string Path, UpdateRemnantTarget Raw);
     private sealed record GuardResultRowVm(string Kind, string Target, string Detail, StartupGuardItem? StartupItem = null);
     private sealed record CamMicRowVm(

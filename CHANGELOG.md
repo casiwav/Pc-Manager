@@ -54,7 +54,7 @@
 - **The allowlist works at once**: a finding you allow leaves the list right away instead of at the next scan, and comes back when you remove the rule.
 - **Block a site**: the HOSTS table can take new lines and drop old ones now. It no longer lists Windows' own sample lines as rules that are off, and switching the language no longer throws away lines you had not saved.
 - **Results follow the language**: what a tool wrote on the page changes with the language button too.
-- **Fewer notes, a clearer number**: unsigned files in the temporary folder are one note instead of one each, and the home page counts what needs checking instead of every note.
+- **Fewer notes, a clearer number**: programs in the temporary folder, deleted program files and other everyday traces are one note each kind instead of one per file, and the home page counts what needs checking instead of every note.
 - **"Unsigned" means checked**: everything without a signature on record was called "Unsigned", even Steam or a USB device. The scan now reads the signature of programs in the history lists when they are still there, and the rest says "Not checked". On a test PC 432 "unsigned" records became 35.
 - **Badge columns can be sorted**: Severity, Status and Classification react to a click on their header now; severity goes by importance, not by letter. Screen readers read a table row as its cells instead of program code.
 - **Protected Windows processes are read properly**: csrss, lsass, antivirus and anti-cheat processes were shown as "Unsigned" because their file could not be read. The app now reads the file name in a way Windows allows, and says "Not readable" when it really cannot. Programs posing as system files behind such a wall are found too.
@@ -93,7 +93,7 @@
 - **İzin listesi hemen etkili**: izin verdiğin bulgu bir sonraki taramayı beklemeden listeden çıkıyor, kuralı kaldırınca geri geliyor.
 - **Site engelleme**: HOSTS tablosuna artık satır eklenip silinebiliyor. Windows'un kendi örnek satırları kapalı kural gibi görünmüyor ve dil değiştirmek kaydetmediğin satırları silmiyor.
 - **Sonuç yazıları dile uyuyor**: bir aracın sayfaya yazdığı sonuç da dil düğmesiyle birlikte değişiyor.
-- **Daha az not, daha açık sayı**: geçici klasördeki imzasız dosyalar tek tek değil, tek bir notta gösteriliyor; ana sayfa da her notu değil, kontrol edilmesi gerekenleri sayıyor.
+- **Daha az not, daha açık sayı**: geçici klasördeki programlar, silinen program dosyaları ve benzeri olağan izler dosya başına değil, tür başına tek notta gösteriliyor; ana sayfa da her notu değil, kontrol edilmesi gerekenleri sayıyor.
 - **"İmzasız" artık kontrol edilmiş demek**: imza bilgisi olmayan her şeye, Steam'e ya da bir USB aygıtına bile "İmzasız" deniyordu. Tarama artık geçmiş listelerindeki programların imzasını, dosya hâlâ yerindeyse okuyor; geri kalanı "Kontrol edilmedi" diyor. Bir deneme bilgisayarında 432 "imzasız" kayıt 35'e indi.
 - **Rozetli sütunlar sıralanabiliyor**: Seviye, Durum ve Sınıflandırma başlıklarına tıklamak artık işe yarıyor; seviye harfe göre değil önemine göre sıralanır. Ekran okuyucular tablo satırını program kodu olarak değil hücreleriyle okuyor.
 - **Korumalı Windows işlemleri doğru okunuyor**: csrss, lsass, antivirüs ve anti-cheat işlemleri, dosyaları okunamadığı için "İmzasız" görünüyordu. Uygulama dosya adını artık Windows'un izin verdiği yoldan okuyor, gerçekten okuyamazsa "Okunamadı" diyor. Sistem dosyası taklidi yapan korumalı programlar da artık bulunuyor.
