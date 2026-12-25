@@ -298,7 +298,7 @@ public partial class ScanWindow
                                 res.TargetPath,
                                 Path.GetFileName(res.TargetPath),
                                 m.RuleName,
-                                m.Severity.ToString(),
+                                CellText.Of(m.Severity),
                                 string.Join(", ", m.MatchedIndicators),
                                 res.TrustStatus ?? "—"));
                         }
@@ -577,7 +577,7 @@ public partial class ScanWindow
     private void RefreshRollbackLogList()
     {
         var entries = CheatRemnantCleaner.LoadRollbackLog()
-            .Select(r => new RemnantRollbackRowVm(r.RollbackId, r.Mode.ToString(), r.OriginalPath, r.RemovedAt.LocalDateTime.ToString("g"), r.Restored ? UiText.Pick("Evet", "Yes") : UiText.Pick("Hayır", "No")))
+            .Select(r => new RemnantRollbackRowVm(r.RollbackId, CellText.Of(r.Mode), r.OriginalPath, r.RemovedAt.LocalDateTime.ToString("g"), r.Restored ? UiText.Pick("Evet", "Yes") : UiText.Pick("Hayır", "No")))
             .ToList();
         AcRollbackGrid.ItemsSource = entries;
     }
@@ -1070,9 +1070,8 @@ public partial class ScanWindow
     {
         if (_netGameLoaded) return;
         _netGameLoaded = true;
-        GamePowerPlanCombo.ItemsSource = Enum.GetValues<PowerPlanPreset>();
         var cfg = _gameMode.LoadConfig();
-        GamePowerPlanCombo.SelectedItem = cfg.TargetPowerPlan;
+        ShowPowerPlans(cfg.TargetPowerPlan);
         ChkGameThrottleBg.IsChecked = cfg.ThrottleBackgroundApps;
         GameWatchExesBox.Text = string.Join(", ", cfg.WatchExecutables);
 
@@ -1081,6 +1080,12 @@ public partial class ScanWindow
         if (NetAdapterCombo.Items.Count > 0) NetAdapterCombo.SelectedIndex = 0;
 
         RefreshPowerAndBatteryInfo();
+    }
+
+    private void ShowPowerPlans(PowerPlanPreset selected)
+    {
+        GamePowerPlanCombo.ItemsSource = PowerPlanChoice.All;
+        GamePowerPlanCombo.SelectedItem = new PowerPlanChoice(selected);
     }
 
     private void OnGameWatcherToggled(object sender, RoutedEventArgs args)
@@ -1107,7 +1112,7 @@ public partial class ScanWindow
         var exes = GameWatchExesBox.Text
             .Split([',', ';'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
             .ToList();
-        var plan = GamePowerPlanCombo.SelectedItem is PowerPlanPreset p ? p : PowerPlanPreset.HighPerformance;
+        var plan = (GamePowerPlanCombo.SelectedItem as PowerPlanChoice)?.Plan ?? PowerPlanPreset.HighPerformance;
         var existing = _gameMode.LoadConfig();
         _gameMode.SaveConfig(new GameModeConfig(exes, plan, ChkGameThrottleBg.IsChecked == true, existing.ProcessRules));
         ShowToast(UiText.Pick("Oyun Modu yapılandırması kaydedildi.", "Game Mode config saved."));
@@ -1129,9 +1134,10 @@ public partial class ScanWindow
         var batText = bat.HasBattery
             ? $"{bat.DeviceName} ({bat.HealthPercent?.ToString("0.0") ?? "—"}%, {bat.EstimatedChargeRemainingPercent?.ToString() ?? "—"}%)"
             : UiText.Pick("Pil yok (Masaüstü)", "No battery (Desktop)");
+        var size = hib.FileSizeBytes > 0 ? $" ({FormatSize(hib.FileSizeBytes)})" : string.Empty;
         PowerBatteryStatusText.Text = UiText.Pick(
-            $"Pil: {batText} | Hazırda Beklet: {(hib.IsEnabled ? "Açık" : "Kapalı")} ({FormatSize(hib.FileSizeBytes)})",
-            $"Battery: {batText} | Hibernation: {(hib.IsEnabled ? "Enabled" : "Disabled")} ({FormatSize(hib.FileSizeBytes)})");
+            $"Pil: {batText} | Hazırda Beklet: {(hib.IsEnabled ? "Açık" : "Kapalı")}{size}",
+            $"Battery: {batText} | Hibernation: {(hib.IsEnabled ? "Enabled" : "Disabled")}{size}");
     }
 
     private void OnToggleHibernationClick(object sender, RoutedEventArgs args)

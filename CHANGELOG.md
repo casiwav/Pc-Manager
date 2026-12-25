@@ -24,6 +24,9 @@
 - **Is this PC ready for my games?** The anti-cheat page says in plain words what Valorant, FACEIT, Battlefield 6, Call of Duty and others still need, and no longer calls memory integrity a must for everyone. DMA protection and graphics card memory are read correctly.
 - **No alarm about Windows itself**: a WMI entry that every Windows has was listed as suspicious and could be deleted. It is now recognised and protected. The crash list names the program that crashed.
 - **Defender off is said out loud**: on a PC where Defender is switched off the scan only reported "check did not finish". It now says that antivirus protection is off.
+- **Tables sort properly**: a click on "Size" now puts 2 GB above 900 KB. Durations, dates and versions are sorted by value too, and a refreshed table keeps your order.
+- **Small windows**: the header of Scan History, the fan curve text and the last column of tables no longer collapse.
+- **Words instead of codes**: "High performance", "Yes" and "Windows 11 Pro 26H2" instead of "HighPerformance", "True" and "Microsoft Windows NT 10.0". Sizes use a decimal comma in Turkish.
 - **Error log at hand**: if something went wrong, the update window has a button that shows the error log. An error in one tool no longer makes a running scan look finished.
 - **Security**: edited quarantine records and setting backups can no longer make the app write to the Windows folder, delete another file or change unrelated registry values. A quarantined file that came from the Windows folder is given back on the desktop.
 
@@ -49,6 +52,9 @@
 - **Bilgisayarım oyunlarıma hazır mı?** Hile koruması sayfası Valorant, FACEIT, Battlefield 6, Call of Duty ve diğerleri için neyin eksik olduğunu açıkça söylüyor; Bellek Bütünlüğü'nü artık herkese zorunlu göstermiyor. DMA koruması ve ekran kartı belleği doğru okunuyor.
 - **Windows'un kendisi için alarm yok**: her Windows'ta bulunan bir WMI kaydı şüpheli gösteriliyor ve silinebiliyordu. Artık tanınıyor ve korunuyor. Çökme listesi hangi programın çöktüğünü yazıyor.
 - **Defender kapalıysa açıkça söyleniyor**: Defender'ın kapatıldığı bilgisayarlarda tarama yalnızca "kontrol tamamlanamadı" diyordu. Artık antivirüs korumasının kapalı olduğunu söylüyor.
+- **Tablolar doğru sıralanıyor**: "Boyut" başlığına tıklayınca artık 2 GB, 900 KB'ın üstünde. Süreler, tarihler ve sürümler de değerine göre sıralanıyor; yenilenen tablo seçtiğin sırayı koruyor.
+- **Küçük pencereler**: Tarama Geçmişi'nin başlığı, fan eğrisinin açıklaması ve tabloların son sütunu artık ezilmiyor.
+- **Kod yerine kelime**: "HighPerformance", "True" ve "Microsoft Windows NT 10.0" yerine "Yüksek performans", "Evet" ve "Windows 11 Pro 26H2". Boyutlar Türkçede virgülle yazılıyor.
 - **Hata kaydı elinin altında**: bir şey ters gittiyse güncelleme penceresinde hata kaydını gösteren bir düğme var. Bir araçtaki hata artık süren taramayı bitmiş gibi göstermiyor.
 - **Güvenlik**: değiştirilmiş karantina kayıtları ve ayar yedekleri artık uygulamaya Windows klasörüne dosya yazdıramıyor, başka bir dosyayı sildiremiyor ve ilgisiz kayıt defteri değerlerini değiştirtemiyor. Windows klasöründen karantinaya alınmış bir dosya masaüstüne geri veriliyor.
 
