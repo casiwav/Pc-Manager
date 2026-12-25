@@ -89,6 +89,7 @@ public partial class ScanWindow
     internal void ApplyLanguage()
     {
         UiLocalizer.ApplyToLogicalTree(this, UiText.IsTurkish);
+        SpokenText.Repeat(this);
         if (GamePowerPlanCombo.SelectedItem is PowerPlanChoice plan) ShowPowerPlans(plan.Plan);
         _trayIcon?.UpdateLanguage();
         _commandDock?.UpdateLanguage();
@@ -103,9 +104,9 @@ public partial class ScanWindow
             "Hides the tabs meant for experts. Nothing is switched off, and Ctrl+K still opens them all.");
 
         LangToggleButton.Content = UiText.IsEn ? "EN / TR" : "TR / EN";
-        WelcomeSubtitleText.Text = UiText.Pick("Hoş geldiniz", "Welcome");
-        EmptyStateTitle.Text = UiText.Pick("Henüz kayıtlı bir tarama bulunmuyor", "No saved scans yet");
-        EmptyStateDesc.Text = UiText.Pick(
+        WelcomeSubtitleText.Say("Hoş geldiniz", "Welcome");
+        EmptyStateTitle.Say("Henüz kayıtlı bir tarama bulunmuyor", "No saved scans yet");
+        EmptyStateDesc.Say(
             "20 yerel Windows teşhis toplayıcısını ve 5 katmanlı dosya sınıflandırmasını çalıştırmak için aşağıdaki Tarama Yap düğmesini kullanabilir veya sol menüden Performans Merkezi, Sistem Sağlığı, Başlangıç Yöneticisi ve Dosya İnceleyici araçlarını hemen kullanabilirsiniz.",
             "Click Run Scan below to execute all 20 local Windows diagnostic collectors and 5-tier file classification, or use Performance Center, System Health, Startup Manager, and File Inspector right away.");
         BtnEmptyStartScan.Content = UiText.Pick("Tarama Yap", "Run Scan");
@@ -114,7 +115,7 @@ public partial class ScanWindow
         BtnQuickOverviewRam.Content = UiText.Pick("RAM Temizle", "Clean RAM");
         BtnQuickOverviewHealth.Content = UiText.Pick("Sistem Sağlığı", "System Health");
         BtnQuickOverviewAuto.Content = UiText.Pick("Oto-Boost", "Auto-Boost");
-        CompactHeaderLabel.Text = UiText.Pick("YEREL SİSTEM TARAMASI", "LOCAL SYSTEM SCAN");
+        CompactHeaderLabel.Say("YEREL SİSTEM TARAMASI", "LOCAL SYSTEM SCAN");
         CompactRetryButton.Content = UiText.Pick("Tekrar Dene", "Retry");
 
         BtnExportMenu.Content = UiText.Pick("Dışa Aktar ▾", "Export ▾");
@@ -127,14 +128,14 @@ public partial class ScanWindow
         BtnCheckUpdates.Content = UiText.Pick("Güncelle", "Updates");
         BtnTopUpdates.Content = UiText.Pick("Güncellemeler", "Updates");
         BtnTopUpdates.ToolTip = UiText.Pick("Sürücü, Windows ve Winget Güncellemeleri", "Driver, Windows & Winget Updates");
-        LblNavThemeStudio.Text = UiText.Pick("Tema Stüdyosu", "Theme Studio");
-        LblThemeStudioTitle.Text = UiText.Pick("Özel Tema Stüdyosu", "Custom Theme Studio");
-        LblThemeStudioSub.Text = UiText.Pick(
+        LblNavThemeStudio.Say("Tema Stüdyosu", "Theme Studio");
+        LblThemeStudioTitle.Say("Özel Tema Stüdyosu", "Custom Theme Studio");
+        LblThemeStudioSub.Say(
             "Hazır temalardan seçin veya tüm renkleri, cam opaklığını ve arka plan parıltısını canlı olarak özelleştirin.",
             "Choose a curated preset or customize every color, glass opacity, and ambient glow in real time.");
-        LblThemePresetsHeader.Text = UiText.Pick("HAZIR TEMALAR", "CURATED PRESETS");
-        LblThemeColorsHeader.Text = UiText.Pick("ÖZEL RENKLER (CANLI ÖNİZLEME)", "CUSTOM COLORS (LIVE PREVIEW)");
-        LblThemeEffectsHeader.Text = UiText.Pick("CAM & ORTAM PARILTISI", "GLASS & AMBIENT GLOW");
+        LblThemePresetsHeader.Say("HAZIR TEMALAR", "CURATED PRESETS");
+        LblThemeColorsHeader.Say("ÖZEL RENKLER (CANLI ÖNİZLEME)", "CUSTOM COLORS (LIVE PREVIEW)");
+        LblThemeEffectsHeader.Say("CAM & ORTAM PARILTISI", "GLASS & AMBIENT GLOW");
         BtnSaveCustomTheme.Content = UiText.Pick("Temayı Kaydet & Uygula", "Save & Apply Theme");
         BtnResetDefaultTheme.Content = UiText.Pick("Varsayılan (Carbon)", "Reset Default (Carbon)");
         BtnExportTheme.Content = UiText.Pick("JSON Dışa Aktar", "Export JSON");
@@ -143,58 +144,58 @@ public partial class ScanWindow
         RescanButton.Content = UiText.Pick("Tarama Yap", "Run Scan");
 
         SidebarFooterTitle.Text = "FOSHEPTIC PC MANAGER";
-        SidebarFooterInfo.Text = UiText.Pick("20 Toplayıcı · 5 Katmanlı · %100 Yerel", "20 Collectors · 5-Tier Classifier · Local");
+        SidebarFooterInfo.Say("20 Toplayıcı · 5 Katmanlı · %100 Yerel", "20 Collectors · 5-Tier Classifier · Local");
 
-        LblCatScanResults.Text = UiText.Pick("TARAMA & SONUÇLAR", "SCAN & RESULTS");
-        LblCatDeepDiag.Text = UiText.Pick("DERİN TEŞHİS", "DEEP DIAGNOSTICS");
-        LblCatHistory.Text = UiText.Pick("GEÇMİŞ & BAZ", "HISTORY & BASELINE");
-        LblCatSystem.Text = UiText.Pick("SİSTEM & PERFORMANS", "SYSTEM & PERFORMANCE");
-        LblNavOverview.Text = UiText.Pick("Ana Sayfa", "Home");
-        LblNavSecurityHub.Text = UiText.Pick("Güvenlik", "Security");
-        LblNavCleanHub.Text = UiText.Pick("Temizlik & Onarım", "Clean & Repair");
-        LblNavUpdatesHub.Text = UiText.Pick("Güncellemeler", "Updates");
-        LblNavSystemHub.Text = UiText.Pick("Sistem & Performans", "System & Performance");
-        LblNavFindings.Text = UiText.Pick("Güvenlik Uyarıları", "Security Alerts");
-        LblNavEvidence.Text = UiText.Pick("Taranan Öğeler & Arama", "Scanned Items & Search");
-        LblNavThirdParty.Text = UiText.Pick("3. Parti Yazılımlar", "3rd-Party Software");
-        LblNavUsb.Text = UiText.Pick("USB & Harici Sürücüler", "USB & External Drives");
-        LblNavIntel.Text = UiText.Pick("İmza Veritabanı & Kılavuz", "Signature DB & Guide");
-        LblNavHistory.Text = UiText.Pick("Tarama Geçmişi", "Scan History");
-        LblNavDiff.Text = UiText.Pick("Tarama Karşılaştır", "Compare Scans");
-        LblNavInspector.Text = UiText.Pick("Dosya İnceleyici", "File Inspector");
-        LblNavDeepInspect.Text = UiText.Pick("Derin İnceleme", "Deep Inspect");
+        LblCatScanResults.Say("TARAMA & SONUÇLAR", "SCAN & RESULTS");
+        LblCatDeepDiag.Say("DERİN TEŞHİS", "DEEP DIAGNOSTICS");
+        LblCatHistory.Say("GEÇMİŞ & BAZ", "HISTORY & BASELINE");
+        LblCatSystem.Say("SİSTEM & PERFORMANS", "SYSTEM & PERFORMANCE");
+        LblNavOverview.Say("Ana Sayfa", "Home");
+        LblNavSecurityHub.Say("Güvenlik", "Security");
+        LblNavCleanHub.Say("Temizlik & Onarım", "Clean & Repair");
+        LblNavUpdatesHub.Say("Güncellemeler", "Updates");
+        LblNavSystemHub.Say("Sistem & Performans", "System & Performance");
+        LblNavFindings.Say("Güvenlik Uyarıları", "Security Alerts");
+        LblNavEvidence.Say("Taranan Öğeler & Arama", "Scanned Items & Search");
+        LblNavThirdParty.Say("3. Parti Yazılımlar", "3rd-Party Software");
+        LblNavUsb.Say("USB & Harici Sürücüler", "USB & External Drives");
+        LblNavIntel.Say("İmza Veritabanı & Kılavuz", "Signature DB & Guide");
+        LblNavHistory.Say("Tarama Geçmişi", "Scan History");
+        LblNavDiff.Say("Tarama Karşılaştır", "Compare Scans");
+        LblNavInspector.Say("Dosya İnceleyici", "File Inspector");
+        LblNavDeepInspect.Say("Derin İnceleme", "Deep Inspect");
 
-        LblNavPerformance.Text = UiText.Pick("Performans & Temizlik", "Performance & Cleaners");
-        LblNavDeepTweaks.Text = UiText.Pick("Derin PC Ayarları", "Deep PC Tweaks");
-        LblNavStartup.Text = UiText.Pick("Başlangıç Yöneticisi", "Startup Manager");
-        LblNavHealth.Text = UiText.Pick("Sistem Sağlığı", "System Health");
-        LblNavSecurityCenter.Text = UiText.Pick("Güvenlik & Virüs Merkezi", "Security & Virus Center");
-        LblNavAntiCheat.Text = UiText.Pick("Sistem Bütünlüğü & Kalıntılar", "System Integrity & Remnants");
-        LblNavStorageRepair.Text = UiText.Pick("Depolama & Onarım", "Storage & Repair");
-        LblNavNetGameDiag.Text = UiText.Pick("Ağ, Oyun & Çökme", "Network, Game & Crash");
-        LblNavProSuite.Text = UiText.Pick("Pro Guard & Araçlar", "Pro Guard & Tools");
+        LblNavPerformance.Say("Performans & Temizlik", "Performance & Cleaners");
+        LblNavDeepTweaks.Say("Derin PC Ayarları", "Deep PC Tweaks");
+        LblNavStartup.Say("Başlangıç Yöneticisi", "Startup Manager");
+        LblNavHealth.Say("Sistem Sağlığı", "System Health");
+        LblNavSecurityCenter.Say("Güvenlik & Virüs Merkezi", "Security & Virus Center");
+        LblNavAntiCheat.Say("Sistem Bütünlüğü & Kalıntılar", "System Integrity & Remnants");
+        LblNavStorageRepair.Say("Depolama & Onarım", "Storage & Repair");
+        LblNavNetGameDiag.Say("Ağ, Oyun & Çökme", "Network, Game & Crash");
+        LblNavProSuite.Say("Pro Guard & Araçlar", "Pro Guard & Tools");
 
-        LblKpiEvidence.Text = UiText.Pick("TOPLAM KANIT", "TOTAL EVIDENCE");
-        LblKpiIndicators.Text = UiText.Pick("KONTROL ET", "TO CHECK");
-        LblKpiCollectors.Text = UiText.Pick("KAYNAK", "SOURCES");
-        LblKpiCollectorsSub.Text = UiText.Pick("Tam okunan", "Fully read");
-        LblKpiDuration.Text = UiText.Pick("TARAMA SÜRESİ", "SCAN DURATION");
+        LblKpiEvidence.Say("TOPLAM KANIT", "TOTAL EVIDENCE");
+        LblKpiIndicators.Say("KONTROL ET", "TO CHECK");
+        LblKpiCollectors.Say("KAYNAK", "SOURCES");
+        LblKpiCollectorsSub.Say("Tam okunan", "Fully read");
+        LblKpiDuration.Say("TARAMA SÜRESİ", "SCAN DURATION");
         BtnCopySummary.Content = UiText.Pick("Özeti Kopyala", "Copy Summary");
         BtnJumpFindings.Content = UiText.Pick("Bulguları İncele", "Review Findings");
-        LblTopFindings.Text = UiText.Pick("ÖNE ÇIKAN ANOMALİ & BULGULAR", "TOP ANOMALIES & FINDINGS");
-        LblCollectorMatrix.Text = UiText.Pick("TOPLAYICI SAĞLIK MATRİSİ (20 KAYNAK)", "COLLECTOR HEALTH MATRIX (20 SOURCES)");
+        LblTopFindings.Say("ÖNE ÇIKAN ANOMALİ & BULGULAR", "TOP ANOMALIES & FINDINGS");
+        LblCollectorMatrix.Say("TOPLAYICI SAĞLIK MATRİSİ (20 KAYNAK)", "COLLECTOR HEALTH MATRIX (20 SOURCES)");
 
-        LblDiffBaseline.Text = UiText.Pick("Baz Tarama:", "Baseline Scan:");
-        LblDiffTarget.Text = UiText.Pick("Hedef Tarama:", "Target Scan:");
+        LblDiffBaseline.Say("Baz Tarama:", "Baseline Scan:");
+        LblDiffTarget.Say("Hedef Tarama:", "Target Scan:");
         BtnRunDiff.Content = UiText.Pick("Karşılaştır", "Compare");
-        LblDiffRiskDelta.Text = UiText.Pick("RİSK FARKI", "RISK DELTA");
-        LblDiffVerdict.Text = UiText.Pick("KARAR DEĞİŞİMİ", "VERDICT CHANGE");
-        LblDiffAdded.Text = UiText.Pick("EKLENEN / KALDIRILAN", "ADDED / REMOVED");
-        LblDiffIndDelta.Text = UiText.Pick("YENİ / ÇÖZÜLEN GÖSTERGE", "NEW / RESOLVED INDICATORS");
-        LblDiffCollectors.Text = UiText.Pick("TOPLAYICI DEĞİŞİMLERİ", "COLLECTOR CHANGES");
+        LblDiffRiskDelta.Say("RİSK FARKI", "RISK DELTA");
+        LblDiffVerdict.Say("KARAR DEĞİŞİMİ", "VERDICT CHANGE");
+        LblDiffAdded.Say("EKLENEN / KALDIRILAN", "ADDED / REMOVED");
+        LblDiffIndDelta.Say("YENİ / ÇÖZÜLEN GÖSTERGE", "NEW / RESOLVED INDICATORS");
+        LblDiffCollectors.Say("TOPLAYICI DEĞİŞİMLERİ", "COLLECTOR CHANGES");
 
-        LblInspectorDropTitle.Text = UiText.Pick("Herhangi bir dosyayı buraya sürükleyip bırakın", "Drag & drop any file here to inspect");
-        LblInspectorDropSub.Text = UiText.Pick(
+        LblInspectorDropTitle.Say("Herhangi bir dosyayı buraya sürükleyip bırakın", "Drag & drop any file here to inspect");
+        LblInspectorDropSub.Say(
             "5 katmanlı sınıflandırma, SHA-256 / MD5 özeti, dijital imza güveni, PE entropi/packer analizi, disk bütünlüğü ve imza eşleşmesi anında hesaplanır.",
             "Instantly computes 5-tier classification, SHA-256 / MD5 hashes, digital signature trust, PE entropy/packer heuristics, disk integrity, and signature matches.");
         BtnInspectorBrowse.Content = UiText.Pick("Dosya Seç...", "Browse File...");
@@ -202,11 +203,11 @@ public partial class ScanWindow
         BtnInspOpenFolder.Content = UiText.Pick("Klasörde Göster", "Show in Folder");
         BtnInspVirusTotal.Content = UiText.Pick("VirusTotal'da Aç", "Open on VirusTotal");
 
-        LblPerfHeader.Text = UiText.Pick("PERFORMANS & OPTİMİZASYON MERKEZİ", "PERFORMANCE & OPTIMIZATION CENTER");
+        LblPerfHeader.Say("PERFORMANS & OPTİMİZASYON MERKEZİ", "PERFORMANCE & OPTIMIZATION CENTER");
         BtnPerfRefresh.Content = UiText.Pick("Yenile", "Refresh");
         BtnPerfRestore.Content = UiText.Pick("Yedekten Geri Al (1-Tık)", "1-Click Restore Backup");
-        LblPerfCacheTitle.Text = UiText.Pick("GÜVENLİ WINDOWS & GPU ÖNBELLEK TEMİZLEYİCİ", "SAFE WINDOWS & GPU CACHE CLEANER");
-        LblPerfCacheNote.Text = UiText.Pick(
+        LblPerfCacheTitle.Say("GÜVENLİ WINDOWS & GPU ÖNBELLEK TEMİZLEYİCİ", "SAFE WINDOWS & GPU CACHE CLEANER");
+        LblPerfCacheNote.Say(
             "Yalnızca yeniden oluşturulabilen geçici dosyaları, gölgelendirici önbelleklerini ve çökme dökümlerini temizler. Kullanımdaki dosyalar güvenle atlanır; sistem klasörleri korunur.",
             "Deletes only regenerable temporary files, shader caches, and crash dumps. Locked files in use are safely skipped; system directories are strictly protected.");
         BtnCleanCaches.Content = UiText.Pick("Önbellekleri Temizle", "Clean Caches");
@@ -221,27 +222,27 @@ public partial class ScanWindow
         CacheExclusionInput.ToolTip = UiText.Pick(
             "Silinmesini istemediğiniz program veya klasör adı yazın (örn: Discord, FiveM, Steam)",
             "Type an app or folder name to exclude (e.g. Discord, FiveM, Steam)");
-        LblPerfPower.Text = UiText.Pick("WINDOWS GÜÇ PLANI", "WINDOWS POWER PLAN");
-        LblPerfPowerNote.Text = UiText.Pick(
+        LblPerfPower.Say("WINDOWS GÜÇ PLANI", "WINDOWS POWER PLAN");
+        LblPerfPowerNote.Say(
             "CPU frekans gecikmesini azaltmak için powercfg.exe ile etkin güç planını değiştirir. 1-Tık Geri Al ile önceki plana dönülür.",
             "Changes the active power scheme via powercfg.exe to reduce CPU frequency scaling latency. Reverted automatically by 1-Click Restore.");
         BtnPlanBalanced.Content = UiText.Pick("Dengeli (Balanced)", "Balanced");
         BtnPlanHigh.Content = UiText.Pick("Yüksek Performans", "High Performance");
         BtnPlanUltimate.Content = UiText.Pick("Nihai Performans", "Ultimate Performance");
-        LblPerfGaming.Text = UiText.Pick("WINDOWS GPU & ZAMANLAMA", "WINDOWS GPU & SCHEDULING");
-        LblPerfGameModeNote.Text = UiText.Pick(
+        LblPerfGaming.Say("WINDOWS GPU & ZAMANLAMA", "WINDOWS GPU & SCHEDULING");
+        LblPerfGameModeNote.Say(
             "Tam ekran yüklerde arka plan bildirimlerini ve güncellemeleri bastırmak için HKCU\\...\\GameBar\\AutoGameModeEnabled değerini ayarlar. 1-Tık Geri Al ile geri alınabilir.",
             "Sets HKCU\\Software\\Microsoft\\GameBar\\AutoGameModeEnabled to suppress background Windows Update restarts & notifications during fullscreen workloads. Restorable via 1-Click Restore.");
-        LblPerfHagsNote.Text = UiText.Pick(
+        LblPerfHagsNote.Say(
             "GPU kare zamanlamasını donanıma aktarmak için HKLM\\...\\GraphicsDrivers\\HwSchMode değerini ayarlar (Yönetici + yeniden başlatma gerekir). 1-Tık Geri Al ile geri alınabilir.",
             "Sets HKLM\\...\\GraphicsDrivers\\HwSchMode (requires Admin & reboot) to offload GPU frame scheduling to the GPU processor. Restorable via 1-Click Restore.");
-        LblPerfLive.Text = UiText.Pick("ANLIK BELLEK & DNS BAKIMI", "LIVE MEMORY & DNS MAINTENANCE");
+        LblPerfLive.Say("ANLIK BELLEK & DNS BAKIMI", "LIVE MEMORY & DNS MAINTENANCE");
         BtnTrimRam.Content = UiText.Pick("RAM Çalışma Kümesini Temizle", "Trim RAM Working Sets");
-        LblPerfRamNote.Text = UiText.Pick(
+        LblPerfRamNote.Say(
             "Boştaki kullanıcı işlemlerinin çalışma kümesini EmptyWorkingSet ile serbest bırakarak kullanılabilir RAM'i anında artırır (zararsız, yeniden başlatma gerekmez).",
             "Calls EmptyWorkingSet on safe user processes to release idle committed RAM back to Windows immediately (non-destructive, no reboot).");
         BtnFlushDnsPerf.Content = UiText.Pick("DNS Önbelleğini Temizle", "Flush DNS Resolver Cache");
-        LblPerfDnsNote.Text = UiText.Pick(
+        LblPerfDnsNote.Say(
             "Eski yerel DNS kayıtlarını temizlemek için ipconfig.exe /flushdns komutunu çalıştırır.",
             "Runs ipconfig.exe /flushdns to clear stale local DNS entries and resolve stale hostname lookups.");
 
@@ -249,15 +250,15 @@ public partial class ScanWindow
         BtnStartupToggle.Content = UiText.Pick("Etkinleştir / Devre Dışı Bırak", "Enable / Disable");
 
         BtnHealthRefresh.Content = UiText.Pick("Anlık Yenile", "Refresh Now");
-        HealthLiveBadge.Text = UiText.Pick("CANLI · 1sn", "LIVE · 1s");
-        LblHealthGpuTemp.Text = UiText.Pick("EKRAN KARTI", "GPU");
-        LblHealthCpuTemp.Text = UiText.Pick("DİSK & SICAKLIK", "DISK & THERMAL");
-        LblHealthSecurity.Text = UiText.Pick("GÜVENLİK DURUŞU (DONANIM & OS)", "SECURITY POSTURE (HARDWARE & OS)");
-        LblHealthDisks.Text = UiText.Pick("SABİT DİSKLER", "FIXED DISKS");
+        HealthLiveBadge.Say("CANLI · 1sn", "LIVE · 1s");
+        LblHealthGpuTemp.Say("EKRAN KARTI", "GPU");
+        LblHealthCpuTemp.Say("DİSK & SICAKLIK", "DISK & THERMAL");
+        LblHealthSecurity.Say("GÜVENLİK DURUŞU (DONANIM & OS)", "SECURITY POSTURE (HARDWARE & OS)");
+        LblHealthDisks.Say("SABİT DİSKLER", "FIXED DISKS");
 
-        LblRescanTag.Text = UiText.Pick("YENİ TARAMA ONAYI", "NEW SCAN CONFIRMATION");
-        LblRescanPrompt.Text = UiText.Pick("Yeni tarama başlatılacak. Onaylıyor musunuz?", "A new scan will start. Do you confirm?");
-        LblRescanDesc.Text = UiText.Pick(
+        LblRescanTag.Say("YENİ TARAMA ONAYI", "NEW SCAN CONFIRMATION");
+        LblRescanPrompt.Say("Yeni tarama başlatılacak. Onaylıyor musunuz?", "A new scan will start. Do you confirm?");
+        LblRescanDesc.Say(
             "Pencere kompakt tarama moduna geçecek, 20 yerel Windows teşhis toplayıcısı çalıştırılacak ve sonuç yerel geçmişe kaydedilecektir.",
             "The window will switch to compact scan mode, run all 20 local Windows diagnostic collectors, and save the fresh result to local history.");
         BtnRescanCancel.Content = UiText.Pick("Vazgeç", "Cancel");
@@ -384,7 +385,7 @@ public partial class ScanWindow
 
         var topNew = diff.NewIndicators.Take(3).Select(i => FindingText.Localize(i.Title)).ToList();
         var topHint = topNew.Count > 0 ? $" ({string.Join(", ", topNew)})" : string.Empty;
-        DiffExplanationText.Text = UiText.Pick(
+        DiffExplanationText.Say(
             $"Risk farkı: {sign}{diff.RiskScoreDelta} ({diff.BaselineRiskScore} → {diff.TargetRiskScore}). {diff.NewIndicators.Count} yeni gösterge{topHint}, {diff.ResolvedIndicators.Count} çözülen gösterge; +{diff.AddedEvidence.Count} eklenen / -{diff.RemovedEvidence.Count} kaldırılan kanıt. Aşağıdan öğe seçip izin listesine ekleyebilir, geri dönüşüme taşıyabilir veya izleri temizleyebilirsiniz.",
             $"Risk delta: {sign}{diff.RiskScoreDelta} ({diff.BaselineRiskScore} → {diff.TargetRiskScore}). {diff.NewIndicators.Count} new indicator(s){topHint}, {diff.ResolvedIndicators.Count} resolved; +{diff.AddedEvidence.Count} added / -{diff.RemovedEvidence.Count} removed evidence. Select rows below to allowlist, recycle, or clean traces.");
 
@@ -530,7 +531,7 @@ public partial class ScanWindow
             }
             else
             {
-                InspHeuristicsText.Text = UiText.Pick("PE ikili dosyası değil veya heuristik bulgu yok.", "Not a PE binary or no heuristic findings.");
+                InspHeuristicsText.Say("PE ikili dosyası değil veya heuristik bulgu yok.", "Not a PE binary or no heuristic findings.");
             }
 
             InspTamperText.Text = result.DiskTamper is { } tamper
@@ -547,7 +548,7 @@ public partial class ScanWindow
             }
             else
             {
-                InspIntelMatchesText.Text = UiText.Pick("Yerel imza veritabanında eşleşme bulunmadı.", "No matches in the local signature database.");
+                InspIntelMatchesText.Say("Yerel imza veritabanında eşleşme bulunmadı.", "No matches in the local signature database.");
                 InspIntelMatchesText.Foreground = (Brush)FindResource("StatusCleanFg");
             }
 
@@ -713,7 +714,7 @@ public partial class ScanWindow
         }).ToList();
         var totalBytes = status.Caches.Sum(c => c.Bytes);
         var totalFiles = status.Caches.Sum(c => c.FileCount);
-        PerfCacheTotalText.Text = UiText.Pick(
+        PerfCacheTotalText.Say(
             $"Temizlenebilir toplam: {ShellHelpers.FormatBytes(totalBytes)} ({totalFiles} dosya)",
             $"Reclaimable total: {ShellHelpers.FormatBytes(totalBytes)} ({totalFiles} files)");
 
@@ -812,7 +813,7 @@ public partial class ScanWindow
         using var busy = BusyButton.Hold(sender);
         if (busy is null) return;
         var res = await Task.Run(() => PerformanceOptimizer.TrimWorkingSets());
-        PerfLiveResultText.Text = UiText.Pick(
+        PerfLiveResultText.Say(
             $"RAM temizlendi: {ShellHelpers.FormatBytes(res.FreedWorkingSetBytes)} ({res.ProcessesTrimmed} işlem).",
             $"RAM trimmed: {ShellHelpers.FormatBytes(res.FreedWorkingSetBytes)} ({res.ProcessesTrimmed} processes).");
         ShowToast(PerfLiveResultText.Text);
@@ -860,7 +861,7 @@ public partial class ScanWindow
 
         var vms = pool.Select(StartupEntryVm.From).ToList();
         StartupGrid.ItemsSource = vms;
-        StartupCountLabel.Text = UiText.Pick($"{vms.Count} başlangıç girdisi", $"{vms.Count} startup entries");
+        StartupCountLabel.Say($"{vms.Count} başlangıç girdisi", $"{vms.Count} startup entries");
     }
 
     private void OnStartupSearchChanged(object sender, TextChangedEventArgs args) => RefreshStartupList();
@@ -977,7 +978,7 @@ public partial class ScanWindow
             var snap = await SystemHealthMonitor.CaptureAsync(forceSmartRefresh: forceSmartRefresh);
             HealthOsText.Text = $"{snap.MachineName}  ·  {snap.OsVersion}";
             var procLabel = UiText.Pick("İşlem", "Processes");
-            HealthUptimeText.Text = UiText.Pick(
+            HealthUptimeText.Say(
                 $"Çalışma Süresi: {(int)snap.Uptime.TotalHours} sa {snap.Uptime.Minutes} dk  ·  {procLabel}: {snap.ProcessCount}  ·  Ölçüm: {ShellHelpers.FormatTimestamp(snap.CapturedAt)}",
                 $"Uptime: {(int)snap.Uptime.TotalHours}h {snap.Uptime.Minutes}m  ·  {procLabel}: {snap.ProcessCount}  ·  Sampled: {ShellHelpers.FormatTimestamp(snap.CapturedAt)}");
 
@@ -1081,7 +1082,7 @@ public partial class ScanWindow
             ApplyBoolPosture(SecHvciText, snap.Security.HvciEnabled);
             if (snap.Security.OtherAntivirus is { } otherAntivirus)
             {
-                SecDefenderText.Text = UiText.Pick($"{otherAntivirus} koruyor", $"Managed by {otherAntivirus}");
+                SecDefenderText.Say($"{otherAntivirus} koruyor", $"Managed by {otherAntivirus}");
                 SecDefenderText.Foreground = (Brush)FindResource("TextSecondaryBrush");
             }
             else

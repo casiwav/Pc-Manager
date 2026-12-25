@@ -267,7 +267,7 @@ public partial class ScanWindow : Window
         if (_running)
         {
             args.Cancel = true;
-            Message.Text = UiText.Pick("Tarama iptal ediliyor...", "Cancelling scan...");
+            Message.Say("Tarama iptal ediliyor...", "Cancelling scan...");
             _scanCts?.Cancel();
             return;
         }
@@ -454,10 +454,10 @@ public partial class ScanWindow : Window
         HeaderVerdictPill.Background = neutral.Bg;
         HeaderVerdictPill.BorderBrush = neutral.Border;
         var version = typeof(ScanWindow).Assembly.GetName().Version?.ToString(3) ?? "?";
-        HeaderVerdictText.Text = UiText.Pick($"v{version} · YEREL", $"v{version} · LOCAL");
+        HeaderVerdictText.Say($"v{version} · YEREL", $"v{version} · LOCAL");
         HeaderVerdictText.Foreground = neutral.Fg;
         HeaderRiskScoreText.Text = string.Empty;
-        HeaderScanMeta.Text = UiText.Pick("Hazır · Yerel teşhis", "Ready · Local diagnostics");
+        HeaderScanMeta.Say("Hazır · Yerel teşhis", "Ready · Local diagnostics");
 
         BtnExportHtml.IsEnabled = false;
         BtnExportMd.IsEnabled = false;
@@ -482,7 +482,7 @@ public partial class ScanWindow : Window
         CompactRetryButton.Visibility = Visibility.Collapsed;
         Progress.Value = 0;
         Percent.Text = "0%";
-        Message.Text = UiText.Pick("Yerel toplayıcılar başlatılıyor...", "Starting local collectors...");
+        Message.Say("Yerel toplayıcılar başlatılıyor...", "Starting local collectors...");
 
         StartCompactShine();
 
@@ -492,7 +492,7 @@ public partial class ScanWindow : Window
             _running = false;
             Progress.Value = 100;
             Percent.Text = "100%";
-            Message.Text = UiText.Pick("Analiz tamamlandı. Sonuç Stüdyosu açılıyor...", "Analysis complete. Opening Results Studio...");
+            Message.Say("Analiz tamamlandı. Sonuç Stüdyosu açılıyor...", "Analysis complete. Opening Results Studio...");
             StopShine();
 
             BindScanRecord(record);
@@ -687,7 +687,7 @@ public partial class ScanWindow : Window
             var cleanVis = ShellHelpers.GetCollectorStatusVisual("ok");
             HeaderVerdictPill.Background = cleanVis.Bg;
             HeaderVerdictPill.BorderBrush = cleanVis.Border;
-            HeaderVerdictText.Text = UiText.Pick("Temiz", "Clean");
+            HeaderVerdictText.Say("Temiz", "Clean");
             HeaderVerdictText.Foreground = cleanVis.Fg;
         }
         else
@@ -695,7 +695,7 @@ public partial class ScanWindow : Window
             var reviewVis = ShellHelpers.GetSeverityVisual("medium");
             HeaderVerdictPill.Background = reviewVis.Bg;
             HeaderVerdictPill.BorderBrush = reviewVis.Border;
-            HeaderVerdictText.Text = UiText.Pick($"İncele ({_activeTriage.SuspiciousCount})", $"Review ({_activeTriage.SuspiciousCount})");
+            HeaderVerdictText.Say($"İncele ({_activeTriage.SuspiciousCount})", $"Review ({_activeTriage.SuspiciousCount})");
             HeaderVerdictText.Foreground = reviewVis.Fg;
         }
         HeaderRiskScoreText.Text = string.Empty;
@@ -1062,7 +1062,7 @@ public partial class ScanWindow : Window
         var vms = filtered.Select(FindingRowVm.From).Concat(indicators.Where(ShowsIndicator)).ToList();
         var total = all.Count + indicators.Count;
         FindingsGrid.ItemsSource = vms;
-        FindingsCountLabel.Text = UiText.Pick($"{vms.Count} bulgu gösteriliyor (toplam {total})", $"Showing {vms.Count} of {total} findings");
+        FindingsCountLabel.Say($"{vms.Count} bulgu gösteriliyor (toplam {total})", $"Showing {vms.Count} of {total} findings");
 
         if (vms.Count > 0)
             FindingsGrid.SelectedIndex = 0;
@@ -1116,7 +1116,7 @@ public partial class ScanWindow : Window
             BtnFindingCleanTrace.IsEnabled = false;
         if (item is null)
         {
-            FindingDetailTitle.Text = UiText.Pick("Detay görmek için bir bulgu satırı seçin.", "Click any row above to inspect full details.");
+            FindingDetailTitle.Say("Detay görmek için bir bulgu satırı seçin.", "Click any row above to inspect full details.");
             FindingDetailClassPill.Visibility = Visibility.Collapsed;
             FindingDetailReason.Text = string.Empty;
             FindingDetailWhy.Text = string.Empty;
@@ -1210,7 +1210,7 @@ public partial class ScanWindow : Window
 
         var vms = filtered.Select(EvidenceRowVm.From).ToList();
         EvidenceGrid.ItemsSource = vms;
-        EvidenceCountLabel.Text = UiText.Pick($"{vms.Count} kayıt gösteriliyor (toplam {_activeTriage.AllRows.Count})", $"Showing {vms.Count} of {_activeTriage.AllRows.Count} records");
+        EvidenceCountLabel.Say($"{vms.Count} kayıt gösteriliyor (toplam {_activeTriage.AllRows.Count})", $"Showing {vms.Count} of {_activeTriage.AllRows.Count} records");
         if (vms.Count > 0) EvidenceGrid.SelectedIndex = 0;
     }
 
@@ -1282,7 +1282,7 @@ public partial class ScanWindow : Window
 
         var vms = pool.Select(ThirdPartyAppVm.From).ToList();
         ThirdPartyGrid.ItemsSource = vms;
-        ThirdPartyCountLabel.Text = UiText.Pick($"{vms.Count} yazılım", $"{vms.Count} apps");
+        ThirdPartyCountLabel.Say($"{vms.Count} yazılım", $"{vms.Count} apps");
         if (vms.Count > 0) ThirdPartyGrid.SelectedIndex = 0;
     }
 
@@ -1338,9 +1338,9 @@ public partial class ScanWindow : Window
             var neutral = ShellHelpers.GetSeverityVisual("info");
             VidPidBadge.Background = neutral.Bg;
             VidPidBadge.BorderBrush = neutral.Border;
-            VidPidBadgeText.Text = UiText.Pick("HAZIR", "READY");
+            VidPidBadgeText.Say("HAZIR", "READY");
             VidPidBadgeText.Foreground = neutral.Fg;
-            VidPidResultText.Text = UiText.Pick("Üretici ve HID/DMA sınıflandırması için bir VID/PID değeri yazın.", "Enter a VID/PID string to decode manufacturer and HID/DMA classification.");
+            VidPidResultText.Say("Üretici ve HID/DMA sınıflandırması için bir VID/PID değeri yazın.", "Enter a VID/PID string to decode manufacturer and HID/DMA classification.");
             return;
         }
 
@@ -1350,9 +1350,9 @@ public partial class ScanWindow : Window
             var warn = ShellHelpers.GetSeverityVisual("medium");
             VidPidBadge.Background = warn.Bg;
             VidPidBadge.BorderBrush = warn.Border;
-            VidPidBadgeText.Text = UiText.Pick("GEÇERSİZ", "INVALID");
+            VidPidBadgeText.Say("GEÇERSİZ", "INVALID");
             VidPidBadgeText.Foreground = warn.Fg;
-            VidPidResultText.Text = UiText.Pick("Geçerli bir 4 haneli hex VID/PID bulunamadı (örnek: VID_1A86&PID_7523).", "No valid 4-digit hex VID/PID found (e.g. VID_1A86&PID_7523).");
+            VidPidResultText.Say("Geçerli bir 4 haneli hex VID/PID bulunamadı (örnek: VID_1A86&PID_7523).", "No valid 4-digit hex VID/PID found (e.g. VID_1A86&PID_7523).");
             return;
         }
 
@@ -1455,7 +1455,7 @@ public partial class ScanWindow : Window
         _selectedIntel = sig;
         if (sig is null)
         {
-            IntelDetailName.Text = UiText.Pick("Detay için bir imza seçin.", "Select a signature for details.");
+            IntelDetailName.Say("Detay için bir imza seçin.", "Select a signature for details.");
             IntelDetailDesc.Text = string.Empty;
             IntelDetailMethod.Text = string.Empty;
             IntelDetailVerify.Text = string.Empty;
