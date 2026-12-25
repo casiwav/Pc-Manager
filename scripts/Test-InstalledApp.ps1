@@ -6,13 +6,13 @@
   Unit tests never open the real window. This does: it runs the installer, waits for the window, runs a real scan, walks
   through all pages in both languages with UI Automation, uses every tool that only looks, saves a picture of
   each page, applies the safe tweaks and puts them back. It fails if the app dies, hangs, writes to its error log or leaves a setting changed.
-  With -Previous it then does what a user does who updates: it installs that version, changes settings with it, installs
+  With -Previous it then does what a user does who updates: it installs each of those versions, changes settings with it, installs
   the new one over it while the app is open, and lets the new version put the old one's changes back.
   It changes the machine it runs on, so it refuses to start outside GitHub Actions.
 #>
 param(
     [Parameter(Mandatory)] [string] $Setup,
-    [string] $Previous,
+    [string[]] $Previous = @(),
     [string] $Pictures = "smoke"
 )
 
@@ -172,7 +172,9 @@ function Use-SafeTweaks($Window) {
     Write-Host "Applying the safe tweaks"
     Select-Tab (Get-Tabs $Window "NavCleanHub" | Select-Object -First 1)
     Start-Sleep -Milliseconds 800
-    Select-Tab (Get-Tabs $Window "SubCleanTweaks" | Select-Object -First 1)
+    $tab = Get-Tabs $Window "SubCleanTweaks" | Select-Object -First 1
+    if (-not $tab) { Write-Host "This version has no tab for them (before 1.2.0)."; return }
+    Select-Tab $tab
     Wait-Button $Window "BtnTweakSafePreset" 30
     Push-Button $Window "BtnTweakSafePreset"
     Start-Sleep -Seconds 2
@@ -253,17 +255,18 @@ try {
     Remove-App
     Write-Host "Installed, scanned, opened, changed, put back, closed and removed without a problem."
 
-    if ($Previous) {
+    foreach ($version in $Previous) {
         Remove-Item (Split-Path $crashLog) -Recurse -Force
         $before = Get-Settings
-        $window = Install-App $Previous
+        $window = Install-App $version
         $old = (Get-Item $app).VersionInfo.ProductVersion
         Start-Sleep -Seconds 12
         Use-SafeTweaks $window
-        if (-not (Compare-Object $before (Get-Settings))) { throw "The safe tweaks of $old changed nothing." }
+        $changed = [bool](Compare-Object $before (Get-Settings))
+        if (-not $changed -and $old -notlike "1.1.*") { throw "The safe tweaks of $old changed nothing." }
         Push-Button $window "LangToggleButton"
         Start-Sleep -Seconds 3
-        Save-Picture "update-before"
+        Save-Picture "update-$($old -replace '\+.*')-before"
         if (Test-Path $crashLog) { Remove-Item $crashLog } # only the new version is on trial
 
         # The same options the app's own updater uses.
@@ -273,14 +276,14 @@ try {
         Start-Sleep -Seconds 12
         Assert-Alive "start after the update"
         if (@(Get-Process FOSHEPTIC).Count -ne 1) { throw "More than one app runs after the update." }
-        Save-Picture "update-after"
+        Save-Picture "update-$($old -replace '\+.*')-after"
         $label = (Find-Button $window "RescanButton").Current.Name
         if ($label -notlike "*Tara*") { throw "The language was lost in the update (the scan button says '$label')." }
         Close-App
-        Undo-Everything $before
+        if ($changed) { Undo-Everything $before }
         if (Test-Path $crashLog) { throw "The app wrote to its error log after the update." }
         Remove-App
-        Write-Host "Updated $old to $new with the app open; its settings stayed and its changes went back."
+        Write-Host "Updated $old to $new with the app open; its settings stayed$(if ($changed) { " and its changes went back" })."
     }
 }
 catch {
