@@ -46,13 +46,14 @@ jobs:
       # 99.0.0, so the app does not find a newer version of itself while it is being tested.
       - name: Install, scan, open every page, undo, remove and update
         shell: powershell
-        timeout-minutes: 20
+        timeout-minutes: 25
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release download --repo ${{ github.repository }} --pattern Fosheptic-Setup-Latest.exe --dir previous
+          if ($LASTEXITCODE -eq 0) { gh release download v1.1.7 --repo ${{ github.repository }} --pattern Fosheptic-Setup-1.1.7.exe --dir previous }
           if ($LASTEXITCODE -ne 0) { throw "The published version could not be downloaded." }
-          ./scripts/Test-InstalledApp.ps1 -Setup (Get-ChildItem artifacts/release/Fosheptic-Setup-*.exe).FullName -Previous (Get-Item previous/Fosheptic-Setup-Latest.exe).FullName -Pictures smoke
+          ./scripts/Test-InstalledApp.ps1 -Setup (Get-ChildItem artifacts/release/Fosheptic-Setup-*.exe).FullName -Previous (Get-ChildItem previous/*.exe).FullName -Pictures smoke
 
       - name: Keep the pictures
         if: always()

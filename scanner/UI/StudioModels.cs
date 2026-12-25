@@ -99,9 +99,10 @@ internal sealed record FindingRowVm(
         var ind = open.Indicator;
         var sev = ShellHelpers.GetSeverityVisual(open.NeedsReview ? "review" : "notice");
         var record = ind.EvidenceIndexes is [var index] && index >= 0 && index < rows.Count ? rows[index] : null;
-        var path = record is null ? string.Empty : !string.IsNullOrWhiteSpace(record.FullPath) ? record.FullPath : record.Item.FullPath ?? string.Empty;
-        var classification = record?.Classification ?? FileClassification.UnsignedSoftware;
-        var cls = record is null
+        // Rows without a file show their name as the path, "RealTimeProtectionEnabled" for example. That is no path.
+        var path = record?.Item.FullPath ?? string.Empty;
+        var classification = record?.Classification ?? FileClassification.NotChecked;
+        var cls = path.Length == 0
             ? ShellHelpers.GetSeverityVisual("notice") with { Label = UiText.Pick("Genel", "General") }
             : ShellHelpers.GetClassificationVisual(classification.ToString());
         var count = ind.EvidenceIndexes.Length;
