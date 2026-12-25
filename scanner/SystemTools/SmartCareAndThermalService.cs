@@ -252,7 +252,7 @@ public sealed class SmartCareAndThermalService
         var (ramPct, _, _) = AutoOptimizerService.ReadMemoryStatus();
         var boot = _bootService.AnalyzeBootPerformance();
         var bootText = boot.BootDurationMs is { } ms
-            ? UiText.Pick($"{ms / 1000.0:0.0} sn", $"{ms / 1000.0:0.0} s")
+            ? UiText.Pick($"{(ms / 1000.0).ToString("0.0", UiText.Numbers)} sn", $"{(ms / 1000.0).ToString("0.0", UiText.Numbers)} s")
             : UiText.Pick("Bilinmiyor", "Unknown");
         var startupCount = StartupManager.ListEntries().Count(e => e.Enabled);
 

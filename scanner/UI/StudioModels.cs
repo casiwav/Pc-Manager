@@ -544,9 +544,9 @@ internal sealed record DiskHealthVm(
             d.Name,
             string.IsNullOrWhiteSpace(d.VolumeLabel) ? "—" : d.VolumeLabel,
             d.DriveFormat,
-            $"{d.FreeGb.ToString("0.0", CultureInfo.InvariantCulture)} GB",
-            $"{d.TotalGb.ToString("0.0", CultureInfo.InvariantCulture)} GB",
-            $"{d.UsedPercent.ToString("0.0", CultureInfo.InvariantCulture)}%",
+            $"{d.FreeGb.ToString("0.0", UiText.Numbers)} GB",
+            $"{d.TotalGb.ToString("0.0", UiText.Numbers)} GB",
+            $"{d.UsedPercent.ToString("0.0", UiText.Numbers)}%",
             UsedBrush(d.UsedPercent));
 }
 

@@ -1139,7 +1139,7 @@ public partial class ScanWindow
         var bat = _gameMode.GetBatteryHealth();
         var hib = _gameMode.GetHibernationInfo();
         var batText = bat.HasBattery
-            ? $"{bat.DeviceName} ({bat.HealthPercent?.ToString("0.0") ?? "—"}%, {bat.EstimatedChargeRemainingPercent?.ToString() ?? "—"}%)"
+            ? $"{bat.DeviceName} ({bat.HealthPercent?.ToString("0.0", UiText.Numbers) ?? "—"}%, {bat.EstimatedChargeRemainingPercent?.ToString() ?? "—"}%)"
             : UiText.Pick("Pil yok (Masaüstü)", "No battery (Desktop)");
         var size = hib.FileSizeBytes > 0 ? $" ({FormatSize(hib.FileSizeBytes)})" : string.Empty;
         PowerBatteryStatusText.Say(
@@ -1164,8 +1164,8 @@ public partial class ScanWindow
                 r.Provider.Name,
                 r.Provider.PrimaryIpv4,
                 r.Provider.SecondaryIpv4,
-                r.AverageLatencyMs.HasValue ? $"{r.AverageLatencyMs:0.0} ms" : "—",
-                r.JitterMs.HasValue ? $"{r.JitterMs:0.0} ms" : "—",
+                r.AverageLatencyMs.HasValue ? $"{r.AverageLatencyMs.Value.ToString("0.0", UiText.Numbers)} ms" : "—",
+                r.JitterMs.HasValue ? $"{r.JitterMs.Value.ToString("0.0", UiText.Numbers)} ms" : "—",
                 $"{r.PacketLossPercent:0}%",
                 r.IsReachable ? UiText.Pick("Evet", "Yes") : UiText.Pick("Hayır", "No"),
                 r.Provider)).ToList();

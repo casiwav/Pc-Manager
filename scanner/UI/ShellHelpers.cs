@@ -137,10 +137,10 @@ internal static class ShellHelpers
 
     public static string FormatDuration(double durationMs)
     {
-        if (durationMs <= 0) return UiText.Pick("0.0 sn", "0.0s");
+        if (durationMs <= 0) return UiText.Pick("0,0 sn", "0.0s");
         var seconds = durationMs / 1000.0;
         if (seconds < 60)
-            return $"{seconds.ToString("0.0", CultureInfo.InvariantCulture)}{UiText.Pick(" sn", "s")}";
+            return $"{seconds.ToString("0.0", UiText.Numbers)}{UiText.Pick(" sn", "s")}";
         var mins = (int)(seconds / 60);
         var rem = seconds % 60;
         return UiText.IsEn
