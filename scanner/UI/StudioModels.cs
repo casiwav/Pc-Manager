@@ -78,7 +78,7 @@ internal sealed record FindingRowVm(
             FindingText.Localize(f.DetectionMethod),
             FindingText.Localize(f.VerifySteps),
             path,
-            string.IsNullOrWhiteSpace(f.Publisher) ? "—" : f.Publisher,
+            ShellHelpers.DisplayPublisher(f.Publisher),
             SmartTriage.SignatureLabel(f.SignatureStatus),
             string.IsNullOrWhiteSpace(f.Sha256) ? "—" : f.Sha256,
             string.IsNullOrWhiteSpace(f.Provenance) ? "—" : ShellHelpers.LocalizeProvenance(f.Provenance),
@@ -168,7 +168,7 @@ internal sealed record EvidenceRowVm(
             UiText.IsTurkish || string.IsNullOrWhiteSpace(r.ClassificationLabel) ? cls.Label : r.ClassificationLabel,
             cls.Bg, cls.Border, cls.Fg,
             FindingText.Localize(r.ClassificationReason),
-            string.IsNullOrWhiteSpace(r.Publisher) ? "—" : r.Publisher,
+            ShellHelpers.DisplayPublisher(r.Publisher),
             ShellHelpers.LocalizeSignature(string.IsNullOrWhiteSpace(r.SignatureStatus) ? r.SignatureLabel : SmartTriage.SignatureLabel(r.SignatureStatus)),
             string.IsNullOrWhiteSpace(r.Sha256) ? "—" : r.Sha256,
             ShellHelpers.LocalizeProvenance(string.IsNullOrWhiteSpace(r.Provenance) ? r.ProvenanceLabel : r.Provenance),
@@ -208,7 +208,7 @@ internal sealed record ThirdPartyAppVm(
             UiText.IsTurkish || string.IsNullOrWhiteSpace(g.ClassificationLabel) ? cls.Label : g.ClassificationLabel,
             cls.Bg, cls.Border, cls.Fg,
             FindingText.Localize(g.ClassificationReason),
-            string.IsNullOrWhiteSpace(g.Publisher) ? "—" : g.Publisher,
+            ShellHelpers.DisplayPublisher(g.Publisher),
             sources,
             bestPath,
             ShellHelpers.LocalizeSignature(SmartTriage.SignatureLabel(string.IsNullOrWhiteSpace(g.SignatureStatus) ? g.Signature : g.SignatureStatus)),
@@ -604,7 +604,7 @@ internal sealed record LiveNetConnVm(
             cls.Bg, cls.Border, cls.Fg,
             c.ExecutablePath ?? string.Empty,
             SmartTriage.SignatureLabel(c.SignatureStatus),
-            string.IsNullOrWhiteSpace(c.Publisher) ? "—" : c.Publisher);
+            ShellHelpers.DisplayPublisher(c.Publisher));
     }
 }
 

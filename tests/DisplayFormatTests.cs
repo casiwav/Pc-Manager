@@ -37,4 +37,21 @@ public sealed class DisplayFormatTests
             DiskHealthVm.UsedBrush(85).ToString(CultureInfo.InvariantCulture),
             DiskHealthVm.UsedBrush(95).ToString(CultureInfo.InvariantCulture));
     }
+
+    [Fact]
+    public void Publisher_remarks_follow_the_app_language_and_names_stay()
+    {
+        var language = UiText.Lang;
+        try
+        {
+            UiText.Lang = "tr";
+            Assert.Equal("Doğrulanmamış yayıncı", ShellHelpers.DisplayPublisher("Unverified Publisher"));
+            Assert.Equal("Valve Corp.", ShellHelpers.DisplayPublisher("Valve Corp."));
+            Assert.Equal("—", ShellHelpers.DisplayPublisher(" "));
+        }
+        finally
+        {
+            UiText.Lang = language;
+        }
+    }
 }

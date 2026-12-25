@@ -51,4 +51,47 @@ public sealed class GridTextTests
             window.Close();
         });
     }
+
+    [Fact]
+    public void An_error_elsewhere_does_not_end_a_running_scan()
+    {
+        WpfHost.Run(() =>
+        {
+            var window = new ScanWindow();
+            var running = typeof(ScanWindow).GetField("_running", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!;
+            var retry = (Button)window.FindName("CompactRetryButton")!;
+            retry.Visibility = Visibility.Collapsed;
+            typeof(ScanWindow).GetField("_isStudioMode", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.SetValue(window, false);
+
+            running.SetValue(window, true);
+            window.ReportFatalFailure("x");
+            Assert.True((bool)running.GetValue(window)!);
+            Assert.Equal(Visibility.Collapsed, retry.Visibility);
+
+            running.SetValue(window, false);
+            window.ReportFatalFailure("x");
+            Assert.Equal(Visibility.Visible, retry.Visibility);
+            window.Close();
+        });
+    }
+
+    [Fact]
+    public void Buttons_for_chosen_rows_appear_together_with_the_rows()
+    {
+        WpfHost.Run(() =>
+        {
+            var window = new ScanWindow();
+            foreach (var (name, table) in ListActions.TableOfButton)
+            {
+                var button = Assert.IsType<Button>(window.FindName(name));
+                var grid = Assert.IsType<DataGrid>(window.FindName(table));
+                grid.ItemsSource = null;
+                Assert.True(button.Visibility == Visibility.Collapsed, name);
+                grid.ItemsSource = new[] { new object() };
+                Assert.True(button.Visibility == Visibility.Visible, name);
+                grid.ItemsSource = null;
+            }
+            window.Close();
+        });
+    }
 }

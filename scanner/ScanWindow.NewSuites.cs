@@ -1322,8 +1322,15 @@ public partial class ScanWindow
         }
     }
 
+    private void OnOpenErrorLogClick(object sender, RoutedEventArgs args)
+    {
+        if (!ShellHelpers.OpenInExplorer(Entry.CrashLogPath))
+            ShowToast(UiText.Pick("Hata kaydı açılamadı.", "The error log could not be opened."));
+    }
+
     private void OnOpenUpdateModalClick(object sender, RoutedEventArgs args)
     {
+        BtnOpenErrorLog.Visibility = File.Exists(Entry.CrashLogPath) ? Visibility.Visible : Visibility.Collapsed;
         ChkCheckUpdatesOnStartup.IsChecked = _settings.Load().CheckUpdatesOnStartup;
         var current = AppUpdateService.GetCurrentVersion();
         UpdateVersionSummaryText.Text = UiText.Pick(
@@ -1419,7 +1426,16 @@ public partial class ScanWindow
         UpdateStatusText.Text = UiText.Pick("Kurulum dosyası indiriliyor ve SHA-256 doğrulanıyor...", "Downloading installer and verifying SHA-256...");
 
         var progress = new Progress<double>(pct => UpdateDownloadProgress.Value = pct * 100.0);
-        var res = await _updater.DownloadAndVerifyAsync(_latestRelease, progress);
+        UpdateDownloadResult res;
+        try
+        {
+            res = await _updater.DownloadAndVerifyAsync(_latestRelease, progress);
+        }
+        catch (Exception ex)
+        {
+            Entry.WriteCrashLog("UpdateDownload.Exception", ex);
+            res = new UpdateDownloadResult(false, null, null, null, null);
+        }
 
         if (!res.Success || string.IsNullOrWhiteSpace(res.FilePath) || string.IsNullOrWhiteSpace(res.ActualSha256))
         {
