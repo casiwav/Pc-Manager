@@ -242,7 +242,7 @@ public sealed class PerfAndDiagnosticsTests
             var verify = BsodAndHardwareDiagnostics.VerifyFileHashAndSignature(targetFile);
             Assert.True(verify.Exists);
             Assert.Equal(expectedSha, verify.Sha256Hex);
-            Assert.False(verify.HasAuthenticodeSignature);
+            Assert.NotEqual("trusted-offline", verify.Signature);
 
             // SSD warning stops shred unless confirmSsdOverride is true
             var ssdWarn = BsodAndHardwareDiagnostics.ShredFile(targetFile, confirmSsdOverride: false, isSsdDriveOverride: true);

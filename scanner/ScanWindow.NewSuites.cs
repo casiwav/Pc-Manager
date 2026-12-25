@@ -779,10 +779,14 @@ public partial class ScanWindow
             ShowToast(summary);
         }, BtnStorageTrashDupes, BtnStorageSelectExtras, BtnStorageClearSelection);
 
-    private void OnDeepCleanPreviewClick(object sender, RoutedEventArgs args)
+    private async void OnDeepCleanPreviewClick(object sender, RoutedEventArgs args) =>
+        await RunExclusiveAsync("deep-clean-preview", PreviewDeepCleanAsync, BtnDeepCleanPreview);
+
+    private async Task PreviewDeepCleanAsync()
     {
         var cfg = _settings.Load();
-        _lastDeepCleanTargets = _deepRepair.PreviewTargets(includeMissing: false);
+        RepairStatusText.Text = UiText.Pick("Klasörler ölçülüyor...", "Measuring folders...");
+        _lastDeepCleanTargets = await Task.Run(() => _deepRepair.PreviewTargets(includeMissing: false));
         DeepCleanTargetsGrid.ItemsSource = _lastDeepCleanTargets.Select(t =>
         {
             var isProtected = CacheExclusionPolicy.IsExcluded(t.Id, t.Name, t.Category, t.Path, cfg.ProtectGameShaderCaches, cfg.ExcludedCacheEntries);
@@ -1238,17 +1242,28 @@ public partial class ScanWindow
             FileToolPathBox.Text = dlg.FileName;
     }
 
-    private void OnFileToolVerifyClick(object sender, RoutedEventArgs args)
-    {
-        var path = FileToolPathBox.Text.Trim();
-        if (string.IsNullOrWhiteSpace(path))
+    private async void OnFileToolVerifyClick(object sender, RoutedEventArgs args) =>
+        await RunExclusiveAsync("verify-file", async () =>
         {
-            ShowToast(UiText.Pick("Önce bir dosya seçin.", "Select a file first."));
-            return;
-        }
-        var res = BsodAndHardwareDiagnostics.VerifyFileHashAndSignature(path);
-        FileToolResultText.Text = $"SHA-256: {res.Sha256Hex}\n{UiText.Pick("Boyut", "Size")}: {FormatSize(res.FileSizeBytes)}\n{UiText.Pick("İmzalı", "Signed")}: {(res.HasAuthenticodeSignature ? UiText.Pick("Evet", "Yes") : UiText.Pick("Hayır", "No"))} | {UiText.Pick("İmzalayan", "Signer")}: {res.SignerSubject ?? "—"}\n{res.Summary}";
-    }
+            var path = FileToolPathBox.Text.Trim().Trim('"');
+            if (!File.Exists(path))
+            {
+                ShowToast(UiText.Pick("Önce var olan bir dosya seç.", "Choose an existing file first."));
+                return;
+            }
+            FileToolResultText.Text = UiText.Pick("Dosya okunuyor...", "Reading the file...");
+            try
+            {
+                var res = await Task.Run(() => BsodAndHardwareDiagnostics.VerifyFileHashAndSignature(path));
+                FileToolResultText.Text =
+                    $"SHA-256: {res.Sha256Hex}\n{UiText.Pick("Boyut", "Size")}: {FormatSize(res.FileSizeBytes)}\n" +
+                    $"{UiText.Pick("Dijital imza", "Digital signature")}: {BsodAndHardwareDiagnostics.DescribeSignature(res)}";
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                FileToolResultText.Text = UiText.Pick($"Dosya okunamadı: {ex.Message}", $"The file could not be read: {ex.Message}");
+            }
+        }, BtnFileToolVerify);
 
     private async void OnFileToolShredClick(object sender, RoutedEventArgs args) =>
         await RunExclusiveAsync("shred", async () =>
