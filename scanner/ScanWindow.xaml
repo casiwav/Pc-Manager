@@ -1321,12 +1321,12 @@
                                     <ColumnDefinition Width="*" />
                                     <ColumnDefinition Width="Auto" />
                                 </Grid.ColumnDefinitions>
-                                <StackPanel Grid.Column="0" Orientation="Horizontal">
+                                <WrapPanel Grid.Column="0" Margin="0,0,0,-6">
                                     <TextBox x:Name="IntelSearchBox" Style="{StaticResource DarkTextBox}" Width="240" Height="32"
-                                             Tag="Search signatures, aliases, or extensions..." TextChanged="OnIntelFilterChanged" Margin="0,0,8,0" />
+                                             Tag="Search signatures, aliases, or extensions..." TextChanged="OnIntelFilterChanged" Margin="0,0,8,6" />
                                     <ComboBox x:Name="IntelCategoryCombo" Style="{StaticResource DarkComboBox}" Width="215" Height="32"
-                                              SelectionChanged="OnIntelFilterChanged" />
-                                </StackPanel>
+                                              SelectionChanged="OnIntelFilterChanged" Margin="0,0,8,6" />
+                                </WrapPanel>
                                 <TextBlock x:Name="IntelCountLabel" Grid.Column="1" Text="0 signatures" FontSize="11.5" Foreground="#A3A3A3" VerticalAlignment="Center" />
                             </Grid>
 
@@ -1383,7 +1383,7 @@
                                                                 <ColumnDefinition Width="Auto" />
                                                             </Grid.ColumnDefinitions>
                                                             <TextBlock Grid.Column="0" Text="{Binding Title}" FontSize="12.5" FontWeight="SemiBold" Foreground="#EDEDED" TextWrapping="Wrap" Margin="0,0,10,0" VerticalAlignment="Center" />
-                                                            <Button Grid.Column="1" Content="Copy" Style="{StaticResource GhostButton}" VerticalAlignment="Top"
+                                                            <Button Grid.Column="1" Content="{Binding CopyLabel}" Style="{StaticResource GhostButton}" VerticalAlignment="Top"
                                                                     Padding="7,2" FontSize="10.5" Tag="{Binding Description}" Click="OnCopyGuideStepClick" />
                                                         </Grid>
                                                         <TextBlock Text="{Binding Description}" FontSize="11.5" Foreground="#A3A3A3" TextWrapping="Wrap" LineHeight="17" Margin="0,5,0,0" />
