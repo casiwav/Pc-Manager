@@ -603,11 +603,16 @@ public partial class ScanWindow
     {
         if (_storageLoaded) return;
         _storageLoaded = true;
-        StorageCategoryCombo.ItemsSource = Enum.GetValues<LargeFileCategory>();
-        StorageCategoryCombo.SelectedItem = LargeFileCategory.All;
+        ShowFileKinds(LargeFileCategory.All);
         StorageRootPathBox.Text = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
         ApplyToolSafetyLabels();
         _ = RefreshRestorePointsListAsync();
+    }
+
+    private void ShowFileKinds(LargeFileCategory selected)
+    {
+        StorageCategoryCombo.ItemsSource = FileKindChoice.All;
+        StorageCategoryCombo.SelectedItem = new FileKindChoice(selected);
     }
 
     private void OnStorageBrowseClick(object sender, RoutedEventArgs args)
@@ -628,7 +633,7 @@ public partial class ScanWindow
             return;
         }
         var cts = StartStorageRun();
-        var cat = StorageCategoryCombo.SelectedItem is LargeFileCategory c ? c : LargeFileCategory.All;
+        var cat = (StorageCategoryCombo.SelectedItem as FileKindChoice)?.Kind ?? LargeFileCategory.All;
         var progress = new Progress<DiskAnalysisProgress>(p =>
         {
             if (IsCurrentStorageRun(cts))
