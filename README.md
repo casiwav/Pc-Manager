@@ -2,10 +2,13 @@
 
 Open-source, 100% local **Windows System Scanner, File Classifier, Security & System Integrity Suite, Storage & Repair Toolkit, and Live Diagnostics** — installed cleanly via Windows Setup (`Fosheptic-Setup-<version>.exe`).
 
+[![Fosheptic home screen](site/src/assets/app-home-en.webp)](https://fosheptic.xyz)
+
 - **Zero Telemetry, Local-First** — Zero accounts and zero analytics; scan data is never uploaded. The only request made without a click is one HTTPS version check to GitHub at startup, which you can turn off. Every other network action is started by you.
 - **Clean Windows Installer & SHA-256 Verified Updater** — Downloads as a single `Fosheptic-Setup-<version>.exe` installer from GitHub Releases, installs self-contained runtime files into `C:\Program Files\Fosheptic\`, and has an in-app updater verified against `SHA256SUMS.txt`.
 - **Dark Metallic Studio (`EN / TR`)** — Opens directly into the full Dark Metallic Studio in English by default (with Turkish available via the header switcher), auto-loads the latest saved scan if available, and runs scans only on demand.
-- **460+ Automated Unit Tests** — Core collectors, parsers, file classifiers, security/repair engines, CLI, and updater logic are backed by 460+ automated xUnit v3 unit tests.
+- **Simple View & Keyboard Support** — One tick hides the tabs meant for experts (Ctrl+K still opens every page). Every control can be reached by keyboard and has a name for screen readers.
+- **500+ Automated Unit Tests** — Core collectors, parsers, file classifiers, security/repair engines, CLI, and updater logic are backed by 500+ automated xUnit v3 unit tests.
 
 ## Features
 
@@ -34,6 +37,8 @@ Open-source, 100% local **Windows System Scanner, File Classifier, Security & Sy
 - **SFC / DISM & Restore Points** — Guided 1-click System File Checker (`sfc /scannow`), DISM image health repair (`RestoreHealth`), and Windows System Restore Point creation.
 - **Protected UWP/Appx & Scheduled Tasks Manager** — Inspects and manages non-critical UWP/Appx packages and scheduled tasks while guarding critical Windows system components against accidental removal.
 - **Reversible Performance, Privacy & HOSTS Suite** — 1-click Power Plan switcher, Game Mode & HAGS toggles, RAM working-set trim, DNS cache flush, App-Aware Cache Cleaner, Orphaned App Leftover Scanner (Recycle Bin), Startup Manager, and Telemetry toggles backed up to `perf-backup.json` for 1-click restore. HOSTS edits keep untouched lines as they are and save a timestamped `hosts-*.bak` copy first.
+- **App Updates through winget** — Lists outdated apps and upgrades the ones you pick, with a plain reason for each one that failed.
+- **Least Privilege for Others** — Web pages and uninstallers of per-user programs open with your own rights, not the app's administrator rights.
 
 ### 5. Network, Game, BSOD & Hardware Diagnostics
 - **Live Network Connection Mapper & DNS Benchmark** — Enumerates active TCP/UDP endpoints with PID, process name, and 5-tier classification badges, plus an optional user-initiated DNS latency benchmark.
