@@ -1437,8 +1437,9 @@ public partial class ScanWindow
             FontFamily = new FontFamily("Consolas"),
             Foreground = new SolidColorBrush(Color.FromRgb(0xFC, 0xA5, 0xA5))
         };
-        Canvas.SetLeft(emergLbl, emergX - 44);
-        Canvas.SetTop(emergLbl, padT + 2);
+        // Below the curve, which is always near the top at this temperature
+        Canvas.SetLeft(emergLbl, emergX - 46);
+        Canvas.SetTop(emergLbl, padT + plotH - 15);
         FanCurveCanvas.Children.Add(emergLbl);
 
         var pts = ReadCurvePointsFromTextBoxes();
