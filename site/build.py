@@ -68,11 +68,15 @@ def main():
         shutil.move(DIST / "assets" / name, DIST / name)
     shutil.copy(SRC / "release.json", DIST / "release.json")
 
-    # Content hashes let the server cache css and js for good
+    # Content hashes in the names: browsers may keep a file for good, and never show an old picture in a new page
     stamp = {}
-    for f in list((DIST / "assets").glob("*.css")) + list((DIST / "assets").glob("*.js")):
+    def stamped(text):
+        for old, new in stamp.items(): text = text.replace("/assets/" + old, "/assets/" + new)
+        return text
+    for f in [f for kind in ("*.webp", "*.css", "*.js") for f in sorted((DIST / "assets").rglob(kind))]:
+        if f.suffix == ".css": f.write_text(stamped(f.read_text("utf-8")), "utf-8", newline="\n")
         new = f"{f.stem}.{hashlib.sha256(f.read_bytes()).hexdigest()[:10]}{f.suffix}"
-        f.rename(f.with_name(new)); stamp[f.name] = new
+        f.rename(f.with_name(new)); stamp[f.relative_to(DIST / "assets").as_posix()] = f.with_name(new).relative_to(DIST / "assets").as_posix()
 
     layout = (SRC / "layout.html").read_text("utf-8")
     pages = {"": "home.html", "changelog/": "changelog.html", "privacy/": "privacy.html"}
@@ -89,13 +93,11 @@ def main():
                    "title": c["title_" + key], "description": c["desc_" + key], "page": key, "notes": notes}
             ctx["hubs"] = [{**h, "points": "".join(f"<li>{inline(p)}</li>" for p in h["points"])} for h in c["hubs"]]
             body = render((SRC / file).read_text("utf-8"), ctx)
-            out = render(layout, {**ctx, "body": body})
-            for old, new in stamp.items(): out = out.replace("/assets/" + old, "/assets/" + new)
+            out = stamped(render(layout, {**ctx, "body": body}))
             target = DIST / base.strip("/") / path / "index.html"
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_text(out, "utf-8", newline="\n"); urls.append(ctx["url"])
-    missing = (SRC / "404.html").read_text("utf-8")
-    for old, new in stamp.items(): missing = missing.replace("/assets/" + old, "/assets/" + new)
+    missing = stamped((SRC / "404.html").read_text("utf-8"))
     (DIST / "404.html").write_text(missing, "utf-8", newline="\n")
     (DIST / "robots.txt").write_text(f"User-agent: *\nAllow: /\nSitemap: {ORIGIN}/sitemap.xml\n", "utf-8")
     (DIST / "sitemap.xml").write_text('<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'
