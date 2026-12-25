@@ -264,10 +264,10 @@ internal sealed class GpuFanControlService : IDisposable
         }
 
         if (!profile.ApplyOnStartup)
-            return new(false, "Startup fan profile is disabled.");
+            return new(false, UiText.Pick("Açılışta fan profili uygulama kapalı.", "Startup fan profile is disabled."));
 
         if (profile.PreferredMode == FanControlMode.Auto)
-            return new(true, "Saved fan profile is VBIOS Auto.");
+            return new(true, UiText.Pick("Kayıtlı fan profili otomatik.", "Saved fan profile is VBIOS Auto."));
 
         var telemetry = ReadTelemetry();
         if (!telemetry.Supported)
@@ -297,7 +297,7 @@ internal sealed class GpuFanControlService : IDisposable
             try
             {
                 if (_nvmlGetCount!(out var count) != 0 || count == 0)
-                    return UnsupportedTelemetry("No NVIDIA GPU detected.");
+                    return UnsupportedTelemetry(UiText.Pick("NVIDIA ekran kartı bulunamadı.", "No NVIDIA GPU detected."));
 
                 if (_nvmlGetHandle!(0, out var dev) != 0 || dev == IntPtr.Zero)
                     return UnsupportedTelemetry(UiText.Pick("NVIDIA ekran kartına ulaşılamadı.", "Could not acquire NVIDIA GPU handle."));
@@ -779,7 +779,7 @@ internal sealed class GpuFanControlService : IDisposable
     private (bool Ok, IntPtr Device, int FanCount, int MinSpeed, int MaxSpeed, string Error) GetPrimaryGpuAndBoundsLocked()
     {
         if (_nvmlGetCount!(out var count) != 0 || count == 0)
-            return (false, IntPtr.Zero, 0, DefaultMinSpeed, DefaultMaxSpeed, "No NVIDIA GPU detected.");
+            return (false, IntPtr.Zero, 0, DefaultMinSpeed, DefaultMaxSpeed, UiText.Pick("NVIDIA ekran kartı bulunamadı.", "No NVIDIA GPU detected."));
 
         if (_nvmlGetHandle!(0, out var dev) != 0 || dev == IntPtr.Zero)
             return (false, IntPtr.Zero, 0, DefaultMinSpeed, DefaultMaxSpeed, UiText.Pick("NVIDIA ekran kartına ulaşılamadı.", "Could not acquire NVIDIA GPU handle."));
@@ -868,7 +868,7 @@ internal sealed class GpuFanControlService : IDisposable
         var nvmlPath = Path.Combine(Environment.SystemDirectory, "nvml.dll");
         if (!File.Exists(nvmlPath))
         {
-            error = "NVIDIA NVML library (System32\\nvml.dll) not found.";
+            error = UiText.Pick("NVIDIA sürücü dosyası (nvml.dll) bulunamadı.", "NVIDIA NVML library (System32\\nvml.dll) not found.");
             return false;
         }
 
@@ -994,9 +994,9 @@ internal sealed class GpuFanControlService : IDisposable
 
     private static string FormatNvmlError(string api, int code) => code switch
     {
-        4 => $"{api}: Administrator privileges or supported driver permission required (NVML_ERROR_NO_PERMISSION).",
-        3 => $"{api}: Not supported on this GPU/driver (NVML_ERROR_NOT_SUPPORTED).",
-        _ => $"{api} failed (NVML code {code})."
+        4 => UiText.Pick($"Fan ayarı için yönetici yetkisi gerekiyor ({api}).", $"{api}: Administrator privileges or supported driver permission required (NVML_ERROR_NO_PERMISSION)."),
+        3 => UiText.Pick($"Bu ekran kartı ya da sürücü bunu desteklemiyor ({api}).", $"{api}: Not supported on this GPU/driver (NVML_ERROR_NOT_SUPPORTED)."),
+        _ => UiText.Pick($"NVIDIA sürücüsü hata verdi ({api}, kod {code}).", $"{api} failed (NVML code {code}).")
     };
 
     [StructLayout(LayoutKind.Sequential)]

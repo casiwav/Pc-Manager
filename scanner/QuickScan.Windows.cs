@@ -29,7 +29,8 @@ internal sealed partial class QuickScan
             "foreach($x in @($p.ExclusionPath)) { if($x) { Write-Output ('EXCL_PATH='+$x) } } " +
             "foreach($x in @($p.ExclusionProcess)) { if($x) { Write-Output ('EXCL_PROC='+$x) } } " +
             "foreach($x in @($p.ExclusionExtension)) { if($x) { Write-Output ('EXCL_EXT='+$x) } } " +
-            "} catch {}" })
+            // Without this the exit code tells about the exclusions, and a PC whose Defender is off lost the answer above.
+            "} catch {} exit 0" })
             start.ArgumentList.Add(arg);
         using var process = Process.Start(start) ?? throw new IOException("Defender status helper did not start.");
         var outputTask = process.StandardOutput.ReadToEndAsync(token);

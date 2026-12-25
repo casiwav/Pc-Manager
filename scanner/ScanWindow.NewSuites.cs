@@ -162,7 +162,7 @@ public partial class ScanWindow
             var rows = new List<PersistenceFindingRowVm>();
             foreach (var x in report.IfeoHijacks)
                 rows.Add(new PersistenceFindingRowVm("IFEO", x.ExecutableName, $"{x.RegistryHive}\\{x.SubKeyPath} -> {x.ValueName}={x.ValueData}", x.HijackType, Ifeo: x));
-            foreach (var x in report.WmiSubscriptions)
+            foreach (var x in report.WmiSubscriptions.Where(w => w.IsSuspicious))
                 rows.Add(new PersistenceFindingRowVm("WMI", x.Name, $"{x.ClassName}: {x.Detail}", x.Reason, Wmi: x));
             foreach (var x in report.WinlogonHijacks)
                 rows.Add(new PersistenceFindingRowVm("Winlogon", x.ValueName, x.CurrentValue, x.Reason));
