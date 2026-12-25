@@ -18,6 +18,7 @@ internal static class UiLocalizer
         ("Windows OS: 0", "Windows: 0"),
         ("Trusted 3rd-Party: 0", "Güvenilir 3. Parti: 0"),
         ("Unsigned: 0", "İmzasız: 0"),
+        ("Not checked: 0", "Kontrol edilmedi: 0"),
         ("System Tool: 0", "Sistem Aracı: 0"),
         ("CONNECTED USB DEVICES (0)", "BAĞLI USB AYGITLARI (0)"),
         ("EXTERNAL DRIVE ACTIVITY (0)", "HARİCİ SÜRÜCÜ ETKİNLİĞİ (0)"),

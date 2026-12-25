@@ -244,7 +244,7 @@ internal static class Entry
                 stdout.WriteLine($"Scan ID     : {record.Id}");
                 stdout.WriteLine($"Verdict     : {triage.VerdictLabel} ({triage.RiskScore}/100)");
                 stdout.WriteLine($"Evidence    : {record.EvidenceCount} items | Collectors: {record.AssessedCollectors}/{record.TotalCollectors}");
-                stdout.WriteLine($"Breakdown   : OS={triage.WindowsOsCount}, Trusted={triage.TrustedThirdPartyCount}, Unsigned={triage.UnsignedSoftwareCount}, Utilities={triage.SystemUtilityCount}, Suspicious={triage.SuspiciousCount}");
+                stdout.WriteLine($"Breakdown   : OS={triage.WindowsOsCount}, Trusted={triage.TrustedThirdPartyCount}, Unsigned={triage.UnsignedSoftwareCount}, NotChecked={triage.NotCheckedCount}, Utilities={triage.SystemUtilityCount}, Suspicious={triage.SuspiciousCount}");
                 stdout.WriteLine($"Summary     : {(redact ? PiiRedactor.Redact(triage.VerdictSummary) : triage.VerdictSummary)}");
             }
 
