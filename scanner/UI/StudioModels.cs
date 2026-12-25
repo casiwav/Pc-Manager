@@ -616,7 +616,7 @@ internal sealed record LiveNetConnVm(
 {
     public static LiveNetConnVm From(NetworkConnectionEntry c)
     {
-        var cls = ShellHelpers.GetClassificationVisual(c.Classification.ToString());
+        var cls = ShellHelpers.ProcessVisual(c.Classification, c.ExecutablePath);
         return new LiveNetConnVm(
             c.Protocol,
             $"{c.LocalAddress}:{c.LocalPort}",
@@ -720,7 +720,7 @@ internal sealed record ProcessTreeRowVm(
         void Visit(ProcessNode node, int depth)
         {
             var indent = depth == 0 ? string.Empty : new string(' ', Math.Min(depth, 8) * 3) + "└─ ";
-            var cls = ShellHelpers.GetClassificationVisual(node.Classification.ToString());
+            var cls = ShellHelpers.ProcessVisual(node.Classification, node.ExecutablePath);
             list.Add(new ProcessTreeRowVm(
                 indent + node.Name,
                 node.Pid,

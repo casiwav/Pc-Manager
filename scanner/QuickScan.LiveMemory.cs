@@ -401,10 +401,7 @@ internal sealed partial class QuickScan
             catch (InvalidOperationException) { continue; }
             if (string.IsNullOrWhiteSpace(rawName) || proc.Id == Environment.ProcessId) continue;
 
-            string? path = null;
-            try { path = proc.MainModule?.FileName; }
-            catch (Exception e) when (e is Win32Exception or InvalidOperationException) { }
-
+            var path = ProcessPath.Of(proc.Id);
             var safeName = SafeName(rawName);
             if (safeName is null) continue;
 
