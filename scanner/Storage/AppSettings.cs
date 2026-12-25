@@ -12,7 +12,8 @@ internal sealed record AppSettingsData
     public int AutoRamIntervalMinutes { get; init; } = 15;
     public bool AutoTempCleanOnStartup { get; init; } = false;
     public bool AutoTrimIdleProcesses { get; init; } = false;
-    public bool SimpleMode { get; init; } = true;
+    /// <summary>Hides the pages meant for experts. Nothing is switched off, and Ctrl+K still opens them.</summary>
+    public bool SimpleView { get; init; }
     public bool CheckUpdatesOnStartup { get; set; } = true;
     public bool StartWithWindowsInTray { get; init; } = false;
     public bool ProtectGameShaderCaches { get; init; } = true;
@@ -44,7 +45,7 @@ internal sealed record AppSettingsData
                AutoRamIntervalMinutes == other.AutoRamIntervalMinutes &&
                AutoTempCleanOnStartup == other.AutoTempCleanOnStartup &&
                AutoTrimIdleProcesses == other.AutoTrimIdleProcesses &&
-               SimpleMode == other.SimpleMode &&
+               SimpleView == other.SimpleView &&
                CheckUpdatesOnStartup == other.CheckUpdatesOnStartup &&
                StartWithWindowsInTray == other.StartWithWindowsInTray &&
                ProtectGameShaderCaches == other.ProtectGameShaderCaches &&
@@ -67,7 +68,7 @@ internal sealed record AppSettingsData
         hash.Add(AutoRamIntervalMinutes);
         hash.Add(AutoTempCleanOnStartup);
         hash.Add(AutoTrimIdleProcesses);
-        hash.Add(SimpleMode);
+        hash.Add(SimpleView);
         hash.Add(CheckUpdatesOnStartup);
         hash.Add(StartWithWindowsInTray);
         hash.Add(ProtectGameShaderCaches);

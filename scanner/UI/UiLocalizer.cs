@@ -440,6 +440,7 @@ internal static class UiLocalizer
         ("Close", "Kapat"),
         ("Check Now", "Şimdi Denetle"),
         ("Show error log", "Hata kaydını göster"),
+        ("Simple view", "Sade görünüm"),
         ("Download & Verify", "İndir ve Doğrula"),
         ("Install & Restart", "Kur ve Yeniden Başlat"),
         ("LIVE SYSTEM PULSE", "CANLI SİSTEM NABZI"),
