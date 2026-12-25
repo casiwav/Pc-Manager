@@ -50,6 +50,7 @@ internal sealed partial class QuickScan
     {
         var started = DateTimeOffset.UtcNow;
         await RunCollectors(CollectorPlan(uiStageProgress), progress, token);
+        await CheckLeftSignatures(_evidence, FileTrust.CheckDetailed, SignatureBudget, token);
 
         return new ScanReport(2, Scope.Version, started, DateTimeOffset.UtcNow, [.. _evidence])
         {
