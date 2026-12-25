@@ -1,23 +1,37 @@
 (() => {
-  document.documentElement.classList.add('js');
+  // The liquid metal is a pre-rendered film: the browser only plays it, so scrolling never waits for it.
+  // Its first frame is the CSS background, which is also what stays with reduced motion or data saving.
+  const films = [...document.querySelectorAll('[data-film]')].map(box => ({ box, video: box.querySelector('video'), near: false }));
+  const tall = matchMedia('(max-aspect-ratio: 4/5)');
+  const calm = matchMedia('(prefers-reduced-motion: reduce)');
+  const button = document.querySelector('.motion');
+  let playing = !calm.matches && !navigator.connection?.saveData;
 
-  // Feature tabs: every panel is in the page without JS, this only folds them
-  const tabs = [...document.querySelectorAll('[role=tab]')];
-  const show = i => tabs.forEach((t, n) => {
-    const on = n === i;
-    t.setAttribute('aria-selected', on); t.tabIndex = on ? 0 : -1;
-    document.getElementById(t.getAttribute('aria-controls')).hidden = !on;
-  });
-  tabs.forEach((t, i) => {
-    t.addEventListener('click', () => show(i));
-    t.addEventListener('keydown', e => {
-      const step = { ArrowRight: 1, ArrowLeft: -1 }[e.key];
-      if (!step) return;
-      const n = (i + step + tabs.length) % tabs.length;
-      show(n); tabs[n].focus(); e.preventDefault();
-    });
-  });
-  if (tabs.length) show(0);
+  const load = f => {
+    const src = `/assets/film/${tall.matches && f.box.dataset.tall || f.box.dataset.film}.mp4`;
+    if (f.video.getAttribute('src') !== src) { f.box.classList.remove('on'); f.video.src = src; }
+  };
+  const update = f => {
+    if (!playing || !f.near || document.hidden) return f.video.pause();
+    load(f); f.video.play().catch(() => {});
+  };
+  const all = () => films.forEach(update);
+  if (films.length && 'IntersectionObserver' in window) {
+    const seen = new IntersectionObserver(entries => entries.forEach(e => {
+      const f = films.find(f => f.box === e.target); f.near = e.isIntersecting; update(f);
+    }), { rootMargin: '200px' });
+    films.forEach(f => { f.video.addEventListener('playing', () => f.box.classList.add('on')); seen.observe(f.box); });
+    // Opening a film takes the decoder a moment, so the later ones are opened before anyone scrolls to them
+    const early = () => setTimeout(() => { if (playing) films.forEach(f => { f.video.preload = 'auto'; load(f); }); }, 600);
+    if (document.readyState === 'complete') early(); else addEventListener('load', early);
+    document.addEventListener('visibilitychange', all); tall.addEventListener('change', all);
+    if (button) {
+      const stop = button.textContent, label = () => { button.textContent = playing ? stop : button.dataset.play; };
+      button.addEventListener('click', () => { playing = !playing; label(); all(); });
+      calm.addEventListener('change', () => { playing = !calm.matches; label(); all(); });
+      label(); button.hidden = false;
+    }
+  }
 
   for (const b of document.querySelectorAll('[data-copy]')) b.addEventListener('click', async () => {
     const label = b.textContent;
