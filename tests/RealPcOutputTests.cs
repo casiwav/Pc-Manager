@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using Fosheptic.Scanner;
+using Fosheptic.Scanner.Analysis;
 using Fosheptic.Scanner.SystemTools;
 using Fosheptic.Scanner.UI;
 
@@ -111,6 +112,45 @@ public sealed class RealPcOutputTests : IDisposable
         Assert.Equal("Bekleyen Windows güncellemesi: 2 (1 sürücü).", DriverAndWindowsUpdateService.Summarize([update, driver]));
         Assert.Equal("Bekleyen Windows güncellemesi: 1.", DriverAndWindowsUpdateService.Summarize([update]));
     }
+
+    [Fact]
+    public void Folder_in_use_is_not_called_a_leftover()
+    {
+        var used = Directory.CreateDirectory(Path.Combine(_folder, "PortableThing")).FullName;
+        File.WriteAllText(Path.Combine(used, "save.dat"), "x");
+        var old = Directory.CreateDirectory(Path.Combine(_folder, "ForgottenThing")).FullName;
+        File.WriteAllText(Path.Combine(old, "save.dat"), "x");
+        File.SetLastWriteTimeUtc(Path.Combine(old, "save.dat"), DateTime.UtcNow.AddDays(-200));
+
+        var found = new OrphanedAppScanner([("LocalAppData", _folder)], []).ScanOrphans();
+        Assert.Equal(old, Assert.Single(found).Path);
+        Assert.Equal("Claude", OrphanedAppScanner.StoreAppName("Claude_1.2.0.0_x64__pzs8sxrjxfjjc"));
+    }
+
+    [Fact]
+    public void Driver_list_is_read_whatever_language_Windows_speaks()
+    {
+        const string text = """
+            Microsoft PnP Yardımcı Programı
+
+            Yayımlanan Ad:     oem9.inf
+            Özgün Ad:          amdgpio2.inf
+            Sağlayıcı Adı:     Advanced Micro Devices, Inc
+            Sınıf Adı:         Sistem
+            Sınıf GUID:        {4d36e97d-e325-11ce-bfc1-08002be10318}
+            Sürücü Sürümü:     03/22/2026 2.2.0.137
+            İmzalayan Adı:     Microsoft Windows Hardware Compatibility Publisher
+            """;
+        var driver = Assert.Single(BsodAndHardwareDiagnostics.ParsePnpUtilEnumDrivers(text));
+        Assert.Equal(new ThirdPartyDriverInfo("oem9.inf", "amdgpio2.inf", "Advanced Micro Devices, Inc", "Sistem", "03/22/2026 2.2.0.137",
+            "Microsoft Windows Hardware Compatibility Publisher"), driver);
+    }
+
+    [Theory]
+    [InlineData("20230202000000.000000+000", "2023-02-02")]
+    [InlineData("garbage!!", null)]
+    [InlineData(null, null)]
+    public void Bios_date_is_readable(string? wmi, string? expected) => Assert.Equal(expected, BsodAndHardwareDiagnostics.FormatBiosDate(wmi));
 
     private void Locale(string name, string json)
     {

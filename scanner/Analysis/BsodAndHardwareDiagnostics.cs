@@ -461,6 +461,9 @@ public sealed partial class BsodAndHardwareDiagnostics
         }
         catch { }
 
+        // Windows reports the card's memory in a 32 bit field that stops at 4 GB; the driver writes the real size here.
+        gpuVram = ReadGpuMemory(gpuName) ?? gpuVram;
+
         var ramSpeedSummary = speeds.Count > 0 ? $"{speeds[0]} MT/s ({speeds.Count} DIMM)" : "Unknown";
 
         var biosVendor = "Unknown";
@@ -473,7 +476,7 @@ public sealed partial class BsodAndHardwareDiagnostics
             {
                 biosVendor = obj["Manufacturer"]?.ToString()?.Trim() ?? biosVendor;
                 biosVersion = obj["SMBIOSBIOSVersion"]?.ToString()?.Trim() ?? biosVersion;
-                biosDate = obj["ReleaseDate"]?.ToString()?.Trim() ?? biosDate;
+                biosDate = FormatBiosDate(obj["ReleaseDate"]?.ToString()) ?? biosDate;
                 break;
             }
         }
@@ -507,6 +510,33 @@ public sealed partial class BsodAndHardwareDiagnostics
             tpmPresent, tpmEnabled, tpmSpec);
     }
 
+    private static long? ReadGpuMemory(string gpuName)
+    {
+        try
+        {
+            using var adapters = Microsoft.Win32.Registry.LocalMachine.OpenSubKey(
+                @"SYSTEM\CurrentControlSet\Control\Class\{4d36e968-e325-11ce-bfc1-08002be10318}");
+            foreach (var name in adapters?.GetSubKeyNames() ?? [])
+            {
+                if (!int.TryParse(name, out _)) continue;
+                using var key = adapters!.OpenSubKey(name);
+                if (key?.GetValue("DriverDesc") as string == gpuName && key.GetValue("HardwareInformation.qwMemorySize") is long and > 0 and var bytes)
+                    return bytes;
+            }
+        }
+        catch (Exception ex) when (ex is System.Security.SecurityException or IOException or UnauthorizedAccessException)
+        {
+            // The smaller number from WMI is still shown.
+        }
+        return null;
+    }
+
+    /// <summary>Turns WMI's "20230202000000.000000+000" into "2023-02-02".</summary>
+    internal static string? FormatBiosDate(string? wmi) =>
+        wmi is { Length: >= 8 } && DateOnly.TryParseExact(wmi[..8], "yyyyMMdd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var day)
+            ? day.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)
+            : null;
+
     public static IReadOnlyList<ThirdPartyDriverInfo> ParsePnpUtilEnumDrivers(string output)
     {
         if (string.IsNullOrWhiteSpace(output))
@@ -517,12 +547,14 @@ public sealed partial class BsodAndHardwareDiagnostics
         foreach (var block in blocks)
         {
             string? published = null, original = null, provider = null, className = null, version = null, signer = null;
+            var values = new List<string>();
             foreach (var rawLine in block.Split('\n'))
             {
                 var idx = rawLine.IndexOf(':');
                 if (idx <= 0) continue;
                 var key = rawLine[..idx].Trim().ToLowerInvariant();
                 var val = rawLine[(idx + 1)..].Trim();
+                values.Add(val);
 
                 if (key.Contains("published name")) published = val;
                 else if (key.Contains("original name")) original = val;
@@ -530,6 +562,21 @@ public sealed partial class BsodAndHardwareDiagnostics
                 else if (key.Contains("class name")) className = val;
                 else if (key.Contains("driver version")) version = val;
                 else if (key.Contains("signer name")) signer = val;
+            }
+
+            // On a translated Windows the labels are translated too, but the order of the lines stays the same.
+            if (published is null)
+            {
+                var first = values.FindIndex(v => v.StartsWith("oem", StringComparison.OrdinalIgnoreCase) && v.EndsWith(".inf", StringComparison.OrdinalIgnoreCase));
+                if (first >= 0 && values.Count - first >= 6)
+                {
+                    published = values[first];
+                    original = values[first + 1];
+                    provider = values[first + 2];
+                    className = values[first + 3];
+                    version = values[^2];
+                    signer = values[^1];
+                }
             }
 
             if (!string.IsNullOrWhiteSpace(published))

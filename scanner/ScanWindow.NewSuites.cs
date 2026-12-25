@@ -1220,7 +1220,18 @@ public partial class ScanWindow
         var (hw, drivers) = await Task.Run(() => (_bsodHw.GetHardwareIdentity(), _bsodHw.GetThirdPartyDrivers()));
         ThirdPartyDriversGrid.ItemsSource = drivers.Select(d => new ThirdPartyDriverRowVm(
             d.PublishedName, d.OriginalName, d.ProviderName, d.ClassName, d.DriverVersion, d.SignerName)).ToList();
-        BsodHwStatusText.Text = $"CPU: {hw.CpuName} ({hw.CpuCores}C/{hw.CpuLogicalProcessors}T) | GPU: {hw.GpuName} | RAM: {FormatSize(hw.TotalRamBytes)} | BIOS: {hw.BiosVendor} {hw.BiosVersion} | {drivers.Count} 3rd-party drivers";
+        BsodHwStatusText.Text = DescribeHardware(hw, drivers.Count);
+    }
+
+    internal static string DescribeHardware(HardwareIdentitySummary hw, int drivers)
+    {
+        var gpu = hw.GpuVramBytes is > 0 and var vram ? $"{hw.GpuName} ({FormatSize(vram)})" : hw.GpuName;
+        return string.Join("\n",
+            UiText.Pick($"İşlemci: {hw.CpuName} ({hw.CpuCores} çekirdek, {hw.CpuLogicalProcessors} iş parçacığı)", $"Processor: {hw.CpuName} ({hw.CpuCores} cores, {hw.CpuLogicalProcessors} threads)"),
+            UiText.Pick($"Ekran kartı: {gpu}", $"Graphics card: {gpu}"),
+            $"RAM: {FormatSize(hw.TotalRamBytes)}, {hw.RamSpeedSummary}",
+            $"BIOS: {hw.BiosVendor} {hw.BiosVersion}, {hw.BiosReleaseDate}",
+            UiText.Pick($"Windows ile gelmeyen sürücü: {drivers}", $"Drivers that did not come with Windows: {drivers}"));
     }
 
     private async void OnExportDriversClick(object sender, RoutedEventArgs args)
