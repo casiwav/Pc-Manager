@@ -6,10 +6,13 @@
   Unit tests never open the real window. This does: it runs the installer, waits for the window, runs a real scan, walks
   through all pages in both languages with UI Automation, uses every tool that only looks, saves a picture of
   each page, applies the safe tweaks and puts them back. It fails if the app dies, hangs, writes to its error log or leaves a setting changed.
+  With -Previous it then does what a user does who updates: it installs that version, changes settings with it, installs
+  the new one over it while the app is open, and lets the new version put the old one's changes back.
   It changes the machine it runs on, so it refuses to start outside GitHub Actions.
 #>
 param(
     [Parameter(Mandatory)] [string] $Setup,
+    [string] $Previous,
     [string] $Pictures = "smoke"
 )
 
@@ -155,14 +158,56 @@ function Assert-Alive([string] $Where) {
     if (-not $process.Responding) { throw "The window stopped answering on '$Where'." }
 }
 
-try {
-    Write-Host "Installing $Setup"
-    $install = Start-Process $Setup -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART" -PassThru
+function Install-App([string] $File, [string[]] $Options = @("/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART")) {
+    Write-Host "Installing $File"
+    $install = Start-Process $File -ArgumentList $Options -PassThru
     if (-not $install.WaitForExit(180000)) { throw "The installer did not finish." }
     if ($install.ExitCode -ne 0) { throw "The installer ended with code $($install.ExitCode)." }
+    $found = Find-Window 60
+    if (-not $found) { Save-Picture "no-window"; throw "The window never opened." }
+    $found
+}
 
-    $window = Find-Window 60
-    if (-not $window) { Save-Picture "no-window"; throw "The window never opened." }
+function Use-SafeTweaks($Window) {
+    Write-Host "Applying the safe tweaks"
+    Select-Tab (Get-Tabs $Window "NavCleanHub" | Select-Object -First 1)
+    Start-Sleep -Milliseconds 800
+    Select-Tab (Get-Tabs $Window "SubCleanTweaks" | Select-Object -First 1)
+    Wait-Button $Window "BtnTweakSafePreset" 30
+    Push-Button $Window "BtnTweakSafePreset"
+    Start-Sleep -Seconds 2
+    Wait-Button $Window "BtnTweakSafePreset" 90
+    Assert-Alive "safe tweaks"
+}
+
+function Close-App {
+    & $app --exit | Out-Null
+    for ($i = 0; $i -lt 40 -and (Get-Process FOSHEPTIC -ErrorAction SilentlyContinue); $i++) { Start-Sleep -Milliseconds 500 }
+    if (Get-Process FOSHEPTIC -ErrorAction SilentlyContinue) { throw "The app did not close with --exit." }
+}
+
+function Undo-Everything($Before) {
+    $count = (Start-Process $app -ArgumentList "--undo-count" -PassThru -Wait).ExitCode
+    Write-Host "$count setting(s) can be put back."
+    if ($count -lt 1 -or $count -gt 200) { throw "The app does not know what it changed (code $count)." }
+    $undone = (Start-Process $app -ArgumentList "--undo-settings" -PassThru -Wait).ExitCode
+    if ($undone -ne 0) { throw "Putting the settings back ended with code $undone." }
+    $left = Compare-Object $Before (Get-Settings)
+    if ($left) { $left | Format-Table -AutoSize -Wrap | Out-String | Write-Host; throw "Some settings did not go back." }
+    $count = (Start-Process $app -ArgumentList "--undo-count" -PassThru -Wait).ExitCode
+    if ($count -ne 0) { throw "$count setting(s) are still listed after everything was put back." }
+}
+
+function Remove-App {
+    $remove = Start-Process "C:\Program Files\Fosheptic\unins000.exe" -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART" -PassThru
+    if (-not $remove.WaitForExit(120000)) { throw "The uninstaller did not finish." }
+    Start-Sleep -Seconds 3
+    if (Test-Path $app) { throw "The uninstaller left the app behind." }
+    if (Get-ScheduledTask -TaskName FoshepticAutoStart -ErrorAction SilentlyContinue) { throw "The uninstaller left the autostart task behind." }
+}
+
+try {
+    $window = Install-App $Setup
     [System.Windows.Forms.Cursor]::Position = New-Object System.Drawing.Point 0, 0 # no tooltips in the pictures
     Start-Sleep -Seconds 12
     Assert-Alive "start"
@@ -182,16 +227,8 @@ try {
     Start-Sleep -Seconds 2
     Open-Pages $window "tr"
 
-    Write-Host "Applying the safe tweaks"
     $before = Get-Settings
-    Select-Tab (Get-Tabs $window "NavCleanHub" | Select-Object -First 1)
-    Start-Sleep -Milliseconds 800
-    Select-Tab (Get-Tabs $window "SubCleanTweaks" | Select-Object -First 1)
-    Wait-Button $window "BtnTweakSafePreset" 30
-    Push-Button $window "BtnTweakSafePreset"
-    Start-Sleep -Seconds 2
-    Wait-Button $window "BtnTweakSafePreset" 90
-    Assert-Alive "safe tweaks"
+    Use-SafeTweaks $window
     Save-Picture "tweaks-applied"
     $applied = Get-Settings
     if (-not (Compare-Object $before $applied)) { throw "The safe tweaks changed nothing." }
@@ -208,28 +245,43 @@ try {
     Write-Host ("In the tray: {0:0.0}% of one core, {1:0} MB of memory ({2:0} MB private)." -f $busy, ($quiet.WorkingSet64 / 1MB), ($quiet.PrivateMemorySize64 / 1MB))
     if ($busy -gt 25) { throw "The app keeps the processor busy while it waits in the tray." }
 
-    & $app --exit | Out-Null
-    for ($i = 0; $i -lt 40 -and (Get-Process FOSHEPTIC -ErrorAction SilentlyContinue); $i++) { Start-Sleep -Milliseconds 500 }
-    if (Get-Process FOSHEPTIC -ErrorAction SilentlyContinue) { throw "The app did not close with --exit." }
-
-    $count = (Start-Process $app -ArgumentList "--undo-count" -PassThru -Wait).ExitCode
-    Write-Host "$count setting(s) can be put back."
-    if ($count -lt 1 -or $count -gt 200) { throw "The app does not know what it changed (code $count)." }
-    $undone = (Start-Process $app -ArgumentList "--undo-settings" -PassThru -Wait).ExitCode
-    if ($undone -ne 0) { throw "Putting the settings back ended with code $undone." }
-    $left = Compare-Object $before (Get-Settings)
-    if ($left) { $left | Format-Table -AutoSize -Wrap | Out-String | Write-Host; throw "Some settings did not go back." }
-    $count = (Start-Process $app -ArgumentList "--undo-count" -PassThru -Wait).ExitCode
-    if ($count -ne 0) { throw "$count setting(s) are still listed after everything was put back." }
+    Close-App
+    Undo-Everything $before
 
     if (Test-Path $crashLog) { throw "The app wrote to its error log." }
 
-    $remove = Start-Process "C:\Program Files\Fosheptic\unins000.exe" -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART" -PassThru
-    if (-not $remove.WaitForExit(120000)) { throw "The uninstaller did not finish." }
-    Start-Sleep -Seconds 3
-    if (Test-Path $app) { throw "The uninstaller left the app behind." }
-    if (Get-ScheduledTask -TaskName FoshepticAutoStart -ErrorAction SilentlyContinue) { throw "The uninstaller left the autostart task behind." }
+    Remove-App
     Write-Host "Installed, scanned, opened, changed, put back, closed and removed without a problem."
+
+    if ($Previous) {
+        Remove-Item (Split-Path $crashLog) -Recurse -Force
+        $before = Get-Settings
+        $window = Install-App $Previous
+        $old = (Get-Item $app).VersionInfo.ProductVersion
+        Start-Sleep -Seconds 12
+        Use-SafeTweaks $window
+        if (-not (Compare-Object $before (Get-Settings))) { throw "The safe tweaks of $old changed nothing." }
+        Push-Button $window "LangToggleButton"
+        Start-Sleep -Seconds 3
+        Save-Picture "update-before"
+        if (Test-Path $crashLog) { Remove-Item $crashLog } # only the new version is on trial
+
+        # The same options the app's own updater uses.
+        $window = Install-App $Setup "/SILENT", "/CLOSEAPPLICATIONS", "/RESTARTAPPLICATIONS", "/NORESTART"
+        $new = (Get-Item $app).VersionInfo.ProductVersion
+        if ($new -eq $old) { throw "The program file is still $old." }
+        Start-Sleep -Seconds 12
+        Assert-Alive "start after the update"
+        if (@(Get-Process FOSHEPTIC).Count -ne 1) { throw "More than one app runs after the update." }
+        Save-Picture "update-after"
+        $label = (Find-Button $window "RescanButton").Current.Name
+        if ($label -notlike "*Tara*") { throw "The language was lost in the update (the scan button says '$label')." }
+        Close-App
+        Undo-Everything $before
+        if (Test-Path $crashLog) { throw "The app wrote to its error log after the update." }
+        Remove-App
+        Write-Host "Updated $old to $new with the app open; its settings stayed and its changes went back."
+    }
 }
 catch {
     Save-Picture "failed"
