@@ -709,11 +709,11 @@ public partial class ScanWindow : Window
         BadgeUsbText.Text = _activeUsb.Devices.Count.ToString(CultureInfo.InvariantCulture);
 
         KpiTotalEvidence.Text = record.EvidenceCount.ToString(CultureInfo.InvariantCulture);
-        KpiOsNoiseNote.Text = $"{UiText.Pick("Windows dosyası", "Windows files")}: {_activeTriage.WindowsOsCount}";
+        KpiOsNoiseNote.Text = UiText.Write($"{UiText.Pick("Windows dosyası", "Windows files")}: {_activeTriage.WindowsOsCount}");
         // The same number as on the Findings page; plain notes do not ask for attention.
         KpiIndicators.Text = totalFindings.ToString(CultureInfo.InvariantCulture);
         KpiIndicators.Foreground = (Brush)FindResource(totalFindings > 0 ? "StatusWarnFg" : "StatusCleanFg");
-        KpiDirectMatchesNote.Text = $"{UiText.Pick("Not", "Notes")}: {_activeTriage.OpenIndicators.Count(i => !i.NeedsReview)}";
+        KpiDirectMatchesNote.Text = UiText.Write($"{UiText.Pick("Not", "Notes")}: {_activeTriage.OpenIndicators.Count(i => !i.NeedsReview)}");
         KpiCollectors.Text = $"{record.AssessedCollectors}/{record.TotalCollectors}";
         KpiDuration.Text = ShellHelpers.FormatDuration(record.DurationMs);
         KpiMachineName.Text = record.MachineName;
@@ -724,16 +724,16 @@ public partial class ScanWindow : Window
             : (string.IsNullOrWhiteSpace(_activeTriage.VerdictSummary) ? record.Summary : _activeTriage.VerdictSummary);
         OverviewRiskBadge.Background = verdictVisual.Bg;
         OverviewRiskBadge.BorderBrush = verdictVisual.Border;
-        OverviewRiskScoreLabel.Text = $"{UiText.Pick("Risk Skoru", "Risk Score")}: {_activeTriage.RiskScore}/100";
+        OverviewRiskScoreLabel.Text = UiText.Write($"{UiText.Pick("Risk Skoru", "Risk Score")}: {_activeTriage.RiskScore}/100");
         OverviewRiskScoreLabel.Foreground = verdictVisual.Fg;
         UpdateOverviewGaugeAndTierBar(_activeTriage.RiskScore, verdictVisual.Fg);
 
-        TierOsBadge.Text = $"{UiText.Pick("Windows OS", "Windows OS")}: {_activeTriage.WindowsOsCount}";
-        TierTrustedBadge.Text = $"{UiText.Pick("Güvenilir 3. Parti", "Trusted 3rd-Party")}: {_activeTriage.TrustedThirdPartyCount}";
-        TierUnsignedBadge.Text = $"{UiText.Pick("İmzasız", "Unsigned")}: {_activeTriage.UnsignedSoftwareCount}";
-        TierNotCheckedBadge.Text = $"{UiText.Pick("Kontrol edilmedi", "Not checked")}: {_activeTriage.NotCheckedCount}";
-        TierUtilityBadge.Text = $"{UiText.Pick("Sistem Aracı", "System Tool")}: {_activeTriage.SystemUtilityCount}";
-        TierSuspiciousBadge.Text = $"{UiText.Pick("Şüpheli", "Suspicious")}: {_activeTriage.SuspiciousCount}";
+        TierOsBadge.Text = UiText.Write($"{UiText.Pick("Windows OS", "Windows OS")}: {_activeTriage.WindowsOsCount}");
+        TierTrustedBadge.Text = UiText.Write($"{UiText.Pick("Güvenilir 3. Parti", "Trusted 3rd-Party")}: {_activeTriage.TrustedThirdPartyCount}");
+        TierUnsignedBadge.Text = UiText.Write($"{UiText.Pick("İmzasız", "Unsigned")}: {_activeTriage.UnsignedSoftwareCount}");
+        TierNotCheckedBadge.Text = UiText.Write($"{UiText.Pick("Kontrol edilmedi", "Not checked")}: {_activeTriage.NotCheckedCount}");
+        TierUtilityBadge.Text = UiText.Write($"{UiText.Pick("Sistem Aracı", "System Tool")}: {_activeTriage.SystemUtilityCount}");
+        TierSuspiciousBadge.Text = UiText.Write($"{UiText.Pick("Şüpheli", "Suspicious")}: {_activeTriage.SuspiciousCount}");
 
         var rawHighlights = _activeTriage.SuspiciousFindings
             .Concat(_activeTriage.DualUseTools)
@@ -751,7 +751,7 @@ public partial class ScanWindow : Window
         OverviewNoFindingsText.Visibility = topFindings.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         OverviewTopFindingsCount.Text = topFindings.Count == 0
             ? UiText.Pick("Temiz", "Clean")
-            : $"{rawHighlights.Count} {UiText.Pick("öne çıkan bulgu", "highlighted findings")}";
+            : UiText.Write($"{rawHighlights.Count} {UiText.Pick("öne çıkan bulgu", "highlighted findings")}");
 
         var matrix = record.Analysis.Coverage.Select(c =>
         {
@@ -1096,8 +1096,8 @@ public partial class ScanWindow : Window
             var canCleanAny = selected.Any(f => SystemTools.FindingCleaner.CanCleanTrace(f.Path, f.RawTitle, f.SourceId, f.Classification, out _));
             BtnFindingRecycle.IsEnabled = canRecycleAny;
             BtnFindingCleanTrace.IsEnabled = canCleanAny;
-            BtnFindingRecycle.Content = $"{UiText.Pick("Geri Dönüşüm Kutusuna Taşı", "Move to Recycle Bin")} ({selected.Count})";
-            BtnFindingCleanTrace.Content = $"{UiText.Pick("İzi / Logu Temizle", "Clean Trace / Log")} ({selected.Count})";
+            BtnFindingRecycle.Content = UiText.Write($"{UiText.Pick("Geri Dönüşüm Kutusuna Taşı", "Move to Recycle Bin")} ({selected.Count})");
+            BtnFindingCleanTrace.Content = UiText.Write($"{UiText.Pick("İzi / Logu Temizle", "Clean Trace / Log")} ({selected.Count})");
         }
         else
         {
@@ -1141,7 +1141,7 @@ public partial class ScanWindow : Window
         FindingDetailReason.Text = item.IsIndicator ? item.WhyDangerous : guidance.PlainExplanation;
         FindingDetailWhy.Text = item.IsIndicator ? string.Empty : item.WhyDangerous;
         FindingDetailAction.Text = string.IsNullOrWhiteSpace(item.ActionHint) ? string.Empty : $"{UiText.Pick("Öneri", "Action")}: {item.ActionHint}";
-        FindingDetailMeta.Text = $"{UiText.Pick("Yayıncı", "Publisher")}: {item.Publisher} · {UiText.Pick("İmza", "Signature")}: {ShellHelpers.LocalizeSignature(item.SignatureStatus)} · {UiText.Pick("Köken", "Provenance")}: {item.Provenance}\n{UiText.Pick("Yol", "Path")}: {(item.HasPath ? item.Path : "—")} · SHA-256: {item.Sha256}";
+        FindingDetailMeta.Text = UiText.Write($"{UiText.Pick("Yayıncı", "Publisher")}: {item.Publisher} · {UiText.Pick("İmza", "Signature")}: {ShellHelpers.LocalizeSignature(item.SignatureStatus)} · {UiText.Pick("Köken", "Provenance")}: {item.Provenance}\n{UiText.Pick("Yol", "Path")}: {(item.HasPath ? item.Path : "—")} · SHA-256: {item.Sha256}");
         FindingDetailVerify.Text = string.IsNullOrWhiteSpace(item.VerifySteps) ? item.DetectionMethod : item.VerifySteps;
         CopyPsVerifyBtn.Visibility = string.IsNullOrWhiteSpace(item.VerifyPsCmd) ? Visibility.Collapsed : Visibility.Visible;
         CopyUsnVerifyBtn.Visibility = string.IsNullOrWhiteSpace(item.VerifyUsnCmd) ? Visibility.Collapsed : Visibility.Visible;
@@ -1236,8 +1236,8 @@ public partial class ScanWindow : Window
         EvDetailClassPill.Visibility = Visibility.Visible;
         // The classifier's reason is English only; the guidance sentence already covers it in Turkish.
         EvDetailReason.Text = UiText.IsTurkish ? guidance.PlainExplanation : $"{guidance.PlainExplanation}  ·  {row.ClassificationReason}";
-        EvDetailPath.Text = $"{UiText.Pick("Yol", "Path")}: {(row.HasPath ? row.FullPath : "—")}";
-        EvDetailMeta.Text = $"{UiText.Pick("Yayıncı", "Publisher")}: {row.Publisher} · {UiText.Pick("İmza", "Signature")}: {ShellHelpers.LocalizeSignature(row.SignatureLabel)} · {UiText.Pick("Köken", "Provenance")}: {row.ProvenanceLabel} · {UiText.Pick("Zaman", "Time")}: {row.ObservedAtText} · SHA-256: {row.Sha256}";
+        EvDetailPath.Text = UiText.Write($"{UiText.Pick("Yol", "Path")}: {(row.HasPath ? row.FullPath : "—")}");
+        EvDetailMeta.Text = UiText.Write($"{UiText.Pick("Yayıncı", "Publisher")}: {row.Publisher} · {UiText.Pick("İmza", "Signature")}: {ShellHelpers.LocalizeSignature(row.SignatureLabel)} · {UiText.Pick("Köken", "Provenance")}: {row.ProvenanceLabel} · {UiText.Pick("Zaman", "Time")}: {row.ObservedAtText} · SHA-256: {row.Sha256}");
     }
 
     private void OnCopySelectedEvidencePathClick(object sender, RoutedEventArgs args)
@@ -1301,9 +1301,9 @@ public partial class ScanWindow : Window
         TpDetailClassText.Text = app.ClassificationLabel;
         TpDetailClassText.Foreground = app.ClassFg;
         TpDetailClassPill.Visibility = Visibility.Visible;
-        TpDetailReason.Text = $"{UiText.Pick("Neden", "Reason")}: {app.ClassificationReason}";
-        TpDetailPath.Text = $"{UiText.Pick("Yol", "Path")}: {(app.HasPath ? app.BestPath : "—")}";
-        TpDetailMeta.Text = $"{UiText.Pick("Yayıncı", "Publisher")}: {app.Publisher} · {UiText.Pick("İmza", "Signature")}: {ShellHelpers.LocalizeSignature(app.Signature)} · {UiText.Pick("Kaynaklar", "Sources")}: {app.SourcesText} · {UiText.Pick("Çalıştırma", "Runs")}: {app.RunCountText} · {UiText.Pick("Son Görülme", "Last Seen")}: {app.LastObservedText} · SHA-256: {app.Sha256}";
+        TpDetailReason.Text = UiText.Write($"{UiText.Pick("Neden", "Reason")}: {app.ClassificationReason}");
+        TpDetailPath.Text = UiText.Write($"{UiText.Pick("Yol", "Path")}: {(app.HasPath ? app.BestPath : "—")}");
+        TpDetailMeta.Text = UiText.Write($"{UiText.Pick("Yayıncı", "Publisher")}: {app.Publisher} · {UiText.Pick("İmza", "Signature")}: {ShellHelpers.LocalizeSignature(app.Signature)} · {UiText.Pick("Kaynaklar", "Sources")}: {app.SourcesText} · {UiText.Pick("Çalıştırma", "Runs")}: {app.RunCountText} · {UiText.Pick("Son Görülme", "Last Seen")}: {app.LastObservedText} · SHA-256: {app.Sha256}");
     }
 
     private void OnCopyThirdPartyPathClick(object sender, RoutedEventArgs args)
@@ -1386,22 +1386,22 @@ public partial class ScanWindow : Window
 
         UsbDevicesGrid.ItemsSource = devices;
         ExternalActivityGrid.ItemsSource = activity;
-        UsbDevicesTitle.Text = $"{UiText.Pick("BAĞLANAN USB AYGITLARI", "CONNECTED USB DEVICES")} ({devices.Count})";
-        ExternalActivityTitle.Text = $"{UiText.Pick("HARİCİ SÜRÜCÜ ETKİNLİĞİ", "EXTERNAL DRIVE ACTIVITY")} ({activity.Count})";
+        UsbDevicesTitle.Text = UiText.Write($"{UiText.Pick("BAĞLANAN USB AYGITLARI", "CONNECTED USB DEVICES")} ({devices.Count})");
+        ExternalActivityTitle.Text = UiText.Write($"{UiText.Pick("HARİCİ SÜRÜCÜ ETKİNLİĞİ", "EXTERNAL DRIVE ACTIVITY")} ({activity.Count})");
     }
 
     private void OnUsbDeviceSelectionChanged(object sender, SelectionChangedEventArgs args)
     {
         if (UsbDevicesGrid.SelectedItem is not UsbDeviceVm d) return;
         UsbDetailTitle.Text = $"{d.Name}  —  {d.Vendor}  [{d.RiskBadgeText}]";
-        UsbDetailBody.Text = $"VID/PID: {d.VidPidDisplay} · {UiText.Pick("İlk Görülme", "First Seen")}: {d.FirstSeen} · {UiText.Pick("Son Görülme", "Last Seen")}: {d.LastSeen}\n{UiText.Pick("Köken", "Provenance")}: {d.Provenance} · {UiText.Pick("Özet", "Summary")}: {d.Summary}";
+        UsbDetailBody.Text = UiText.Write($"VID/PID: {d.VidPidDisplay} · {UiText.Pick("İlk Görülme", "First Seen")}: {d.FirstSeen} · {UiText.Pick("Son Görülme", "Last Seen")}: {d.LastSeen}\n{UiText.Pick("Köken", "Provenance")}: {d.Provenance} · {UiText.Pick("Özet", "Summary")}: {d.Summary}");
     }
 
     private void OnExternalActivitySelectionChanged(object sender, SelectionChangedEventArgs args)
     {
         if (ExternalActivityGrid.SelectedItem is not ExternalActivityVm a) return;
         UsbDetailTitle.Text = $"{a.NameOrDrive}  [{a.TypeLabel}]";
-        UsbDetailBody.Text = $"{UiText.Pick("Yol", "Path")}: {(a.HasPath ? a.FullPath : "—")} · {UiText.Pick("Uzantı", "Ext")}: {a.Extension} · {UiText.Pick("Zaman", "Time")}: {a.ObservedAtText}";
+        UsbDetailBody.Text = UiText.Write($"{UiText.Pick("Yol", "Path")}: {(a.HasPath ? a.FullPath : "—")} · {UiText.Pick("Uzantı", "Ext")}: {a.Extension} · {UiText.Pick("Zaman", "Time")}: {a.ObservedAtText}");
     }
 
     private void OnCopyUsbActivityPathClick(object sender, RoutedEventArgs args)
@@ -1440,7 +1440,7 @@ public partial class ScanWindow : Window
             .ToList();
 
         IntelGrid.ItemsSource = matches;
-        IntelCountLabel.Text = $"{matches.Count} / {ForensicIntelDb.AllSignatures.Count} {UiText.Pick("imza", "signatures")}";
+        IntelCountLabel.Text = UiText.Write($"{matches.Count} / {ForensicIntelDb.AllSignatures.Count} {UiText.Pick("imza", "signatures")}");
         if (matches.Count > 0)
             IntelGrid.SelectedIndex = 0;
         else
@@ -1467,8 +1467,8 @@ public partial class ScanWindow : Window
 
         IntelDetailName.Text = $"{sig.Name}  ({sig.ExtensionsText})";
         IntelDetailDesc.Text = sig.Description;
-        IntelDetailMethod.Text = $"{UiText.Pick("Tespit", "Detection")}: {sig.DetectionMethod}";
-        IntelDetailVerify.Text = $"{UiText.Pick("Doğrulama", "Verification")}: {sig.VerifySteps}";
+        IntelDetailMethod.Text = UiText.Write($"{UiText.Pick("Tespit", "Detection")}: {sig.DetectionMethod}");
+        IntelDetailVerify.Text = UiText.Write($"{UiText.Pick("Doğrulama", "Verification")}: {sig.VerifySteps}");
         CopyIntelAliasesBtn.Visibility = Visibility.Visible;
     }
 
@@ -1509,9 +1509,9 @@ public partial class ScanWindow : Window
     private void OnHistorySelectionChanged(object sender, SelectionChangedEventArgs args)
     {
         if (HistoryGrid.SelectedItem is not ScanHistoryItemVm item) return;
-        HistoryDetailTitle.Text = $"{item.CreatedAtText}  ·  {item.VerdictLabel} ({UiText.Pick("Skor", "Score")}: {item.RiskScore}/100)  ·  {item.MachineName}";
+        HistoryDetailTitle.Text = UiText.Write($"{item.CreatedAtText}  ·  {item.VerdictLabel} ({UiText.Pick("Skor", "Score")}: {item.RiskScore}/100)  ·  {item.MachineName}");
         HistoryDetailSummary.Text = item.Summary;
-        HistoryDetailMeta.Text = $"{UiText.Pick("Kanıt", "Evidence")}: {item.EvidenceCount} · {UiText.Pick("Gösterge", "Indicators")}: {item.IndicatorCount} · {UiText.Pick("Toplayıcılar", "Collectors")}: {item.CollectorsText} · {UiText.Pick("Süre", "Duration")}: {item.DurationText}\n{UiText.Pick("Dosya", "File")}: {item.FilePath}";
+        HistoryDetailMeta.Text = UiText.Write($"{UiText.Pick("Kanıt", "Evidence")}: {item.EvidenceCount} · {UiText.Pick("Gösterge", "Indicators")}: {item.IndicatorCount} · {UiText.Pick("Toplayıcılar", "Collectors")}: {item.CollectorsText} · {UiText.Pick("Süre", "Duration")}: {item.DurationText}\n{UiText.Pick("Dosya", "File")}: {item.FilePath}");
     }
 
     private void OnCompareSelectedHistoryClick(object sender, RoutedEventArgs args)

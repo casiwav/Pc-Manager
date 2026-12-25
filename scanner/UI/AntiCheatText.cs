@@ -21,7 +21,7 @@ internal static class AntiCheatText
     {
         var failed = list.Checks.Where(c => c.IsRequired && c.Status == "Fail").Select(Need).ToList();
         var unknown = list.Checks.Where(c => c.IsRequired && c.Status == "Warn").ToList();
-        if (failed.Count > 0) return string.Join(", ", failed);
+        if (failed.Count > 0) return UiText.Join(", ", failed);
         return unknown.Count > 0
             ? UiText.Pick("Açılış ayarları okunamadı", "Boot settings could not be read")
             : UiText.Pick("Eksik yok", "Nothing is missing");
@@ -29,7 +29,7 @@ internal static class AntiCheatText
 
     /// <summary>What only some players are asked for. Memory integrity can cost speed, so it is not advised to everyone.</summary>
     internal static string Optional(AntiCheatTargetChecklist list) => list.TargetName is "Vanguard" or "FACEIT"
-        ? string.Join(", ", list.Checks.Where(c => c.Status != "Pass" && (c.Id is "hvci-vbs" or "kernel-dma")).Select(Need))
+        ? UiText.Join(", ", list.Checks.Where(c => c.Status != "Pass" && (c.Id is "hvci-vbs" or "kernel-dma")).Select(Need))
         : string.Empty;
 
     private static string Need(AntiCheatCheckItem check) => check.Id switch
@@ -50,14 +50,15 @@ internal static class AntiCheatText
         var boot = !s.BcdEdit.ParsedSuccessfully ? UiText.Pick("okunamadı", "could not be read")
             : s.BcdEdit.TestSigningEnabled || s.BcdEdit.NoIntegrityChecksEnabled || s.BcdEdit.DebugEnabled ? UiText.Pick("değiştirilmiş", "changed")
             : UiText.Pick("olağan", "normal");
-        var text = string.Join(" · ",
-            $"{UiText.Pick("Güvenli Önyükleme", "Secure Boot")}: {On(s.SecureBootEnabled)}",
-            $"TPM 2.0: {(s.Tpm20Ready ? UiText.Pick("var", "present") : UiText.Pick("yok ya da kapalı", "missing or off"))}",
-            $"{UiText.Pick("Bellek Bütünlüğü", "Memory Integrity")}: {On(s.HvciRunning)}",
-            $"{UiText.Pick("DMA koruması", "DMA protection")}: {On(s.KernelDmaProtectionEnabled)}",
-            $"{UiText.Pick("Açılış ayarları", "Boot settings")}: {boot}");
-        return s.SuspiciousRootCertificates.Count == 0 ? text : text + "\n" + UiText.Pick(
+        var text = UiText.Join(" · ",
+        [
+            UiText.Write($"{UiText.Pick("Güvenli Önyükleme", "Secure Boot")}: {On(s.SecureBootEnabled)}"),
+            UiText.Write($"TPM 2.0: {(s.Tpm20Ready ? UiText.Pick("var", "present") : UiText.Pick("yok ya da kapalı", "missing or off"))}"),
+            UiText.Write($"{UiText.Pick("Bellek Bütünlüğü", "Memory Integrity")}: {On(s.HvciRunning)}"),
+            UiText.Write($"{UiText.Pick("DMA koruması", "DMA protection")}: {On(s.KernelDmaProtectionEnabled)}"),
+            UiText.Write($"{UiText.Pick("Açılış ayarları", "Boot settings")}: {boot}")]);
+        return s.SuspiciousRootCertificates.Count == 0 ? text : UiText.Join("\n", [text, UiText.Pick(
             $"Bilinen kuruluşlara ait olmayan {s.SuspiciousRootCertificates.Count} kök sertifika var. İş yeri ya da antivirüs sertifikası olabilir: {string.Join(", ", s.SuspiciousRootCertificates.Take(3).Select(c => c.Subject))}",
-            $"{s.SuspiciousRootCertificates.Count} root certificates are not from a well-known authority. They can belong to a workplace or an antivirus: {string.Join(", ", s.SuspiciousRootCertificates.Take(3).Select(c => c.Subject))}");
+            $"{s.SuspiciousRootCertificates.Count} root certificates are not from a well-known authority. They can belong to a workplace or an antivirus: {string.Join(", ", s.SuspiciousRootCertificates.Take(3).Select(c => c.Subject))}")]);
     }
 }

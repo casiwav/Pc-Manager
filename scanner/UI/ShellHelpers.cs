@@ -118,11 +118,11 @@ internal static class ShellHelpers
         if (bytes < 0) bytes = 0;
         if (bytes < 1024) return $"{bytes} B";
         double val = bytes / 1024.0;
-        if (val < 1024) return $"{val.ToString("0.0", UiText.Numbers)} KB";
+        if (val < 1024) return UiText.Write($"{val:0.0} KB");
         val /= 1024.0;
-        if (val < 1024) return $"{val.ToString("0.0", UiText.Numbers)} MB";
+        if (val < 1024) return UiText.Write($"{val:0.0} MB");
         val /= 1024.0;
-        return $"{val.ToString("0.00", UiText.Numbers)} GB";
+        return UiText.Write($"{val:0.00} GB");
     }
 
     /// <summary>The scan stores these remarks in English; everything else in the field is a company name.</summary>
@@ -140,12 +140,10 @@ internal static class ShellHelpers
         if (durationMs <= 0) return UiText.Pick("0,0 sn", "0.0s");
         var seconds = durationMs / 1000.0;
         if (seconds < 60)
-            return $"{seconds.ToString("0.0", UiText.Numbers)}{UiText.Pick(" sn", "s")}";
+            return UiText.Write($"{seconds:0.0}{UiText.Pick(" sn", "s")}");
         var mins = (int)(seconds / 60);
         var rem = seconds % 60;
-        return UiText.IsEn
-            ? $"{mins}m {rem.ToString("0", CultureInfo.InvariantCulture)}s"
-            : $"{mins} dk {rem.ToString("0", CultureInfo.InvariantCulture)} sn";
+        return UiText.Pick($"{mins} dk {rem:0} sn", $"{mins}m {rem:0}s");
     }
 
     public static string FormatTimestamp(DateTimeOffset timestamp)
@@ -251,20 +249,18 @@ internal static class ShellHelpers
         _ => label
     };
 
-    public static string LocalizeFileCategory(LargeFileCategory category) => !UiText.IsTurkish
-        ? (category == LargeFileCategory.DiskImages ? "Disk images" : category == LargeFileCategory.CodeAndData ? "Code & data" : category.ToString())
-        : category switch
-        {
-            LargeFileCategory.Videos => "Video",
-            LargeFileCategory.Archives => "Arşiv",
-            LargeFileCategory.DiskImages => "Disk kalıbı",
-            LargeFileCategory.Installers => "Kurulum",
-            LargeFileCategory.Documents => "Belge",
-            LargeFileCategory.Images => "Görsel",
-            LargeFileCategory.Audio => "Ses",
-            LargeFileCategory.CodeAndData => "Kod ve veri",
-            _ => "Diğer"
-        };
+    public static string LocalizeFileCategory(LargeFileCategory category) => category switch
+    {
+        LargeFileCategory.Videos => UiText.Pick("Video", "Videos"),
+        LargeFileCategory.Archives => UiText.Pick("Arşiv", "Archives"),
+        LargeFileCategory.DiskImages => UiText.Pick("Disk kalıbı", "Disk images"),
+        LargeFileCategory.Installers => UiText.Pick("Kurulum", "Installers"),
+        LargeFileCategory.Documents => UiText.Pick("Belge", "Documents"),
+        LargeFileCategory.Images => UiText.Pick("Görsel", "Images"),
+        LargeFileCategory.Audio => UiText.Pick("Ses", "Audio"),
+        LargeFileCategory.CodeAndData => UiText.Pick("Kod ve veri", "Code & data"),
+        _ => UiText.Pick("Diğer", "Other")
+    };
 
     public static string LocalizeSignature(string? label) => !UiText.IsTurkish ? label ?? "—" : label switch
     {
