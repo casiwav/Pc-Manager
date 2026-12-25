@@ -20,6 +20,8 @@ internal static class GridText
             if (child is DataGrid grid)
             {
                 GridSort.Attach(grid);
+                grid.LoadingRow += (_, e) =>
+                    System.Windows.Automation.AutomationProperties.SetName(e.Row, GridSort.Describe(grid, e.Row.Item));
 
                 // Tables that grow with their rows have a height limit; the others fill their page and keep their place.
                 if (!double.IsPositiveInfinity(grid.MaxHeight))
