@@ -1,8 +1,10 @@
 using Fosheptic.Scanner.Analysis;
 using Fosheptic.Scanner.SystemTools;
+using Fosheptic.Scanner.UI;
 
 namespace Fosheptic.Tests;
 
+[Collection(WpfCollection.Name)]
 public sealed class AntiCheatReadinessTests
 {
     private sealed class FakeAntiCheatEnvironment : IAntiCheatEnvironment
@@ -143,7 +145,7 @@ public sealed class AntiCheatReadinessTests
 
         var readyReport = AntiCheatReadinessAuditor.RunFullAudit(readyEnv);
         Assert.Equal(100, readyReport.OverallScore);
-        Assert.Equal(4, readyReport.Checklists.Count);
+        Assert.Equal(6, readyReport.Checklists.Count);
         Assert.All(readyReport.Checklists, c =>
         {
             Assert.True(c.IsReady);
@@ -172,7 +174,31 @@ public sealed class AntiCheatReadinessTests
         Assert.Contains(vanguard.Checks, c => c.Id == "secure-boot" && c.Status == "Fail");
         Assert.Contains(vanguard.Checks, c => c.Id == "tpm-20" && c.Status == "Fail");
         Assert.Contains(vanguard.Checks, c => c.Id == "bcd-testsigning" && c.Status == "Fail");
-        Assert.Contains(vanguard.Checks, c => c.Id == "root-certs" && c.Status == "Fail");
+        Assert.Contains(vanguard.Checks, c => c.Id == "root-certs" && c.Status == "Warn");
+    }
+
+    [Fact]
+    public void Memory_integrity_is_only_mentioned_for_the_accounts_that_are_asked()
+    {
+        var lang = UiText.Lang;
+        try
+        {
+            UiText.Lang = "tr";
+            var env = new FakeAntiCheatEnvironment
+            {
+                BcdEnumOutput = "identifier {current}\ntestsigning No\nnointegritychecks No\ndebug No", SecureBootEnabled = true, Tpm20Ready = true, HvciRunning = false
+            };
+            var lists = AntiCheatReadinessAuditor.RunFullAudit(env).Checklists;
+            Assert.All(lists, l => Assert.True(l.IsReady));
+            Assert.All(lists, l => Assert.Equal("Eksik yok", AntiCheatText.Missing(l)));
+            Assert.Contains("Bellek Bütünlüğü", AntiCheatText.Optional(lists.Single(l => l.TargetName == "Vanguard")));
+            Assert.Empty(AntiCheatText.Optional(lists.Single(l => l.TargetName == "EAC")));
+
+            env.SecureBootEnabled = false;
+            Assert.Equal("Güvenli Önyükleme'yi aç (BIOS)", AntiCheatText.Missing(
+                AntiCheatReadinessAuditor.RunFullAudit(env).Checklists.Single(l => l.TargetName == "FACEIT")));
+        }
+        finally { UiText.Lang = lang; }
     }
 
     [Fact]

@@ -612,39 +612,17 @@ public static class AntiCheatReadinessAuditor
 
     public static AntiCheatReadinessReport EvaluateReadiness(AntiCheatSystemSnapshot snapshot)
     {
-        var vanguard = BuildChecklist(
-            "Vanguard",
-            snapshot,
-            requireSecureBoot: true,
-            requireTpm20: true,
-            requireHvci: true,
-            requireDma: false);
-
-        var faceit = BuildChecklist(
-            "FACEIT",
-            snapshot,
-            requireSecureBoot: true,
-            requireTpm20: true,
-            requireHvci: true,
-            requireDma: false);
-
-        var eac = BuildChecklist(
-            "EAC",
-            snapshot,
-            requireSecureBoot: false,
-            requireTpm20: false,
-            requireHvci: false,
-            requireDma: false);
-
-        var battleye = BuildChecklist(
-            "BattlEye",
-            snapshot,
-            requireSecureBoot: false,
-            requireTpm20: false,
-            requireHvci: false,
-            requireDma: false);
-
-        var lists = new[] { vanguard, faceit, eac, battleye };
+        // Required is only what every player of the game needs. Riot and FACEIT ask some accounts for memory integrity and
+        // IOMMU as well; that is shown apart, because turning them on costs speed for the players who are not asked.
+        var lists = new[]
+        {
+            BuildChecklist("Vanguard", snapshot, requireSecureBoot: true, requireTpm20: true),
+            BuildChecklist("FACEIT", snapshot, requireSecureBoot: true, requireTpm20: true),
+            BuildChecklist("EA Javelin", snapshot, requireSecureBoot: true, requireTpm20: true),
+            BuildChecklist("Ricochet", snapshot, requireSecureBoot: true, requireTpm20: true),
+            BuildChecklist("EAC", snapshot, requireSecureBoot: false, requireTpm20: false),
+            BuildChecklist("BattlEye", snapshot, requireSecureBoot: false, requireTpm20: false)
+        };
         var overall = (int)Math.Round(lists.Average(c => c.Score));
 
         return new AntiCheatReadinessReport(
@@ -658,9 +636,7 @@ public static class AntiCheatReadinessAuditor
         string targetName,
         AntiCheatSystemSnapshot s,
         bool requireSecureBoot,
-        bool requireTpm20,
-        bool requireHvci,
-        bool requireDma)
+        bool requireTpm20)
     {
         var checks = new List<AntiCheatCheckItem>
         {
@@ -719,24 +695,24 @@ public static class AntiCheatReadinessAuditor
             new(
                 "hvci-vbs",
                 "Memory Integrity (HVCI / VBS)",
-                s.HvciRunning ? "Pass" : (requireHvci ? "Fail" : "Warn"),
-                IsRequired: requireHvci,
+                s.HvciRunning ? "Pass" : "Warn",
+                IsRequired: false,
                 s.VbsHvciDetail,
                 s.HvciRunning ? null : "Enable Core Isolation -> Memory Integrity in Windows Security."),
 
             new(
                 "kernel-dma",
                 "Kernel DMA Protection",
-                s.KernelDmaProtectionEnabled ? "Pass" : (requireDma ? "Fail" : "Warn"),
-                IsRequired: requireDma,
+                s.KernelDmaProtectionEnabled ? "Pass" : "Warn",
+                IsRequired: false,
                 s.KernelDmaDetail,
                 s.KernelDmaProtectionEnabled ? null : "Enable IOMMU / VT-d / Kernel DMA Protection in UEFI if supported."),
 
             new(
                 "root-certs",
                 "Root Certificate Store Integrity",
-                s.SuspiciousRootCertificates.Count == 0 ? "Pass" : "Fail",
-                IsRequired: true,
+                s.SuspiciousRootCertificates.Count == 0 ? "Pass" : "Warn",
+                IsRequired: false,
                 s.SuspiciousRootCertificates.Count == 0
                     ? $"All {s.TotalRootCertificatesAudited} audited Root certificates match standard CAs."
                     : $"{s.SuspiciousRootCertificates.Count} non-standard Root certificate(s) detected.",
