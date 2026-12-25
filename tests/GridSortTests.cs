@@ -24,12 +24,38 @@ public sealed class GridSortTests
     [InlineData("En çok 90.0 MB", "1.10 GB")]
     [InlineData("1.9.2", "1.10.0")]
     [InlineData("Chrome", "steam")]
+    [InlineData("BİLGİ", "DÜŞÜK")]
+    [InlineData("ORTA", "KRİTİK")]
+    [InlineData("LOW", "HIGH")]
+    [InlineData("MEDIUM", "CRITICAL")]
     [InlineData("2025-12-31 09:00", "2026-01-01 08:00")]
     public void Cells_are_compared_by_their_meaning(string smaller, string larger)
     {
         Assert.True(GridSort.CompareValues(smaller, larger) < 0);
         Assert.True(GridSort.CompareValues(larger, smaller) > 0);
         Assert.Equal(0, GridSort.CompareValues(smaller, smaller));
+    }
+
+    [Fact]
+    public void Badge_columns_sort_and_rows_are_read_as_their_cells()
+    {
+        WpfHost.Run(() =>
+        {
+            var window = new ScanWindow();
+            try
+            {
+                var grid = (DataGrid)window.FindName("ProcTreeGrid")!;
+                Assert.All(grid.Columns, c => Assert.False(string.IsNullOrEmpty(c.SortMemberPath)));
+                Assert.Equal("ClassificationLabel", grid.Columns[3].SortMemberPath);
+
+                var row = ProcessTreeRowVm.Flatten(Scanner.Analysis.ProcessTreeAndLockAnalyzer.BuildTreeFromFlatList([(901, 1, "loose.exe", @"C:\Temp\loose.exe")]))[0];
+                Assert.Equal($"loose.exe, 901, 1, {row.ClassificationLabel}, C:\\Temp\\loose.exe", GridSort.Describe(grid, row));
+
+                var findings = (DataGrid)window.FindName("FindingsGrid")!;
+                Assert.False(string.IsNullOrEmpty(findings.Columns[0].SortMemberPath));
+            }
+            finally { window.Close(); }
+        });
     }
 
     [Fact]

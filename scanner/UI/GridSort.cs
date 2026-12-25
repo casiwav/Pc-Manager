@@ -24,8 +24,33 @@ internal static partial class GridSort
 
     internal static void Attach(DataGrid grid)
     {
+        // A column drawn as a badge does not say what it shows, so its headers would not react to a click.
+        foreach (var column in grid.Columns.OfType<DataGridTemplateColumn>())
+        {
+            if (string.IsNullOrEmpty(column.SortMemberPath) && column.CellTemplate?.LoadContent() is { } cell && ShownPath(cell) is { Length: > 0 } path)
+                column.SortMemberPath = path;
+        }
+
         grid.Sorting += OnSorting;
         grid.SetBinding(RowsProperty, new Binding(nameof(ItemsControl.ItemsSource)) { Source = grid });
+    }
+
+    private static string? ShownPath(DependencyObject part) =>
+        part is TextBlock text && BindingOperations.GetBinding(text, TextBlock.TextProperty) is { Path.Path: var path }
+            ? path
+            : LogicalTreeHelper.GetChildren(part).OfType<DependencyObject>().Select(ShownPath).FirstOrDefault(p => p is not null);
+
+    /// <summary>The cells of a row as one sentence; a screen reader would otherwise read out the row's class.</summary>
+    internal static string Describe(DataGrid grid, object? row) => string.Join(", ", grid.Columns
+        .Where(c => c.Visibility == Visibility.Visible && !string.IsNullOrEmpty(c.SortMemberPath))
+        .OrderBy(c => c.DisplayIndex)
+        .Select(c => Convert.ToString(Read(row, c.SortMemberPath.Split('.')), CultureInfo.CurrentCulture))
+        .Where(t => !string.IsNullOrWhiteSpace(t) && t is not "—"));
+
+    private static object? Read(object? row, string[] path)
+    {
+        foreach (var name in path) row = row?.GetType().GetProperty(name)?.GetValue(row);
+        return row;
     }
 
     private static void OnSorting(object sender, DataGridSortingEventArgs e)
@@ -62,14 +87,8 @@ internal static partial class GridSort
 
         public int Compare(object? x, object? y)
         {
-            var result = CompareValues(Read(x), Read(y));
+            var result = CompareValues(Read(x, _path), Read(y, _path));
             return descending ? -result : result;
-        }
-
-        private object? Read(object? row)
-        {
-            foreach (var name in _path) row = row?.GetType().GetProperty(name)?.GetValue(row);
-            return row;
         }
     }
 
@@ -90,10 +109,18 @@ internal static partial class GridSort
 
     private readonly partial record struct Cell(CellKind Kind, double Number, string Text)
     {
+        private static readonly Dictionary<string, int> Severities = new(StringComparer.Ordinal)
+        {
+            ["BİLGİ"] = 0, ["INFO"] = 0, ["DÜŞÜK"] = 1, ["LOW"] = 1, ["ORTA"] = 2, ["MEDIUM"] = 2,
+            ["YÜKSEK"] = 3, ["HIGH"] = 3, ["KRİTİK"] = 4, ["CRITICAL"] = 4
+        };
+
         internal static Cell Parse(object? value)
         {
             var text = (value as string ?? Convert.ToString(value, CultureInfo.CurrentCulture) ?? string.Empty).Trim();
             if (text.Length == 0 || text is "—" or "-") return new(CellKind.Empty, 0, string.Empty);
+
+            if (Severities.TryGetValue(text, out var severity)) return new(CellKind.Number, severity, text);
 
             var match = Measure().Match(text);
             if (match.Success) return new(CellKind.Number, Decimal(match.Groups["n"].Value) * Factor(match.Groups["u"].Value), text);

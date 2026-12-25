@@ -196,6 +196,18 @@ try {
     $applied = Get-Settings
     if (-not (Compare-Object $before $applied)) { throw "The safe tweaks changed nothing." }
 
+    Write-Host "Leaving the app alone in the tray"
+    $window.GetCurrentPattern([System.Windows.Automation.WindowPattern]::Pattern).Close()
+    Start-Sleep -Seconds 15
+    Assert-Alive "closing to the tray"
+    $quiet = Get-Process FOSHEPTIC
+    $started = $quiet.TotalProcessorTime
+    Start-Sleep -Seconds 30
+    $quiet.Refresh()
+    $busy = ($quiet.TotalProcessorTime - $started).TotalSeconds / 30 * 100
+    Write-Host ("In the tray: {0:0.0}% of one core, {1:0} MB of memory ({2:0} MB private)." -f $busy, ($quiet.WorkingSet64 / 1MB), ($quiet.PrivateMemorySize64 / 1MB))
+    if ($busy -gt 25) { throw "The app keeps the processor busy while it waits in the tray." }
+
     & $app --exit | Out-Null
     for ($i = 0; $i -lt 40 -and (Get-Process FOSHEPTIC -ErrorAction SilentlyContinue); $i++) { Start-Sleep -Milliseconds 500 }
     if (Get-Process FOSHEPTIC -ErrorAction SilentlyContinue) { throw "The app did not close with --exit." }
