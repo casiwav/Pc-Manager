@@ -673,7 +673,7 @@ public partial class ScanWindow
     internal static string DescribeGamePing(IReadOnlyList<GamePingResult> results)
     {
         if (results.All(r => r.AvgMs is null))
-            return UiText.Pick("Hiçbir sunucu yanıt vermedi. İnternet bağlantınızı kontrol edin.", "No server answered. Check your internet connection.");
+            return UiText.Pick("Hiçbir sunucu yanıt vermedi. İnternet bağlantınız kesik olabilir ya da ağınız ping'i engelliyordur.", "No server answered. Your connection may be down, or your network blocks ping.");
         var best = results.Where(r => r.AvgMs is not null && r.TargetName.StartsWith("CS2", StringComparison.Ordinal)).MinBy(r => r.AvgMs);
         return best is null
             ? UiText.Pick("Oyun sunucularının listesi alınamadı; yalnızca genel internet adresleri ölçüldü.", "The list of game servers could not be loaded; only general internet addresses were measured.")

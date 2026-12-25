@@ -29,6 +29,7 @@
 - **Words instead of codes**: "High performance", "Yes" and "Windows 11 Pro 26H2" instead of "HighPerformance", "True" and "Microsoft Windows NT 10.0". Sizes use a decimal comma in Turkish.
 - **"Needs review" now shows what**: the home page could ask you to check something while Findings was empty and the title bar said "Clean". Hints are listed in Findings now, and all three say the same.
 - **Switching language changes everything**: lists that were already open, the signature guide and the file type list stayed in the old language.
+- **Badge columns can be sorted**: Severity, Status and Classification react to a click on their header now; severity goes by importance, not by letter. Screen readers read a table row as its cells instead of program code.
 - **Protected Windows processes are read properly**: csrss, lsass, antivirus and anti-cheat processes were shown as "Unsigned" because their file could not be read. The app now reads the file name in a way Windows allows, and says "Not readable" when it really cannot. Programs posing as system files behind such a wall are found too.
 - **The disk test measures the disk**: the read speed came from Windows' memory cache and could be many times too high. The cache is left out now and the test is larger (256 MB).
 - **Error log at hand**: if something went wrong, the update window has a button that shows the error log. An error in one tool no longer makes a running scan look finished.
@@ -61,6 +62,7 @@
 - **Kod yerine kelime**: "HighPerformance", "True" ve "Microsoft Windows NT 10.0" yerine "Yüksek performans", "Evet" ve "Windows 11 Pro 26H2". Boyutlar Türkçede virgülle yazılıyor.
 - **"İnceleme gerekli" artık neyi olduğunu gösteriyor**: ana sayfa bir şeyi kontrol etmeni isterken Bulgular boş kalabiliyor, üst çubuk da "Temiz" diyebiliyordu. İpuçları artık Bulgular'da listeleniyor ve üçü de aynı şeyi söylüyor.
 - **Dil değişince her şey değişiyor**: açık listeler, imza kılavuzu ve dosya türü listesi eski dilde kalıyordu.
+- **Rozetli sütunlar sıralanabiliyor**: Seviye, Durum ve Sınıflandırma başlıklarına tıklamak artık işe yarıyor; seviye harfe göre değil önemine göre sıralanır. Ekran okuyucular tablo satırını program kodu olarak değil hücreleriyle okuyor.
 - **Korumalı Windows işlemleri doğru okunuyor**: csrss, lsass, antivirüs ve anti-cheat işlemleri, dosyaları okunamadığı için "İmzasız" görünüyordu. Uygulama dosya adını artık Windows'un izin verdiği yoldan okuyor, gerçekten okuyamazsa "Okunamadı" diyor. Sistem dosyası taklidi yapan korumalı programlar da artık bulunuyor.
 - **Disk testi gerçekten diski ölçüyor**: okuma hızı Windows'un bellek önbelleğinden geliyor ve olduğundan kat kat yüksek çıkabiliyordu. Artık önbellek atlanıyor ve test daha büyük (256 MB).
 - **Hata kaydı elinin altında**: bir şey ters gittiyse güncelleme penceresinde hata kaydını gösteren bir düğme var. Bir araçtaki hata artık süren taramayı bitmiş gibi göstermiyor.

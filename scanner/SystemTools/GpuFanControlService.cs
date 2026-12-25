@@ -868,7 +868,7 @@ internal sealed class GpuFanControlService : IDisposable
         var nvmlPath = Path.Combine(Environment.SystemDirectory, "nvml.dll");
         if (!File.Exists(nvmlPath))
         {
-            error = UiText.Pick("NVIDIA sürücü dosyası (nvml.dll) bulunamadı.", "NVIDIA NVML library (System32\\nvml.dll) not found.");
+            error = UiText.Pick("NVIDIA ekran kartı sürücüsü bulunamadı. Fan kontrolü yalnızca NVIDIA kartlarda çalışır.", "No NVIDIA graphics driver found. Fan control works on NVIDIA cards only.");
             return false;
         }
 
@@ -980,7 +980,7 @@ internal sealed class GpuFanControlService : IDisposable
     private static GpuFanTelemetry UnsupportedTelemetry(string note) =>
         new(
             Supported: false,
-            GpuName: "N/A",
+            GpuName: UiText.Pick("Desteklenen ekran kartı yok", "No supported graphics card"),
             FanCount: 0,
             CurrentSpeedPercent: null,
             CurrentRpm: null,
