@@ -86,7 +86,12 @@ public sealed class SpokenTextTests
                 Assert.Equal("Size: 1.5 KB · 2.5 s", line);
                 UiText.Lang = "tr";
                 Assert.Equal("Boyut: 1,5 KB · 2,5 s", UiText.Again(line));
-                Assert.Equal(new string("Size"), UiText.Again(new string("Size".AsSpan())));
+                // The same letters as a stored state, even as a literal in this program, are not this app's sentence
+                UiText.Lang = "en";
+                var word = UiText.Pick("İmzasız", "Unsigned");
+                UiText.Lang = "tr";
+                Assert.Equal("Unsigned", UiText.Again("Unsigned"));
+                Assert.Equal("İmzasız", UiText.Again(word));
             }
             finally { UiText.Lang = before; }
         });

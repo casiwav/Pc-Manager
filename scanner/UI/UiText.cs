@@ -16,23 +16,35 @@ internal static class UiText
 
     private sealed record Pair(string Tr, string En);
 
-    // Keyed by the string object itself, not by its letters: a folder that happens to be called "Other" is never taken
-    // for the word this app wrote. Entries go away with their strings.
+    // Both are keyed by the string object itself, not by its letters: a folder that happens to be called "Other" is
+    // never taken for the word this app wrote. Entries go away with their strings.
+    // .NET keeps one object per literal, so "Unsigned" on the page and "Unsigned" as a stored state would be the same
+    // object. What is handed out is therefore a copy of its own, made once per literal.
+    private static readonly ConditionalWeakTable<string, Pair> Copies = [];
     private static readonly ConditionalWeakTable<string, Pair> Written = [];
 
-    internal static string Pick(string tr, string en) => Remember(IsEn ? en : tr, tr, en);
-
-    private static string Remember(string shown, string tr, string en)
+    internal static string Pick(string tr, string en)
     {
-        if (shown.Length == 0 || tr == en) return shown;
-        if (!Written.TryGetValue(shown, out var known) || known.Tr != tr || known.En != en)
-            Written.AddOrUpdate(shown, new Pair(tr, en));
+        var asked = IsEn ? en : tr;
+        if (asked.Length == 0 || tr == en) return asked;
+        if (!Copies.TryGetValue(asked, out var pair) || pair.Tr != tr || pair.En != en)
+        {
+            pair = new Pair(new string(tr.AsSpan()), new string(en.AsSpan()));
+            Copies.AddOrUpdate(asked, pair);
+        }
+        return Show(pair);
+    }
+
+    private static string Show(Pair pair)
+    {
+        var shown = IsEn ? pair.En : pair.Tr;
+        if (shown.Length > 0) Written.TryAdd(shown, pair);
         return shown;
     }
 
     /// <summary>A text this app wrote earlier, in the language that is set now. Anything else comes back unchanged.</summary>
     internal static string Again(string text) =>
-        Written.TryGetValue(text, out var pair) ? Remember(IsEn ? pair.En : pair.Tr, pair.Tr, pair.En) : text;
+        Written.TryGetValue(text, out var pair) ? Show(pair) : text;
 
     /// <summary>
     /// A sentence put together from parts that came from <see cref="Pick"/>. Both languages are put together, so the
@@ -42,8 +54,7 @@ internal static class UiText
     {
         string In(bool turkish) => string.Format(
             turkish ? TurkishCounts : EnglishCounts, text.Format, text.GetArguments().Select(a => a is string s ? Side(s, turkish) : a).ToArray());
-        var (tr, en) = (In(true), In(false));
-        return Remember(IsEn ? en : tr, tr, en);
+        return Pick(In(true), In(false));
     }
 
     internal static string Join(string separator, IEnumerable<string> parts)
