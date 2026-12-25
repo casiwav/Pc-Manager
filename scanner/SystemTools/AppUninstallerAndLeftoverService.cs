@@ -13,7 +13,8 @@ internal sealed record InstalledProgramEntry(
     string Version,
     string InstallLocation,
     string UninstallString,
-    long EstimatedSizeKb);
+    long EstimatedSizeKb,
+    bool PerUser = false);
 
 internal sealed record LeftoverItemEntry(
     string Path,
@@ -144,7 +145,8 @@ internal sealed partial class AppUninstallerAndLeftoverService
                                 version,
                                 installLocation,
                                 uninstallString,
-                                sizeKb));
+                                sizeKb,
+                                PerUser: root == Registry.CurrentUser));
                         }
                         catch
                         {
@@ -164,7 +166,21 @@ internal sealed partial class AppUninstallerAndLeftoverService
             .ToList();
     }
 
-    internal static UninstallerLaunchResult LaunchUninstaller(InstalledProgramEntry? entry)
+    /// <summary>
+    /// The user's own registry branch and folders can be written by any program of the user, so an uninstaller from
+    /// there must not get this app's administrator rights.
+    /// </summary>
+    internal static bool RunsWithUserRights(InstalledProgramEntry entry, string executable)
+    {
+        if (entry.PerUser) return true;
+        var profile = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+        return profile.Length > 0 &&
+               Path.GetFullPath(executable).StartsWith(profile.TrimEnd('\\') + '\\', StringComparison.OrdinalIgnoreCase);
+    }
+
+    internal static UninstallerLaunchResult LaunchUninstaller(
+        InstalledProgramEntry? entry,
+        Func<string, string, bool>? openAsUser = null)
     {
         if (entry is null || string.IsNullOrWhiteSpace(entry.UninstallString))
             return new UninstallerLaunchResult(false, UiText.Pick("Bu programın kayıtlı bir kaldırma komutu yok.", "No uninstall command is registered for this program."));
@@ -189,6 +205,17 @@ internal sealed partial class AppUninstallerAndLeftoverService
             if (!Path.IsPathRooted(resolvedExe) || !File.Exists(resolvedExe))
                 return new UninstallerLaunchResult(false, UiText.Pick($"Kaldırma programı bulunamadı: '{resolvedExe}'.", $"Uninstaller executable not found: '{resolvedExe}'."));
 
+            var opened = UiText.Pick($"'{entry.DisplayName}' için kaldırma programı açıldı.", $"Launched uninstaller for '{entry.DisplayName}'.");
+            if (RunsWithUserRights(entry, resolvedExe))
+            {
+                openAsUser ??= static (file, args) => UserLauncher.Open(file, args, Path.GetDirectoryName(file));
+                return openAsUser(Path.GetFullPath(resolvedExe), arguments)
+                    ? new UninstallerLaunchResult(true, opened)
+                    : new UninstallerLaunchResult(false, UiText.Pick(
+                        "Bu program yalnızca senin hesabına kurulu ve buradan açılamadı. Windows Ayarları > Uygulamalar bölümünden kaldırabilirsin.",
+                        "This program is installed for your account only and could not be opened from here. You can remove it in Windows Settings > Apps."));
+            }
+
             var psi = new ProcessStartInfo
             {
                 FileName = Path.GetFullPath(resolvedExe),
@@ -197,7 +224,7 @@ internal sealed partial class AppUninstallerAndLeftoverService
             };
             using var proc = Process.Start(psi);
             return proc is not null
-                ? new UninstallerLaunchResult(true, UiText.Pick($"'{entry.DisplayName}' için kaldırma programı açıldı.", $"Launched uninstaller for '{entry.DisplayName}'."))
+                ? new UninstallerLaunchResult(true, opened)
                 : new UninstallerLaunchResult(false, UiText.Pick($"'{entry.DisplayName}' için kaldırma programı başlatılamadı.", $"Failed to start uninstaller for '{entry.DisplayName}'."));
         }
         catch (Exception ex)

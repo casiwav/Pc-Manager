@@ -89,11 +89,20 @@ internal static class ShellHelpers
         if (string.IsNullOrWhiteSpace(url)) return false;
         if (!Uri.TryCreate(url.Trim(), UriKind.Absolute, out var uri)) return false;
         if (!string.Equals(uri.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase)) return false;
+        return OpenAddress(uri.AbsoluteUri);
+    }
+
+    /// <summary>For addresses the caller has checked: web pages and Windows Settings pages.</summary>
+    internal static bool OpenAddress(string address, Func<string, bool>? openAsUser = null)
+    {
+        openAsUser ??= static a => OperatingSystem.IsWindows() && SystemTools.UserLauncher.Open(a);
+        // The browser should not inherit this app's administrator rights.
+        if (openAsUser(address)) return true;
         try
         {
             Process.Start(new ProcessStartInfo
             {
-                FileName = uri.AbsoluteUri,
+                FileName = address,
                 UseShellExecute = true
             });
             return true;

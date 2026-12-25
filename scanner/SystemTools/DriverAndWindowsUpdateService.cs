@@ -145,24 +145,12 @@ internal sealed class DriverAndWindowsUpdateService
         return false;
     }
 
-    internal static bool OpenOfficialUrl(string? url)
+    internal static bool OpenOfficialUrl(string? url, Func<string, bool>? openAsUser = null)
     {
         if (!IsAllowedOfficialUrl(url))
             return false;
 
-        try
-        {
-            var psi = new ProcessStartInfo(url!.Trim())
-            {
-                UseShellExecute = true
-            };
-            Process.Start(psi);
-            return true;
-        }
-        catch
-        {
-            return false;
-        }
+        return UI.ShellHelpers.OpenAddress(url!.Trim(), openAsUser);
     }
 
     internal Task<WindowsUpdateCheckResult> CheckWindowsUpdatesAsync(CancellationToken ct = default) =>
