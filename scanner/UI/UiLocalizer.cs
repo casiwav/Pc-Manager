@@ -632,7 +632,7 @@ internal static class UiLocalizer
         ("Uninstall programs and safely move leftover AppData or ProgramData folders to the Recycle Bin.", "Programları kaldırın ve kalan AppData veya ProgramData artıklarını Geri Dönüşüm'e taşıyın."),
         ("Find which processes are locking a file and safely terminate non-system locks.", "Bir dosyayı kilitleyen işlemleri bulun ve sistem dışı kilitleri güvenle sonlandırın."),
         ("Game Server Ping & LAN Scanner", "Oyun Sunucusu Ping & LAN Tarayıcı"),
-        ("Measure live ping/jitter to game servers and discover active devices on your local network.", "Oyun sunucularına canlı ping/jitter ölçün ve yerel ağınızdaki cihazları listeleyin."),
+        ("Measures ping to the five closest Counter-Strike 2 regions and lists the devices on your local network. Riot servers do not answer ping, so Valorant cannot be measured.", "Size en yakın beş Counter-Strike 2 bölgesine ping ölçer ve yerel ağınızdaki cihazları listeler. Riot sunucuları ping'e yanıt vermediği için Valorant ölçülemez."),
         ("Boot Time, Disk Speed & Pre-Format Backup", "Açılış Süresi, Disk Hızı & Format Öncesi Yedek"),
         ("Check Windows boot duration, benchmark sequential disk read/write speeds, and export a pre-format backup.", "Windows açılış süresini görün, disk okuma/yazma hızını test edin ve format öncesi yedek alın."),
         ("Driver Update Checker", "Sürücü Güncelleme Denetleyicisi"),

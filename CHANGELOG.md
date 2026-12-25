@@ -18,6 +18,8 @@
 - **Fewer rights for others**: web pages, and the uninstallers of programs that are installed only for your account, now open with your own rights instead of this app's administrator rights. Before winget runs, its file is checked to be Microsoft's own.
 - **App updates say what happened**: you see which app is being updated, and for each one that failed the reason in plain words. A failed check no longer looks like "0 updates".
 - **"Verify file" checks the signature for real**: a signed program that was changed afterwards used to be shown as signed. Large files, USB scans and the clean preview no longer freeze the window.
+- **Lists that show what is really there**: scheduled tasks stayed empty on some PCs, and the DNS page offered a dozen adapters that do not exist. Names with Turkish letters, browser extensions and cleaning targets are now readable.
+- **Game ping that means something**: the "Valve" address was in Seoul for everyone. The test now finds the five Counter-Strike 2 regions closest to you. Windows Update also lists waiting drivers, and no longer claims a 90 GB download.
 - **Error log at hand**: if something went wrong, the update window has a button that shows the error log. An error in one tool no longer makes a running scan look finished.
 - **Security**: edited quarantine records and setting backups can no longer make the app write to the Windows folder, delete another file or change unrelated registry values. A quarantined file that came from the Windows folder is given back on the desktop.
 
@@ -37,6 +39,8 @@
 - **Başkalarına daha az yetki**: web sayfaları ve yalnızca senin hesabına kurulu programların kaldırıcıları artık bu uygulamanın yönetici yetkisiyle değil, senin kendi yetkinle açılıyor. winget çalıştırılmadan önce dosyasının gerçekten Microsoft'a ait olduğu denetleniyor.
 - **Uygulama güncellemeleri ne olduğunu söylüyor**: sıradaki uygulamayı ve güncellenemeyenlerin nedenini anlaşılır sözlerle görüyorsun. Başarısız bir denetim artık "0 güncelleme" gibi görünmüyor.
 - **"Dosyayı Doğrula" imzayı gerçekten denetliyor**: imzalandıktan sonra değiştirilmiş bir program eskiden imzalı görünüyordu. Büyük dosyalar, USB taraması ve temizlik önizlemesi artık pencereyi dondurmuyor.
+- **Gerçekte ne varsa onu gösteren listeler**: zamanlanmış görevler bazı bilgisayarlarda boş kalıyor, DNS sayfası var olmayan bir düzine bağdaştırıcı sunuyordu. Türkçe harfli adlar, tarayıcı uzantıları ve temizlik hedefleri artık okunuyor.
+- **Anlamı olan oyun ping'i**: "Valve" adresi herkes için Seul'deydi. Test artık sana en yakın beş Counter-Strike 2 bölgesini buluyor. Windows Update bekleyen sürücüleri de listeliyor ve 90 GB'lık indirme göstermiyor.
 - **Hata kaydı elinin altında**: bir şey ters gittiyse güncelleme penceresinde hata kaydını gösteren bir düğme var. Bir araçtaki hata artık süren taramayı bitmiş gibi göstermiyor.
 - **Güvenlik**: değiştirilmiş karantina kayıtları ve ayar yedekleri artık uygulamaya Windows klasörüne dosya yazdıramıyor, başka bir dosyayı sildiremiyor ve ilgisiz kayıt defteri değerlerini değiştirtemiyor. Windows klasöründen karantinaya alınmış bir dosya masaüstüne geri veriliyor.
 

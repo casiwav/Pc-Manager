@@ -926,6 +926,8 @@ public sealed partial class GameModeAndPowerService : IDisposable
                 CreateNoWindow = true,
                 RedirectStandardOutput = true,
                 RedirectStandardError = true,
+                StandardOutputEncoding = ToolOutput.Oem,
+                StandardErrorEncoding = ToolOutput.Oem,
                 WorkingDirectory = Environment.SystemDirectory
             };
             using var proc = Process.Start(psi);

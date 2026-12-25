@@ -371,12 +371,10 @@ internal sealed class BloatwareAndTasksManager
             return [];
 
         const string script =
-            "Get-ScheduledTask | Select-Object TaskName,TaskPath,@{N='State';E={$_.State.ToString()}},Author,@{N='ActionCommand';E={($_.Actions | Select-Object -First 1 -ExpandProperty Execute)}} | ConvertTo-Json -Compress";
+            "Get-ScheduledTask | Select-Object TaskName,TaskPath,@{N='State';E={$_.State.ToString()}},Author,@{N='ActionCommand';E={@($_.Actions)[0].Execute}} | ConvertTo-Json -Compress";
 
-        var (exitCode, stdout, _) = await RunPowerShellAsync(script, cancellationToken).ConfigureAwait(false);
-        if (exitCode != 0 || string.IsNullOrWhiteSpace(stdout))
-            return [];
-
+        // One task that cannot be read makes PowerShell end with an error code; the others are still there.
+        var (_, stdout, _) = await RunPowerShellAsync(script, cancellationToken).ConfigureAwait(false);
         var all = ParseScheduledTasksJson(stdout);
         if (includeMicrosoftSystemTasks)
             return all;
@@ -469,6 +467,8 @@ internal sealed class BloatwareAndTasksManager
             UseShellExecute = false,
             RedirectStandardOutput = true,
             RedirectStandardError = true,
+            StandardOutputEncoding = ToolOutput.Oem,
+            StandardErrorEncoding = ToolOutput.Oem,
             CreateNoWindow = true
         };
         psi.ArgumentList.Add("/Change");
@@ -809,12 +809,14 @@ internal sealed class BloatwareAndTasksManager
             UseShellExecute = false,
             RedirectStandardOutput = true,
             RedirectStandardError = true,
+            StandardOutputEncoding = ToolOutput.Utf8,
+            StandardErrorEncoding = ToolOutput.Utf8,
             CreateNoWindow = true
         };
         psi.ArgumentList.Add("-NoProfile");
         psi.ArgumentList.Add("-NonInteractive");
         psi.ArgumentList.Add("-Command");
-        psi.ArgumentList.Add(script);
+        psi.ArgumentList.Add(ToolOutput.PowerShellUtf8 + script);
 
         try
         {

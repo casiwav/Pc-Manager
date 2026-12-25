@@ -3329,14 +3329,15 @@
                             <Border x:Name="CardProNetTools" Style="{StaticResource GlassCard}" Margin="0,0,0,14" Padding="18,16">
                                 <StackPanel>
                                     <TextBlock Text="Game Server Ping &amp; LAN Scanner" FontSize="14.5" FontWeight="SemiBold" Foreground="#FFFFFF" Margin="0,0,0,2" />
-                                    <TextBlock Text="Measure live ping/jitter to game servers and discover active devices on your local network." FontSize="11.5" Foreground="#A3A3A3" Margin="0,0,0,10" />
+                                    <TextBlock Text="Measures ping to the five closest Counter-Strike 2 regions and lists the devices on your local network. Riot servers do not answer ping, so Valorant cannot be measured." FontSize="11.5" Foreground="#A3A3A3" Margin="0,0,0,10" />
                                     <WrapPanel Margin="0,0,0,8">
                                         <Button x:Name="BtnRunGamePing" Content="Run Game Ping" Style="{StaticResource PrimaryButton}" Margin="0,0,8,6" Click="OnRunGamePingClick" />
                                         <Button x:Name="BtnScanLan" Content="Scan LAN Devices" Style="{StaticResource GhostButton}" Margin="0,0,0,6" Click="OnScanLanClick" />
                                     </WrapPanel>
+                                    <TextBlock x:Name="GamePingStatus" FontSize="11.5" Foreground="#A3A3A3" TextWrapping="Wrap" Margin="0,0,0,8" />
                                     <DataGrid x:Name="GamePingGrid" Style="{StaticResource DarkDataGrid}" AutoGenerateColumns="False" IsReadOnly="True" MaxHeight="320" Margin="0,0,0,8">
                                         <DataGrid.Columns>
-                                            <DataGridTextColumn Header="TARGET" Binding="{Binding TargetName}" Width="160" />
+                                            <DataGridTextColumn Header="TARGET" Binding="{Binding TargetName}" Width="230" />
                                             <DataGridTextColumn Header="HOST" Binding="{Binding Host}" Width="130" />
                                             <DataGridTextColumn Header="AVG LATENCY" Binding="{Binding AvgMsText}" Width="105" />
                                             <DataGridTextColumn Header="JITTER" Binding="{Binding JitterMsText}" Width="90" />
