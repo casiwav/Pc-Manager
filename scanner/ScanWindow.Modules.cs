@@ -71,13 +71,16 @@ public partial class ScanWindow
         if (_perfLoaded) _ = RefreshPerformanceAsync();
         if (_privacyLoaded) _ = RefreshPrivacyAndHostsAsync();
         if (_startupLoaded) RefreshStartupList();
-        if (_deepNetLoaded) ApplyLiveNetFilter();
-        if (_deepDriversLoaded) ApplyDriverFilter();
-        if (_deepProcLoaded) ApplyProcTreeFilter();
+        if (_deepNetLoaded) _ = RefreshLiveNetAsync();
+        if (_deepDriversLoaded) _ = RefreshDriversAsync();
+        if (_deepProcLoaded) _ = RefreshProcTreeAsync();
         if (_deepTweaksLoaded) ApplyDeepTweakFilter();
+        if (_securityLoaded) RefreshDefenderExclusionsList();
+        if (_netGameLoaded) RefreshPowerAndBatteryInfo();
+        if (StorageCategoryCombo.SelectedItem is FileKindChoice kind) ShowFileKinds(kind.Kind);
         RefreshBaselineStatus();
         RefreshAllowlistGrid();
-        RefreshIntelGrid();
+        FillGuide();
         if (PanelHealth.Visibility == Visibility.Visible) _ = RefreshHealthAsync();
 
         ShowToast(UiText.Pick("Dil Türkçe olarak ayarlandı.", "Language switched to English."));

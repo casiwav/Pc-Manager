@@ -176,6 +176,14 @@ public partial class ScanWindow : Window
     private void InitializeStaticStudioData()
     {
         HistoryStoragePathText.Text = _store.StorageDirectory;
+        FillGuide();
+        StartHealthAutoRefresh();
+        SystemTools.AppFootprintOptimizer.TrimWorkingSet(fullGc: false);
+    }
+
+    private void FillGuide()
+    {
+        var chosen = Math.Max(0, IntelCategoryCombo.SelectedIndex);
         ManualGuideList.ItemsSource = ForensicIntelDb.ManualGuideSteps
             .Select(s => s with { Title = FindingText.Localize(s.Title), Description = FindingText.Localize(s.Description) })
             .ToList();
@@ -184,10 +192,8 @@ public partial class ScanWindow : Window
         foreach (var kv in ForensicIntelDb.CategoryLabels)
             categories.Add(new CategoryOptionVm(kv.Key, FindingText.Localize(kv.Value)));
         IntelCategoryCombo.ItemsSource = categories;
-        IntelCategoryCombo.SelectedIndex = 0;
+        IntelCategoryCombo.SelectedIndex = chosen;
         RefreshIntelGrid();
-        StartHealthAutoRefresh();
-        SystemTools.AppFootprintOptimizer.TrimWorkingSet(fullGc: false);
     }
 
     // =========================================================================
@@ -667,8 +673,16 @@ public partial class ScanWindow : Window
         BtnExportRedacted.IsEnabled = true;
 
         var verdictVisual = ShellHelpers.GetVerdictVisual(_activeTriage.VerdictKey);
-        // Calm, non-alarmist top-bar pill (never screaming CRITICAL · 92/100)
-        if (_activeTriage.SuspiciousCount == 0)
+        var indicators = FindingRowVm.IndicatorsOf(_activeTriage);
+        // Calm, non-alarmist top-bar pill (never screaming CRITICAL · 92/100), but it says the same as the home page.
+        if (_activeTriage.SuspiciousCount == 0 && _activeTriage.VerdictKey != "clean")
+        {
+            HeaderVerdictPill.Background = verdictVisual.Bg;
+            HeaderVerdictPill.BorderBrush = verdictVisual.Border;
+            HeaderVerdictText.Text = _activeTriage.VerdictKey == "incomplete" ? verdictVisual.Label : UiText.Pick("İncele", "Review");
+            HeaderVerdictText.Foreground = verdictVisual.Fg;
+        }
+        else if (_activeTriage.SuspiciousCount == 0)
         {
             var cleanVis = ShellHelpers.GetCollectorStatusVisual("ok");
             HeaderVerdictPill.Background = cleanVis.Bg;
@@ -687,7 +701,8 @@ public partial class ScanWindow : Window
         HeaderRiskScoreText.Text = string.Empty;
         HeaderScanMeta.Text = $"{ShellHelpers.FormatTimestamp(record.CreatedAt)}  ·  {ShellHelpers.FormatDuration(record.DurationMs)}  ·  {record.MachineName}";
 
-        var totalFindings = _activeTriage.SuspiciousFindings.Count + _activeTriage.DualUseTools.Count;
+        var totalFindings = _activeTriage.SuspiciousFindings.Count + _activeTriage.DualUseTools.Count +
+            _activeTriage.OpenIndicators.Count(i => i.NeedsReview);
         BadgeFindingsText.Text = totalFindings.ToString(CultureInfo.InvariantCulture);
         BadgeEvidenceText.Text = _activeTriage.AllRows.Count.ToString(CultureInfo.InvariantCulture);
         BadgeThirdPartyText.Text = _activeTriage.ThirdPartyApps.Count.ToString(CultureInfo.InvariantCulture);
@@ -721,14 +736,8 @@ public partial class ScanWindow : Window
         var rawHighlights = _activeTriage.SuspiciousFindings
             .Concat(_activeTriage.DualUseTools)
             .Select(FindingRowVm.From)
+            .Concat(indicators)
             .ToList();
-
-        if (rawHighlights.Count == 0 && record.Analysis.Indicators.Length > 0)
-        {
-            rawHighlights = record.Analysis.Indicators
-                .Select(ind => FindingRowVm.FromIndicator(ind, ind.EvidenceIndexes.Length))
-                .ToList();
-        }
 
         var topFindings = rawHighlights
             .GroupBy(item => (item.Title, item.SourceLabel))
@@ -1045,14 +1054,24 @@ public partial class ScanWindow : Window
             deduplicate: FindingsDedupToggle.IsChecked == true,
             onlyWithPath: FindingsOnlyPathToggle.IsChecked == true);
 
-        var vms = filtered.Select(FindingRowVm.From).ToList();
+        var indicators = FindingRowVm.IndicatorsOf(_activeTriage);
+        var vms = filtered.Select(FindingRowVm.From).Concat(indicators.Where(ShowsIndicator)).ToList();
+        var total = all.Count + indicators.Count;
         FindingsGrid.ItemsSource = vms;
-        FindingsCountLabel.Text = UiText.Pick($"{vms.Count} bulgu gösteriliyor (toplam {all.Count})", $"Showing {vms.Count} of {all.Count} findings");
+        FindingsCountLabel.Text = UiText.Pick($"{vms.Count} bulgu gösteriliyor (toplam {total})", $"Showing {vms.Count} of {total} findings");
 
         if (vms.Count > 0)
             FindingsGrid.SelectedIndex = 0;
         else
             UpdateFindingDetail(null);
+    }
+
+    private bool ShowsIndicator(FindingRowVm row)
+    {
+        if (_findingsExtFilter != "ALL" && !string.Equals(row.Extension, _findingsExtFilter, StringComparison.OrdinalIgnoreCase)) return false;
+        if (FindingsOnlyPathToggle.IsChecked == true && !row.HasPath) return false;
+        var search = FindingsSearchBox.Text;
+        return string.IsNullOrWhiteSpace(search) || SmartTriage.FuzzyMatch($"{row.Title} {row.WhyDangerous} {row.Path} {row.SourceLabel} {row.Publisher}", search, true) is not null;
     }
 
     private void OnSelectAllFindingsClick(object sender, RoutedEventArgs args)
@@ -1062,10 +1081,11 @@ public partial class ScanWindow : Window
 
     private void OnFindingsSelectionChanged(object sender, SelectionChangedEventArgs args)
     {
-        var selected = FindingsGrid.SelectedItems.OfType<FindingRowVm>().ToList();
-        UpdateFindingDetail(selected.FirstOrDefault());
+        var chosen = FindingsGrid.SelectedItems.OfType<FindingRowVm>().ToList();
+        UpdateFindingDetail(chosen.FirstOrDefault());
+        var selected = chosen.Where(f => !f.IsIndicator).ToList();
 
-        if (selected.Count > 1)
+        if (chosen.Count > 1)
         {
             var canRecycleAny = selected.Any(f => SmartTriage.GetPlainSafetyGuidance(f.Classification, UiText.IsTurkish).SafeToDelete && SystemTools.FindingCleaner.CanSafelyClean(f.Path, out _));
             var canCleanAny = selected.Any(f => SystemTools.FindingCleaner.CanCleanTrace(f.Path, f.RawTitle, f.SourceId, f.Classification, out _));
@@ -1084,8 +1104,9 @@ public partial class ScanWindow : Window
     private void UpdateFindingDetail(FindingRowVm? item)
     {
         _selectedFinding = item;
-        UpdateRecycleButtonState(BtnFindingRecycle, item?.Path, item?.Classification);
-        if (item is not null)
+        if (item is { IsIndicator: true }) BtnFindingRecycle.IsEnabled = false;
+        else UpdateRecycleButtonState(BtnFindingRecycle, item?.Path, item?.Classification);
+        if (item is { IsIndicator: false })
             UpdateCleanTraceButtonState(BtnFindingCleanTrace, item.Path, item.RawTitle, item.SourceId, item.Classification);
         else
             BtnFindingCleanTrace.IsEnabled = false;
@@ -1111,8 +1132,9 @@ public partial class ScanWindow : Window
         FindingDetailClassText.Foreground = item.ClassFg;
         FindingDetailClassPill.Visibility = Visibility.Visible;
 
-        FindingDetailReason.Text = guidance.PlainExplanation;
-        FindingDetailWhy.Text = item.WhyDangerous;
+        if (item.IsIndicator) FindingDetailClassText.Text = item.ClassificationLabel;
+        FindingDetailReason.Text = item.IsIndicator ? item.WhyDangerous : guidance.PlainExplanation;
+        FindingDetailWhy.Text = item.IsIndicator ? string.Empty : item.WhyDangerous;
         FindingDetailAction.Text = string.IsNullOrWhiteSpace(item.ActionHint) ? string.Empty : $"{UiText.Pick("Öneri", "Action")}: {item.ActionHint}";
         FindingDetailMeta.Text = $"{UiText.Pick("Yayıncı", "Publisher")}: {item.Publisher} · {UiText.Pick("İmza", "Signature")}: {ShellHelpers.LocalizeSignature(item.SignatureStatus)} · {UiText.Pick("Köken", "Provenance")}: {item.Provenance}\n{UiText.Pick("Yol", "Path")}: {(item.HasPath ? item.Path : "—")} · SHA-256: {item.Sha256}";
         FindingDetailVerify.Text = string.IsNullOrWhiteSpace(item.VerifySteps) ? item.DetectionMethod : item.VerifySteps;
