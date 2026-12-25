@@ -35,15 +35,13 @@ internal static class SpokenText
     {
         foreach (var child in LogicalTreeHelper.GetChildren(root).OfType<DependencyObject>())
         {
-            // Something else may have been written since; that is not ours to change.
-            if (child.GetValue(BothProperty) is Both both)
-            {
-                if (child is TextBlock text && (text.Text == both.Tr || text.Text == both.En)) text.Text = UiText.Pick(both.Tr, both.En);
-                else if (child is TextBox box && (box.Text == both.Tr || box.Text == both.En)) box.Text = UiText.Pick(both.Tr, both.En);
-            }
-            else if (child is TextBlock line) Again(line, TextBlock.TextProperty);
-            else if (child is TextBox area) Again(area, TextBox.TextProperty);
-            else if (child is ContentControl control) Again(control, ContentControl.ContentProperty);
+            // Something else may have been written since a message; then the text itself knows whether it is this app's.
+            var both = child.GetValue(BothProperty) as Both;
+            if (child is TextBlock text && both is not null && (text.Text == both.Tr || text.Text == both.En)) text.Text = UiText.Pick(both.Tr, both.En);
+            else if (child is TextBox box && both is not null && (box.Text == both.Tr || box.Text == both.En)) box.Text = UiText.Pick(both.Tr, both.En);
+            else if (child is TextBlock) Again(child, TextBlock.TextProperty);
+            else if (child is TextBox) Again(child, TextBox.TextProperty);
+            else if (child is ContentControl) Again(child, ContentControl.ContentProperty);
             else if (child is ItemsControl list and not ComboBox) Again(list);
             Repeat(child);
         }
