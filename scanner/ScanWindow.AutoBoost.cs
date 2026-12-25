@@ -359,8 +359,8 @@ public partial class ScanWindow
         {
             var res = await _autoOptimizer.CleanRamNowAsync();
             var text = UiText.Pick(
-                $"RAM temizlendi: {ShellHelpers.FormatBytes(res.FreedBytes)} açıldı ({res.RamPercentBefore.ToString("0.0", UiText.Numbers)}% → {res.RamPercentAfter.ToString("0.0", UiText.Numbers)}%)",
-                $"RAM cleaned: freed {ShellHelpers.FormatBytes(res.FreedBytes)} ({res.RamPercentBefore.ToString("0.0", UiText.Numbers)}% → {res.RamPercentAfter.ToString("0.0", UiText.Numbers)}%)");
+                UiText.Write($"RAM temizlendi: {ShellHelpers.FormatBytes(res.FreedBytes)} açıldı ({res.RamPercentBefore:0.0}% → {res.RamPercentAfter:0.0}%)"),
+                UiText.Write($"RAM cleaned: freed {ShellHelpers.FormatBytes(res.FreedBytes)} ({res.RamPercentBefore:0.0}% → {res.RamPercentAfter:0.0}%)"));
             AutoRamResultText.Text = text;
             OverviewRamStatusText.Text = text;
             UpdateOverviewQuickCards();

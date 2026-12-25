@@ -122,8 +122,8 @@ internal sealed record FindingRowVm(
             open.NeedsReview
                 ? UiText.Pick("Bunu siz ya da kurduğunuz bir program yaptıysa sorun yok; tanımıyorsanız araştırın.", "Fine if you or a program you installed did this. Look into it if you do not recognise it.")
                 : string.Empty,
-            $"{UiText.Pick("Kural", "Rule")}: {ind.Code} · {UiText.Pick("Eşleşen kayıt", "Matched records")}: {count}",
-            $"{UiText.Pick("Kural", "Rule")}: {ind.Code} · {UiText.Pick("Eşleşen kayıt", "Matched records")}: {count}",
+            UiText.Write($"{UiText.Pick("Kural", "Rule")}: {ind.Code} · {UiText.Pick("Eşleşen kayıt", "Matched records")}: {count}"),
+            UiText.Write($"{UiText.Pick("Kural", "Rule")}: {ind.Code} · {UiText.Pick("Eşleşen kayıt", "Matched records")}: {count}"),
             string.Empty,
             path,
             record is null ? "—" : ShellHelpers.DisplayPublisher(record.Publisher),
@@ -551,9 +551,9 @@ internal sealed record DiskHealthVm(
             d.Name,
             string.IsNullOrWhiteSpace(d.VolumeLabel) ? "—" : d.VolumeLabel,
             d.DriveFormat,
-            $"{d.FreeGb.ToString("0.0", UiText.Numbers)} GB",
-            $"{d.TotalGb.ToString("0.0", UiText.Numbers)} GB",
-            $"{d.UsedPercent.ToString("0.0", UiText.Numbers)}%",
+            UiText.Write($"{d.FreeGb:0.0} GB"),
+            UiText.Write($"{d.TotalGb:0.0} GB"),
+            UiText.Write($"{d.UsedPercent:0.0}%"),
             UsedBrush(d.UsedPercent));
 }
 
@@ -586,7 +586,7 @@ internal sealed record SmartDiskVm(
 
         var temp = s.TemperatureC.HasValue ? $"{s.TemperatureC.Value} °C" : "—";
         var wear = s.WearPercent.HasValue ? $"{s.WearPercent.Value}%" : "—";
-        var poh = s.PowerOnHours.HasValue ? $"{s.PowerOnHours.Value}{UiText.Pick(" sa", "h")}" : "—";
+        var poh = s.PowerOnHours.HasValue ? UiText.Write($"{s.PowerOnHours.Value}{UiText.Pick(" sa", "h")}") : "—";
         var errs = (s.ReadErrorsTotal.HasValue || s.WriteErrorsTotal.HasValue)
             ? $"R:{s.ReadErrorsTotal ?? 0} / W:{s.WriteErrorsTotal ?? 0}"
             : "—";

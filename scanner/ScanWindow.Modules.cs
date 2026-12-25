@@ -177,7 +177,7 @@ public partial class ScanWindow
         LblNavProSuite.Say("Pro Guard & Araçlar", "Pro Guard & Tools");
 
         LblKpiEvidence.Say("TOPLAM KANIT", "TOTAL EVIDENCE");
-        LblKpiIndicators.Say("KONTROL ET", "TO CHECK");
+        LblKpiIndicators.Say("İNCELE", "TO CHECK");
         LblKpiCollectors.Say("KAYNAK", "SOURCES");
         LblKpiCollectorsSub.Say("Tam okunan", "Fully read");
         LblKpiDuration.Say("TARAMA SÜRESİ", "SCAN DURATION");
@@ -373,7 +373,7 @@ public partial class ScanWindow
         DiffRiskDeltaText.Text = $"{sign}{diff.RiskScoreDelta} ({diff.BaselineRiskScore} → {diff.TargetRiskScore})";
         DiffVerdictChangeText.Text = diff.VerdictChanged
             ? $"{diff.BaselineVerdict} → {diff.TargetVerdict}"
-            : $"{diff.TargetVerdict} ({UiText.Pick("Değişmedi", "Unchanged")})";
+            : UiText.Write($"{diff.TargetVerdict} ({UiText.Pick("Değişmedi", "Unchanged")})");
         DiffEvidenceDeltaText.Text = $"+{diff.AddedEvidence.Count} / -{diff.RemovedEvidence.Count}";
         DiffIndicatorDeltaText.Text = $"+{diff.NewIndicators.Count} / -{diff.ResolvedIndicators.Count}";
         DiffIndicatorDeltaText.Foreground = (Brush)FindResource(diff.NewIndicators.Count > 0 ? "StatusWarnFg" : "StatusCleanFg");
@@ -516,7 +516,7 @@ public partial class ScanWindow
             InspFullPath.Text = result.FullPath;
 
             InspSizeText.Text = ShellHelpers.FormatBytes(result.SizeBytes);
-            InspDatesText.Text = $"{UiText.Pick("Oluşturma", "Created")}: {ShellHelpers.FormatTimestamp(result.CreatedUtc)}\n{UiText.Pick("Değiştirme", "Modified")}: {ShellHelpers.FormatTimestamp(result.ModifiedUtc)}";
+            InspDatesText.Text = UiText.Write($"{UiText.Pick("Oluşturma", "Created")}: {ShellHelpers.FormatTimestamp(result.CreatedUtc)}\n{UiText.Pick("Değiştirme", "Modified")}: {ShellHelpers.FormatTimestamp(result.ModifiedUtc)}");
 
             InspTrustText.Text = ShellHelpers.LocalizeSignature(SmartTriage.SignatureLabel(result.TrustStatus));
             InspSignerText.Text = string.IsNullOrWhiteSpace(result.Signer)
@@ -528,7 +528,7 @@ public partial class ScanWindow
                 var entropy = h.MaxSectionEntropy.ToString("0.00", CultureInfo.InvariantCulture);
                 var packer = string.IsNullOrWhiteSpace(h.PackerSection) ? UiText.Pick("Yok", "None") : h.PackerSection;
                 var rules = string.IsNullOrWhiteSpace(h.SafeRuleSummary) ? string.Empty : $" · {h.SafeRuleSummary}";
-                InspHeuristicsText.Text = $"{UiText.Pick("Maks Entropi", "Max Entropy")}: {entropy} · Packer: {packer}{rules}";
+                InspHeuristicsText.Text = UiText.Write($"{UiText.Pick("Maks Entropi", "Max Entropy")}: {entropy} · Packer: {packer}{rules}");
             }
             else
             {
@@ -536,7 +536,7 @@ public partial class ScanWindow
             }
 
             InspTamperText.Text = result.DiskTamper is { } tamper
-                ? $"{UiText.Pick("Disk bütünlük notu", "Disk integrity note")}: {tamper.Detail}"
+                ? UiText.Write($"{UiText.Pick("Disk bütünlük notu", "Disk integrity note")}: {tamper.Detail}")
                 : UiText.Pick("Disk bütünlük anomalisi saptanmadı.", "No disk tamper anomalies detected.");
 
             InspSha256Text.Text = $"SHA-256: {result.Sha256}";
@@ -983,18 +983,18 @@ public partial class ScanWindow
 
             HealthCpuPct.Text = SystemHealthMonitor.FormatPercentInt(snap.CpuUsagePercent);
             HealthCpuFreqText.Text = snap.CpuFrequencyGhz.HasValue
-                ? $"{snap.CpuFrequencyGhz.Value.ToString("0.00", UiText.Numbers)} GHz"
+                ? UiText.Write($"{snap.CpuFrequencyGhz.Value:0.00} GHz")
                 : string.Empty;
-            HealthCpuModel.Text = $"{snap.CpuName} ({snap.LogicalCores} {UiText.Pick("çekirdek", "cores")})";
+            HealthCpuModel.Text = UiText.Write($"{snap.CpuName} ({snap.LogicalCores} {UiText.Pick("çekirdek", "cores")})");
 
             HealthRamPct.Text = SystemHealthMonitor.FormatPercentInt(snap.RamUsedPercent);
-            HealthRamDetail.Text = $"{snap.RamUsedGb.ToString("0.0", UiText.Numbers)} / {snap.RamTotalGb.ToString("0.0", UiText.Numbers)} GB";
+            HealthRamDetail.Text = UiText.Write($"{snap.RamUsedGb:0.0} / {snap.RamTotalGb:0.0} GB");
 
             HealthGpuPct.Text = snap.GpuUsagePercent.HasValue
-                ? $"{SystemHealthMonitor.FormatPercentInt(snap.GpuUsagePercent.Value)} {UiText.Pick("Yük", "Load")}"
+                ? UiText.Write($"{SystemHealthMonitor.FormatPercentInt(snap.GpuUsagePercent.Value)} {UiText.Pick("Yük", "Load")}")
                 : string.Empty;
             HealthGpuTemp.Text = snap.GpuTempC.HasValue
-                ? $"{snap.GpuTempC.Value.ToString("0.0", UiText.Numbers)} °C"
+                ? UiText.Write($"{snap.GpuTempC.Value:0.0} °C")
                 : (snap.GpuUsagePercent.HasValue ? SystemHealthMonitor.FormatPercentInt(snap.GpuUsagePercent.Value) : "—");
             HealthGpuTemp.Foreground = snap.GpuTempC switch
             {
@@ -1029,8 +1029,8 @@ public partial class ScanWindow
                 : (!string.IsNullOrWhiteSpace(snap.CpuTempNote)
                     ? snap.CpuTempNote
                     : UiText.Pick(
-                        $"Disk Etkinliği: {diskPct.ToString("0.0", UiText.Numbers)}% · {snap.ProcessCount} işlem",
-                        $"Disk Active: {diskPct.ToString("0.0", UiText.Numbers)}% · {snap.ProcessCount} processes"));
+                        UiText.Write($"Disk Etkinliği: {diskPct:0.0}% · {snap.ProcessCount} işlem"),
+                        UiText.Write($"Disk Active: {diskPct:0.0}% · {snap.ProcessCount} processes")));
 
             if (snap.SampleSequence != _lastSparklineSeq || _cpuHistory.Count == 0)
             {
@@ -1042,19 +1042,19 @@ public partial class ScanWindow
             }
 
             var freqTag = snap.CpuFrequencyGhz.HasValue
-                ? $" ({snap.CpuFrequencyGhz.Value.ToString("0.00", UiText.Numbers)} GHz)"
+                ? UiText.Write($" ({snap.CpuFrequencyGhz.Value:0.00} GHz)")
                 : string.Empty;
             OverviewHealthQuickText.Text =
-                $"CPU {SystemHealthMonitor.FormatPercentInt(snap.CpuUsagePercent)}{freqTag} · RAM {SystemHealthMonitor.FormatPercentInt(snap.RamUsedPercent)} ({snap.RamUsedGb.ToString("0.0", UiText.Numbers)} GB)";
+                UiText.Write($"CPU {SystemHealthMonitor.FormatPercentInt(snap.CpuUsagePercent)}{freqTag} · RAM {SystemHealthMonitor.FormatPercentInt(snap.RamUsedPercent)} ({snap.RamUsedGb:0.0} GB)");
 
             PulseCpuText.Text = $"{SystemHealthMonitor.FormatPercentInt(snap.CpuUsagePercent)}{freqTag}";
             TxtPcMgrCpuBig.Text = SystemHealthMonitor.FormatPercentInt(snap.CpuUsagePercent);
             WindowAnimations.AnimateProgressBar(PulseCpuBar, snap.CpuUsagePercent);
-            PulseRamText.Text = $"{SystemHealthMonitor.FormatPercentInt(snap.RamUsedPercent)} ({snap.RamUsedGb.ToString("0.0", UiText.Numbers)} GB)";
+            PulseRamText.Text = UiText.Write($"{SystemHealthMonitor.FormatPercentInt(snap.RamUsedPercent)} ({snap.RamUsedGb:0.0} GB)");
             TxtPcMgrRamBig.Text = SystemHealthMonitor.FormatPercentInt(snap.RamUsedPercent);
             WindowAnimations.AnimateProgressBar(PulseRamBar, snap.RamUsedPercent);
             var gpuVal = snap.GpuUsagePercent ?? snap.GpuTempC ?? 0.0;
-            var gpuTempPart = snap.GpuTempC.HasValue ? $"{snap.GpuTempC.Value.ToString("0.0", UiText.Numbers)} °C" : null;
+            var gpuTempPart = snap.GpuTempC.HasValue ? UiText.Write($"{snap.GpuTempC.Value:0.0} °C") : null;
             var gpuLoadPart = snap.GpuUsagePercent.HasValue ? SystemHealthMonitor.FormatPercentInt(snap.GpuUsagePercent.Value) : null;
             var gpuFanPart = snap.GpuFanPercent.HasValue ? $"Fan {snap.GpuFanPercent.Value}%" : null;
             var gpuParts = new[] { gpuTempPart, gpuLoadPart, gpuFanPart }.Where(p => p is not null).ToArray();
@@ -1437,8 +1437,9 @@ public partial class ScanWindow
             FontFamily = new FontFamily("Consolas"),
             Foreground = new SolidColorBrush(Color.FromRgb(0xFC, 0xA5, 0xA5))
         };
-        Canvas.SetLeft(emergLbl, emergX - 44);
-        Canvas.SetTop(emergLbl, padT + 2);
+        // Below the curve, which is always near the top at this temperature
+        Canvas.SetLeft(emergLbl, emergX - 46);
+        Canvas.SetTop(emergLbl, padT + plotH - 15);
         FanCurveCanvas.Children.Add(emergLbl);
 
         var pts = ReadCurvePointsFromTextBoxes();

@@ -804,7 +804,7 @@ public partial class ScanWindow
                 CanSelect = !isProtected,
                 IsSelected = !isProtected,
                 Id = t.Id,
-                Name = isProtected ? $"{CleanNames.Show(t.Name)} ({UiText.Pick("Korunuyor", "Protected")})" : CleanNames.Show(t.Name),
+                Name = isProtected ? UiText.Write($"{CleanNames.Show(t.Name)} ({UiText.Pick("Korunuyor", "Protected")})") : CleanNames.Show(t.Name),
                 Category = CleanNames.Show(t.Category),
                 SizeText = FormatSize(t.SizeBytes),
                 FileCount = t.FileCount,
@@ -1164,8 +1164,8 @@ public partial class ScanWindow
                 r.Provider.Name,
                 r.Provider.PrimaryIpv4,
                 r.Provider.SecondaryIpv4,
-                r.AverageLatencyMs.HasValue ? $"{r.AverageLatencyMs.Value.ToString("0.0", UiText.Numbers)} ms" : "—",
-                r.JitterMs.HasValue ? $"{r.JitterMs.Value.ToString("0.0", UiText.Numbers)} ms" : "—",
+                r.AverageLatencyMs.HasValue ? UiText.Write($"{r.AverageLatencyMs.Value:0.0} ms") : "—",
+                r.JitterMs.HasValue ? UiText.Write($"{r.JitterMs.Value:0.0} ms") : "—",
                 $"{r.PacketLossPercent:0}%",
                 r.IsReachable ? UiText.Pick("Evet", "Yes") : UiText.Pick("Hayır", "No"),
                 r.Provider)).ToList();
@@ -1283,8 +1283,7 @@ public partial class ScanWindow
             {
                 var res = await Task.Run(() => BsodAndHardwareDiagnostics.VerifyFileHashAndSignature(path));
                 FileToolResultText.Text =
-                    $"SHA-256: {res.Sha256Hex}\n{UiText.Pick("Boyut", "Size")}: {FormatSize(res.FileSizeBytes)}\n" +
-                    $"{UiText.Pick("Dijital imza", "Digital signature")}: {BsodAndHardwareDiagnostics.DescribeSignature(res)}";
+                    UiText.Write($"SHA-256: {res.Sha256Hex}\n{UiText.Pick("Boyut", "Size")}: {FormatSize(res.FileSizeBytes)}\n{UiText.Pick("Dijital imza", "Digital signature")}: {BsodAndHardwareDiagnostics.DescribeSignature(res)}");
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
