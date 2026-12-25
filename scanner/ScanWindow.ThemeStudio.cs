@@ -61,7 +61,7 @@ public partial class ScanWindow
             UpdateThemeSwatch(SwatchThemeText, _activeTheme.TextPrimaryHex);
             UpdateThemeSwatch(SwatchThemeBorder, _activeTheme.BorderHex);
 
-            TxtThemeActiveLabel.Text = UiText.Pick(
+            TxtThemeActiveLabel.Say(
                 $"Etkin Tema: {_activeTheme.Name} ({_activeTheme.AccentHex})",
                 $"Active Theme: {_activeTheme.Name} ({_activeTheme.AccentHex})");
 
@@ -148,7 +148,7 @@ public partial class ScanWindow
         UpdateThemeSwatch(SwatchThemeText, _activeTheme.TextPrimaryHex);
         UpdateThemeSwatch(SwatchThemeBorder, _activeTheme.BorderHex);
         UpdateVisualSlotDotsAndHighlight();
-        TxtThemeActiveLabel.Text = UiText.Pick(
+        TxtThemeActiveLabel.Say(
             $"Etkin Tema: {_activeTheme.Name} ({_activeTheme.AccentHex})",
             $"Active Theme: {_activeTheme.Name} ({_activeTheme.AccentHex})");
     }
@@ -504,7 +504,7 @@ public partial class ScanWindow
         if (syncPicker)
             SyncHsvPickerFromSelectedSlot();
 
-        TxtThemeActiveLabel.Text = UiText.Pick(
+        TxtThemeActiveLabel.Say(
             $"Etkin Tema: {_activeTheme.Name} ({_activeTheme.AccentHex})",
             $"Active Theme: {_activeTheme.Name} ({_activeTheme.AccentHex})");
     }

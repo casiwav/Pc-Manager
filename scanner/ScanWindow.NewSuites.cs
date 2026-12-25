@@ -89,7 +89,7 @@ public partial class ScanWindow
 
     private async void OnDefenderUpdateClick(object sender, RoutedEventArgs args) => await RunDefenderJobAsync(async () =>
     {
-        DefenderStatusText.Text = UiText.Pick("Windows Defender imzaları güncelleniyor...", "Updating Windows Defender signatures...");
+        DefenderStatusText.Say("Windows Defender imzaları güncelleniyor...", "Updating Windows Defender signatures...");
         var res = await Task.Run(() => _defender.RunSignatureUpdateAsync());
         DefenderStatusText.Text = $"{res.Message} (Exit: {res.ExitCode})";
         ShowToast(res.Success
@@ -114,7 +114,7 @@ public partial class ScanWindow
 
     private Task RunDefenderScanUiAsync(DefenderScanKind kind, string? folder) => RunDefenderJobAsync(async () =>
     {
-        DefenderStatusText.Text = UiText.Pick($"Windows Defender {kind} taraması çalışıyor...", $"Running Windows Defender {kind} scan...");
+        DefenderStatusText.Say($"Windows Defender {kind} taraması çalışıyor...", $"Running Windows Defender {kind} scan...");
         var res = await Task.Run(() => _defender.RunScanAsync(kind, folder));
         DefenderStatusText.Text = $"{res.Message} (Exit: {res.ExitCode})";
         ShowToast(res.Success
@@ -128,7 +128,7 @@ public partial class ScanWindow
     {
         var exclusions = _defender.ReadDefenderExclusions();
         DefenderExclusionsGrid.ItemsSource = exclusions;
-        DefenderStatusText.Text = UiText.Pick(
+        DefenderStatusText.Say(
             $"{exclusions.Count} Defender dışlama kaydı listelendi ({exclusions.Count(e => e.IsSuspicious)} şüpheli).",
             $"Loaded {exclusions.Count} Defender exclusions ({exclusions.Count(e => e.IsSuspicious)} suspicious).");
     }
@@ -155,7 +155,7 @@ public partial class ScanWindow
     {
         using var busy = BusyButton.Hold(sender);
         if (busy is null) return;
-        PersistenceStatusText.Text = UiText.Pick("Kalıcılık ve ele geçirme noktaları taranıyor...", "Auditing persistence & hijack entries...");
+        PersistenceStatusText.Say("Kalıcılık ve ele geçirme noktaları taranıyor...", "Auditing persistence & hijack entries...");
         try
         {
             var report = await Task.Run(() => _persistence.ScanAll());
@@ -174,7 +174,7 @@ public partial class ScanWindow
                 rows.Add(new PersistenceFindingRowVm("BrowserPolicy", x.BrowserName, $"{x.Hive}\\{x.SubKeyPath}\\{x.ValueName}={x.ValueData}", x.Reason));
 
             PersistenceGrid.ItemsSource = rows;
-            PersistenceStatusText.Text = UiText.Pick(
+            PersistenceStatusText.Say(
                 $"Denetim tamamlandı: {report.TotalFindings} bulgu ({rows.Count} toplam satır).",
                 $"Audit complete: {report.TotalFindings} findings ({rows.Count} total rows).");
         }
@@ -274,14 +274,14 @@ public partial class ScanWindow
         if (busy is null) return;
         var dlg = new OpenFolderDialog { Title = UiText.Pick("IOC Taraması İçin Klasör Seçin", "Select Folder for Offline IOC Scan") };
         if (dlg.ShowDialog(this) != true) return;
-        IocStatusText.Text = UiText.Pick("Klasördeki dosyalar taranıyor...", "Scanning files in folder...");
+        IocStatusText.Say("Klasördeki dosyalar taranıyor...", "Scanning files in folder...");
         var (files, capReached) = await Task.Run(() => OfflineIocScanner.CollectFolderTargets(dlg.FolderName));
         await RunIocScanAsync(files, capReached);
     }
 
     private async Task RunIocScanAsync(IReadOnlyList<string> paths, bool capReached = false)
     {
-        IocStatusText.Text = UiText.Pick($"{paths.Count} dosya çevrimdışı IOC kurallarıyla taranıyor...", $"Scanning {paths.Count} file(s) with offline IOC rules...");
+        IocStatusText.Say($"{paths.Count} dosya çevrimdışı IOC kurallarıyla taranıyor...", $"Scanning {paths.Count} file(s) with offline IOC rules...");
         var rows = await Task.Run(() =>
         {
             var list = new List<IocScanRowVm>();
@@ -309,7 +309,7 @@ public partial class ScanWindow
             return list;
         });
         IocResultsGrid.ItemsSource = rows;
-        IocStatusText.Text = UiText.Pick(
+        IocStatusText.Say(
             $"IOC taraması tamamlandı: {paths.Count} dosya incelendi, {rows.Count} eşleşme bulundu.",
             $"IOC scan finished: {paths.Count} file(s) scanned, {rows.Count} match(es) found.");
         if (capReached)
@@ -429,7 +429,7 @@ public partial class ScanWindow
     {
         using var busy = BusyButton.Hold(sender);
         if (busy is null) return;
-        AcPostureSummaryText.Text = UiText.Pick("Anti-Cheat uyumluluk denetimi çalışıyor...", "Running Anti-Cheat readiness audit...");
+        AcPostureSummaryText.Say("Anti-Cheat uyumluluk denetimi çalışıyor...", "Running Anti-Cheat readiness audit...");
         var report = await Task.Run(() => AntiCheatReadinessAuditor.RunFullAudit());
         var s = report.Snapshot;
         AcPostureSummaryText.Text = AntiCheatText.Describe(s);
@@ -469,7 +469,7 @@ public partial class ScanWindow
     {
         using var busy = BusyButton.Hold(sender);
         if (busy is null) return;
-        AcServicesStatusText.Text = UiText.Pick("Çekirdek sürücü servisleri ve Olay 7045 taranıyor...", "Scanning kernel driver services & Event 7045...");
+        AcServicesStatusText.Say("Çekirdek sürücü servisleri ve Olay 7045 taranıyor...", "Scanning kernel driver services & Event 7045...");
         var entries = await Task.Run(() => CheatRemnantCleaner.ScanKernelDriverServices(includeEvent7045: true));
         var rows = entries.Select(e =>
         {
@@ -481,7 +481,7 @@ public partial class ScanWindow
             return new KernelServiceRowVm(e.ServiceName, e.NormalizedPath, e.SignatureStatus, string.Join(", ", flags), e.FindingReason, e);
         }).ToList();
         AcServicesGrid.ItemsSource = rows;
-        AcServicesStatusText.Text = UiText.Pick($"{rows.Count} çekirdek servisi bulgusu listelendi.", $"Found {rows.Count} kernel service findings.");
+        AcServicesStatusText.Say($"{rows.Count} çekirdek servisi bulgusu listelendi.", $"Found {rows.Count} kernel service findings.");
     }
 
     private void OnAcRemoveServiceClick(object sender, RoutedEventArgs args)
@@ -520,7 +520,7 @@ public partial class ScanWindow
     {
         using var busy = BusyButton.Hold(sender);
         if (busy is null) return;
-        AcRemnantsStatusText.Text = UiText.Pick("Oyun klasörleri proxy DLL ve yükleyici kalıntıları için taranıyor...", "Scanning game folders for proxy DLLs & loader remnants...");
+        AcRemnantsStatusText.Say("Oyun klasörleri proxy DLL ve yükleyici kalıntıları için taranıyor...", "Scanning game folders for proxy DLLs & loader remnants...");
         var findings = await Task.Run(() => CheatRemnantCleaner.ScanGameFoldersForRemnants());
         BindGameRemnants(findings);
     }
@@ -531,7 +531,7 @@ public partial class ScanWindow
         if (busy is null) return;
         var dlg = new OpenFolderDialog { Title = UiText.Pick("Taranacak Oyun Klasörünü Seçin", "Select Game Folder to Scan") };
         if (dlg.ShowDialog(this) != true) return;
-        AcRemnantsStatusText.Text = UiText.Pick("Özel oyun klasörü taranıyor...", "Scanning custom game folder...");
+        AcRemnantsStatusText.Say("Özel oyun klasörü taranıyor...", "Scanning custom game folder...");
         var findings = await Task.Run(() => CheatRemnantCleaner.ScanGameFoldersForRemnants([("Custom", dlg.FolderName)]));
         BindGameRemnants(findings);
     }
@@ -540,7 +540,7 @@ public partial class ScanWindow
     {
         AcRemnantsGrid.ItemsSource = findings.Select(f =>
             new GameRemnantRowVm(f.FileName, f.Platform, f.Kind, f.SignatureStatus, f.FilePath, f.Reason, f)).ToList();
-        AcRemnantsStatusText.Text = UiText.Pick($"{findings.Count} oyun klasörü kalıntısı bulundu.", $"Found {findings.Count} game folder remnant(s).");
+        AcRemnantsStatusText.Say($"{findings.Count} oyun klasörü kalıntısı bulundu.", $"Found {findings.Count} game folder remnant(s).");
     }
 
     private void OnAcQuarantineRemnantClick(object sender, RoutedEventArgs args)
@@ -638,7 +638,7 @@ public partial class ScanWindow
         var progress = new Progress<DiskAnalysisProgress>(p =>
         {
             if (IsCurrentStorageRun(cts))
-                StorageAnalysisStatusText.Text = UiText.Pick($"Taranıyor: {p.ScannedFiles} dosya ({FormatSize(p.ScannedBytes)})...", $"Scanning: {p.ScannedFiles} files ({FormatSize(p.ScannedBytes)})...");
+                StorageAnalysisStatusText.Say($"Taranıyor: {p.ScannedFiles} dosya ({FormatSize(p.ScannedBytes)})...", $"Scanning: {p.ScannedFiles} files ({FormatSize(p.ScannedBytes)})...");
         });
 
         DiskAnalysisResult? res = null;
@@ -653,13 +653,13 @@ public partial class ScanWindow
         if (!ReferenceEquals(cts, _storageCts)) return; // A newer run owns the screen.
         if (res is null || res.Cancelled)
         {
-            StorageAnalysisStatusText.Text = UiText.Pick("Analiz iptal edildi.", "Analysis cancelled.");
+            StorageAnalysisStatusText.Say("Analiz iptal edildi.", "Analysis cancelled.");
             return;
         }
 
         StorageFoldersGrid.ItemsSource = res.LargestFolders.Select(f => new DiskFolderRowVm(f.Name, FormatSize(f.SizeBytes), f.FileCount, f.Path)).ToList();
         StorageLargeFilesGrid.ItemsSource = res.LargeFiles.Select(f => new DiskLargeFileRowVm(f.Name, ShellHelpers.LocalizeFileCategory(f.Category), FormatSize(f.SizeBytes), f.LastModifiedUtc.ToLocalTime().ToString("g"), f.Path)).ToList();
-        StorageAnalysisStatusText.Text = UiText.Pick(
+        StorageAnalysisStatusText.Say(
             $"Tamamlandı: {res.TotalScannedFiles} dosya ({FormatSize(res.TotalScannedBytes)}), {res.LargeFiles.Count} büyük dosya.",
             $"Done: {res.TotalScannedFiles} files ({FormatSize(res.TotalScannedBytes)}), {res.LargeFiles.Count} large file(s).");
     }
@@ -709,7 +709,7 @@ public partial class ScanWindow
         if (!ReferenceEquals(cts, _storageCts)) return; // A newer run owns the screen.
         if (res is null || res.Cancelled)
         {
-            StorageAnalysisStatusText.Text = UiText.Pick("Çift dosya araması iptal edildi.", "Duplicate search cancelled.");
+            StorageAnalysisStatusText.Say("Çift dosya araması iptal edildi.", "Duplicate search cancelled.");
             return;
         }
 
@@ -733,7 +733,7 @@ public partial class ScanWindow
             }
         }
         StorageDuplicatesGrid.ItemsSource = rows;
-        StorageAnalysisStatusText.Text = UiText.Pick(
+        StorageAnalysisStatusText.Say(
             $"{res.Groups.Count} çift grup bulundu, kazanılabilir alan: {FormatSize(res.TotalReclaimableBytes)}.",
             $"Found {res.Groups.Count} duplicate group(s), reclaimable: {FormatSize(res.TotalReclaimableBytes)}.");
     }
@@ -768,7 +768,7 @@ public partial class ScanWindow
 
             var groups = _lastDuplicateGroups;
             var paths = selected.Select(r => r.FullPath).ToList();
-            StorageAnalysisStatusText.Text = UiText.Pick("Geri Dönüşüm Kutusu'na taşınıyor...", "Moving to the Recycle Bin...");
+            StorageAnalysisStatusText.Say("Geri Dönüşüm Kutusu'na taşınıyor...", "Moving to the Recycle Bin...");
             var res = await Task.Run(() => _diskAnalyzer.MoveSelectedDuplicatesToRecycleBin(groups, paths));
 
             // A newer search may have replaced the list while the files were moving.
@@ -794,7 +794,7 @@ public partial class ScanWindow
     private async Task PreviewDeepCleanAsync()
     {
         var cfg = _settings.Load();
-        RepairStatusText.Text = UiText.Pick("Klasörler ölçülüyor...", "Measuring folders...");
+        RepairStatusText.Say("Klasörler ölçülüyor...", "Measuring folders...");
         _lastDeepCleanTargets = [.. (await Task.Run(() => _deepRepair.PreviewTargets(includeMissing: false))).Where(t => t.FileCount > 0 || t.SizeBytes > 0)];
         DeepCleanTargetsGrid.ItemsSource = _lastDeepCleanTargets.Select(t =>
         {
@@ -811,7 +811,7 @@ public partial class ScanWindow
                 Path = t.Path
             };
         }).ToList();
-        RepairStatusText.Text = UiText.Pick(
+        RepairStatusText.Say(
             $"{_lastDeepCleanTargets.Count} temizlenebilir hedef bulundu ({FormatSize(_lastDeepCleanTargets.Sum(t => t.SizeBytes))}). Korunan oyun önbellekleri işaretsiz bırakıldı.",
             $"Previewed {_lastDeepCleanTargets.Count} cleanable target(s) ({FormatSize(_lastDeepCleanTargets.Sum(t => t.SizeBytes))}). Protected game caches are unchecked.");
     }
@@ -827,18 +827,18 @@ public partial class ScanWindow
         }
         var cfg = _settings.Load();
         BtnDeepCleanRun.IsEnabled = false;
-        RepairStatusText.Text = UiText.Pick("Seçili hedefler temizleniyor...", "Cleaning selected targets...");
+        RepairStatusText.Say("Seçili hedefler temizleniyor...", "Cleaning selected targets...");
         try
         {
             var res = await Task.Run(() => _deepRepair.CleanTargets(ids, cfg.ProtectGameShaderCaches, cfg.ExcludedCacheEntries));
-            RepairStatusText.Text = UiText.Pick(
+            RepairStatusText.Say(
                 $"Temizlendi: {res.DeletedFiles} dosya ({FormatSize(res.FreedBytes)}), kilitli atlanan: {res.SkippedLockedFiles}.",
                 $"Cleaned {res.DeletedFiles} file(s) ({FormatSize(res.FreedBytes)}), skipped locked: {res.SkippedLockedFiles}.");
         }
         catch (Exception ex)
         {
             Entry.WriteCrashLog("DeepClean.Exception", ex);
-            RepairStatusText.Text = UiText.Pick($"Temizlik tamamlanamadı: {ex.Message}", $"Cleaning failed: {ex.Message}");
+            RepairStatusText.Say($"Temizlik tamamlanamadı: {ex.Message}", $"Cleaning failed: {ex.Message}");
         }
         finally
         {
@@ -860,7 +860,7 @@ public partial class ScanWindow
         try
         {
             RepairOutputBox.Clear();
-            RepairStatusText.Text = UiText.Pick($"{kind} çalıştırılıyor...", $"Running {kind}...");
+            RepairStatusText.Say($"{kind} çalıştırılıyor...", $"Running {kind}...");
             var progress = new Progress<RepairStreamLine>(line =>
             {
                 RepairOutputBox.AppendText(line.Text + Environment.NewLine);
@@ -893,7 +893,7 @@ public partial class ScanWindow
     private async void OnRefreshRestorePointsClick(object sender, RoutedEventArgs args)
     {
         await RefreshRestorePointsListAsync();
-        if (!RestorePointsGrid.HasItems) RepairStatusText.Text = UiText.Pick("Kayıtlı geri yükleme noktası yok.", "There are no restore points.");
+        if (!RestorePointsGrid.HasItems) RepairStatusText.Say("Kayıtlı geri yükleme noktası yok.", "There are no restore points.");
     }
 
     private async Task RefreshRestorePointsListAsync()
@@ -905,7 +905,7 @@ public partial class ScanWindow
         await RunExclusiveAsync("restore-point", async () =>
         {
             var desc = string.IsNullOrWhiteSpace(RestorePointDescBox.Text) ? "Fosheptic Manual Restore Point" : RestorePointDescBox.Text.Trim();
-            RepairStatusText.Text = UiText.Pick("Geri yükleme noktası oluşturuluyor...", "Creating a restore point...");
+            RepairStatusText.Say("Geri yükleme noktası oluşturuluyor...", "Creating a restore point...");
             var res = await Task.Run(() => DeepSystemCleanerAndRepair.CreateRestorePoint(desc));
             RepairStatusText.Text = res.Message;
             ShowToast(res.Message);
@@ -924,14 +924,14 @@ public partial class ScanWindow
 
     private async Task LoadAppxCoreAsync()
     {
-        BloatwareStatusText.Text = UiText.Pick("Yüklü UWP/Appx paketleri listeleniyor...", "Loading installed UWP/Appx packages...");
+        BloatwareStatusText.Say("Yüklü UWP/Appx paketleri listeleniyor...", "Loading installed UWP/Appx packages...");
         var pkgs = await _bloatManager.GetInstalledAppxPackagesAsync();
         _allAppxRows = pkgs.Select(p => new AppxPackageRowVm(
             p.Name, p.Publisher, p.Version,
             p.IsProtectedSystem ? UiText.Pick("Korumalı", "Protected") : UiText.Pick("Kaldırılabilir", "Removable"),
             p.IsProtectedSystem, p.PackageFullName)).ToList();
         ApplyAppxFilter();
-        BloatwareStatusText.Text = UiText.Pick($"{pkgs.Count} Appx paketi yüklendi.", $"Loaded {pkgs.Count} Appx package(s).");
+        BloatwareStatusText.Say($"{pkgs.Count} Appx paketi yüklendi.", $"Loaded {pkgs.Count} Appx package(s).");
     }
 
     private void OnShowProtectedAppxChanged(object sender, RoutedEventArgs args)
@@ -999,12 +999,12 @@ public partial class ScanWindow
     {
         using var busy = BusyButton.Hold(sender);
         if (busy is null) return;
-        BloatwareStatusText.Text = UiText.Pick("Zamanlanmış görevler yükleniyor...", "Loading scheduled tasks...");
+        BloatwareStatusText.Say("Zamanlanmış görevler yükleniyor...", "Loading scheduled tasks...");
         var tasks = await _bloatManager.ListScheduledTasksAsync();
         ScheduledTasksGrid.ItemsSource = tasks.Select(t => new ScheduledTaskRowVm(
             t.TaskName, t.TaskPath, t.IsEnabled ? UiText.Pick("Etkin", "Enabled") : UiText.Pick("Devre Dışı", "Disabled"),
             t.Author ?? "—", t.ActionCommand ?? "—", t)).ToList();
-        BloatwareStatusText.Text = UiText.Pick($"{tasks.Count} zamanlanmış görev yüklendi.", $"Loaded {tasks.Count} scheduled task(s).");
+        BloatwareStatusText.Say($"{tasks.Count} zamanlanmış görev yüklendi.", $"Loaded {tasks.Count} scheduled task(s).");
     }
 
     private async void OnToggleScheduledTaskClick(object sender, RoutedEventArgs args)
@@ -1036,13 +1036,13 @@ public partial class ScanWindow
 
     private Task LoadContextMenuAsync() => RunExclusiveAsync("context-menu", async () =>
     {
-        BloatwareStatusText.Text = UiText.Pick("Sağ tık eklentileri okunuyor...", "Reading context menu extensions...");
+        BloatwareStatusText.Say("Sağ tık eklentileri okunuyor...", "Reading context menu extensions...");
         var exts = await Task.Run(() => _bloatManager.ListContextMenuExtensions());
         ContextMenuGrid.ItemsSource = exts.Select(e => new ContextMenuRowVm(
             e.Name, e.RegistryRoot, e.Clsid,
             e.IsEnabled ? UiText.Pick("Etkin", "Enabled") : UiText.Pick("Devre Dışı", "Disabled"),
             e.DllPath ?? e.SubKeyPath, e)).ToList();
-        BloatwareStatusText.Text = UiText.Pick($"{exts.Count} sağ tık eklentisi listelendi.", $"Loaded {exts.Count} context menu extension(s).");
+        BloatwareStatusText.Say($"{exts.Count} sağ tık eklentisi listelendi.", $"Loaded {exts.Count} context menu extension(s).");
     }, BtnLoadContextMenu);
 
     private void OnToggleContextMenuClick(object sender, RoutedEventArgs args)
@@ -1100,7 +1100,7 @@ public partial class ScanWindow
         if (ChkGameWatcherEnabled.IsChecked == true)
         {
             _gameMode.StartWatcher();
-            PowerBatteryStatusText.Text = UiText.Pick("Oto Oyun/Odak Modu izleyicisi başlatıldı.", "Auto Game/Focus Mode watcher started.");
+            PowerBatteryStatusText.Say("Oto Oyun/Odak Modu izleyicisi başlatıldı.", "Auto Game/Focus Mode watcher started.");
         }
         else
         {
@@ -1142,7 +1142,7 @@ public partial class ScanWindow
             ? $"{bat.DeviceName} ({bat.HealthPercent?.ToString("0.0") ?? "—"}%, {bat.EstimatedChargeRemainingPercent?.ToString() ?? "—"}%)"
             : UiText.Pick("Pil yok (Masaüstü)", "No battery (Desktop)");
         var size = hib.FileSizeBytes > 0 ? $" ({FormatSize(hib.FileSizeBytes)})" : string.Empty;
-        PowerBatteryStatusText.Text = UiText.Pick(
+        PowerBatteryStatusText.Say(
             $"Pil: {batText} | Hazırda Beklet: {(hib.IsEnabled ? "Açık" : "Kapalı")}{size}",
             $"Battery: {batText} | Hibernation: {(hib.IsEnabled ? "Enabled" : "Disabled")}{size}");
     }
@@ -1158,7 +1158,7 @@ public partial class ScanWindow
     private async void OnRunDnsBenchmarkClick(object sender, RoutedEventArgs args) =>
         await RunExclusiveAsync("dns-bench", async () =>
         {
-            NetDnsStatusText.Text = UiText.Pick("DNS gecikme testi çalıştırılıyor...", "Running DNS latency benchmark...");
+            NetDnsStatusText.Say("DNS gecikme testi çalıştırılıyor...", "Running DNS latency benchmark...");
             var results = await _netDns.RunDnsBenchmarkAsync();
             DnsBenchmarkGrid.ItemsSource = results.Select(r => new DnsBenchmarkRowVm(
                 r.Provider.Name,
@@ -1169,7 +1169,7 @@ public partial class ScanWindow
                 $"{r.PacketLossPercent:0}%",
                 r.IsReachable ? UiText.Pick("Evet", "Yes") : UiText.Pick("Hayır", "No"),
                 r.Provider)).ToList();
-            NetDnsStatusText.Text = UiText.Pick($"{results.Count} DNS sağlayıcı test edildi.", $"Benchmarked {results.Count} DNS provider(s).");
+            NetDnsStatusText.Say($"{results.Count} DNS sağlayıcı test edildi.", $"Benchmarked {results.Count} DNS provider(s).");
         }, BtnRunDnsBench);
 
     private void OnApplySelectedDnsClick(object sender, RoutedEventArgs args)
@@ -1202,7 +1202,7 @@ public partial class ScanWindow
         {
             if (!ConfirmChange(ToolConfirmations.NetworkRepair(), UiText.Pick("Ağ Onarımı Onayı", "Confirm Network Repair")))
                 return;
-            NetDnsStatusText.Text = UiText.Pick("Ağ onarım adımları çalıştırılıyor...", "Running network repair steps...");
+            NetDnsStatusText.Say("Ağ onarım adımları çalıştırılıyor...", "Running network repair steps...");
             var res = await Task.Run(() => _netDns.RunNetworkRepair());
             NetDnsStatusText.Text = res.Summary;
             ShowToast(res.Summary);
@@ -1212,7 +1212,7 @@ public partial class ScanWindow
     {
         using var busy = BusyButton.Hold(sender);
         if (busy is null) return;
-        BsodHwStatusText.Text = UiText.Pick("BSOD ve çökme günlükleri analiz ediliyor...", "Analyzing BSOD minidumps & crash events...");
+        BsodHwStatusText.Say("BSOD ve çökme günlükleri analiz ediliyor...", "Analyzing BSOD minidumps & crash events...");
         var report = await Task.Run(() => _bsodHw.AnalyzeBsodAndCrashes());
         MinidumpsGrid.ItemsSource = report.Minidumps.Select(d => new MinidumpRowVm(
             d.FileName,
@@ -1232,7 +1232,7 @@ public partial class ScanWindow
     {
         using var busy = BusyButton.Hold(sender);
         if (busy is null) return;
-        BsodHwStatusText.Text = UiText.Pick("Donanım kimliği ve 3. parti sürücüler yükleniyor...", "Loading hardware identity & 3rd-party drivers...");
+        BsodHwStatusText.Say("Donanım kimliği ve 3. parti sürücüler yükleniyor...", "Loading hardware identity & 3rd-party drivers...");
         var (hw, drivers) = await Task.Run(() => (_bsodHw.GetHardwareIdentity(), _bsodHw.GetThirdPartyDrivers()));
         ThirdPartyDriversGrid.ItemsSource = drivers.Select(d => new ThirdPartyDriverRowVm(
             d.PublishedName, d.OriginalName, d.ProviderName, d.ClassName, d.DriverVersion, d.SignerName)).ToList();
@@ -1256,7 +1256,7 @@ public partial class ScanWindow
         if (busy is null) return;
         var dlg = new OpenFolderDialog { Title = UiText.Pick("Sürücülerin Dışa Aktarılacağı Klasörü Seçin", "Select Folder to Export 3rd-Party Drivers") };
         if (dlg.ShowDialog(this) != true) return;
-        BsodHwStatusText.Text = UiText.Pick("3. parti sürücüler dışa aktarılıyor...", "Exporting 3rd-party drivers...");
+        BsodHwStatusText.Say("3. parti sürücüler dışa aktarılıyor...", "Exporting 3rd-party drivers...");
         var res = await Task.Run(() => _bsodHw.ExportThirdPartyDrivers(dlg.FolderName));
         BsodHwStatusText.Text = res.Message;
         ShowToast(res.Message);
@@ -1278,7 +1278,7 @@ public partial class ScanWindow
                 ShowToast(UiText.Pick("Önce var olan bir dosya seç.", "Choose an existing file first."));
                 return;
             }
-            FileToolResultText.Text = UiText.Pick("Dosya okunuyor...", "Reading the file...");
+            FileToolResultText.Say("Dosya okunuyor...", "Reading the file...");
             try
             {
                 var res = await Task.Run(() => BsodAndHardwareDiagnostics.VerifyFileHashAndSignature(path));
@@ -1288,7 +1288,7 @@ public partial class ScanWindow
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
-                FileToolResultText.Text = UiText.Pick($"Dosya okunamadı: {ex.Message}", $"The file could not be read: {ex.Message}");
+                FileToolResultText.Say($"Dosya okunamadı: {ex.Message}", $"The file could not be read: {ex.Message}");
             }
         }, BtnFileToolVerify);
 
@@ -1304,7 +1304,7 @@ public partial class ScanWindow
             if (!ConfirmChange(ToolConfirmations.Shred(path), UiText.Pick("Dosya Parçalama Onayı", "Confirm File Shred")))
                 return;
 
-            FileToolResultText.Text = UiText.Pick("Dosya parçalanıyor...", "Shredding the file...");
+            FileToolResultText.Say("Dosya parçalanıyor...", "Shredding the file...");
             var res = await Task.Run(() => BsodAndHardwareDiagnostics.ShredFile(path, confirmSsdOverride: true));
             FileToolResultText.Text = UiText.IsTurkish ? res.MessageTr : res.MessageEn;
             ShowToast(FileToolResultText.Text);
@@ -1352,14 +1352,14 @@ public partial class ScanWindow
             BtnCheckUpdates.Content = UiText.Pick("Güncelleme Mevcut!", "Update Available!");
             BtnTopUpdates.Content = UiText.Pick($"Yeni Güncelleme · {tagName}", $"New Update · {tagName}");
             BtnTopUpdates.Style = (Style)FindResource("PrimaryButton");
-            LblNavUpdatesHub.Text = UiText.Pick("Güncellemeler · Yeni", "Updates · New");
+            LblNavUpdatesHub.Say("Güncellemeler · Yeni", "Updates · New");
             _commandDock?.SetUpdateAvailable(tagName);
         }
         else
         {
             BtnTopUpdates.Content = UiText.Pick("Güncellemeler", "Updates");
             BtnTopUpdates.Style = (Style)FindResource("GhostButton");
-            LblNavUpdatesHub.Text = UiText.Pick("Güncellemeler", "Updates");
+            LblNavUpdatesHub.Say("Güncellemeler", "Updates");
             _commandDock?.SetUpdateAvailable(null);
         }
     }
@@ -1375,14 +1375,14 @@ public partial class ScanWindow
         BtnOpenErrorLog.Visibility = File.Exists(Entry.CrashLogPath) ? Visibility.Visible : Visibility.Collapsed;
         ChkCheckUpdatesOnStartup.IsChecked = _settings.Load().CheckUpdatesOnStartup;
         var current = AppUpdateService.GetCurrentVersion();
-        UpdateVersionSummaryText.Text = UiText.Pick(
+        UpdateVersionSummaryText.Say(
             $"Mevcut sürüm: v{current.ToString(3)}",
             $"Current version: v{current.ToString(3)}");
         UpdateOverlay.Visibility = Visibility.Visible;
         WindowAnimations.AnimatePanelEntranceAsync(UpdateOverlay);
         if (_latestRelease is not null)
         {
-            UpdateVersionSummaryText.Text = UiText.Pick(
+            UpdateVersionSummaryText.Say(
                 $"Mevcut: v{current.ToString(3)}  ->  Yeni: {_latestRelease.TagName}",
                 $"Current: v{current.ToString(3)}  ->  Latest: {_latestRelease.TagName}");
             UpdateReleaseNotesBox.Text = _latestRelease.Body ?? string.Empty;
@@ -1418,7 +1418,7 @@ public partial class ScanWindow
         BtnUpdateInstall.IsEnabled = false;
         _verifiedInstallerPath = null;
         _verifiedInstallerSha256 = null;
-        UpdateStatusText.Text = UiText.Pick("GitHub Releases üzerinden güncellemeler denetleniyor...", "Checking GitHub Releases for updates...");
+        UpdateStatusText.Say("GitHub Releases üzerinden güncellemeler denetleniyor...", "Checking GitHub Releases for updates...");
 
         try
         {
@@ -1433,21 +1433,21 @@ public partial class ScanWindow
             {
                 _latestRelease = null;
                 ApplyUpdateAvailableIndicators(null);
-                UpdateVersionSummaryText.Text = UiText.Pick(
+                UpdateVersionSummaryText.Say(
                     $"Mevcut sürüm: v{res.CurrentVersion} (En güncel)",
                     $"Current version: v{res.CurrentVersion} (Up to date)");
                 UpdateReleaseNotesBox.Text = string.Empty;
-                UpdateStatusText.Text = UiText.Pick("En güncel sürümü kullanıyorsunuz.", "You are running the latest version.");
+                UpdateStatusText.Say("En güncel sürümü kullanıyorsunuz.", "You are running the latest version.");
                 return;
             }
 
             _latestRelease = res.LatestRelease;
             ApplyUpdateAvailableIndicators(_latestRelease.TagName);
-            UpdateVersionSummaryText.Text = UiText.Pick(
+            UpdateVersionSummaryText.Say(
                 $"Mevcut: v{res.CurrentVersion}  ->  Yeni: {_latestRelease.TagName}",
                 $"Current: v{res.CurrentVersion}  ->  Latest: {_latestRelease.TagName}");
             UpdateReleaseNotesBox.Text = _latestRelease.Body ?? string.Empty;
-            UpdateStatusText.Text = UiText.Pick(
+            UpdateStatusText.Say(
                 $"Yeni sürüm bulundu: {_latestRelease.TagName}. İndirmek için 'İndir ve Doğrula' düğmesine basın.",
                 $"Update available: {_latestRelease.TagName}. Click 'Download & Verify' to fetch and verify SHA-256.");
             BtnUpdateDownload.IsEnabled = true;
@@ -1465,7 +1465,7 @@ public partial class ScanWindow
         BtnUpdateInstall.IsEnabled = false;
         UpdateDownloadProgress.Value = 0;
         UpdateDownloadProgress.Visibility = Visibility.Visible;
-        UpdateStatusText.Text = UiText.Pick("Kurulum dosyası indiriliyor ve SHA-256 doğrulanıyor...", "Downloading installer and verifying SHA-256...");
+        UpdateStatusText.Say("Kurulum dosyası indiriliyor ve SHA-256 doğrulanıyor...", "Downloading installer and verifying SHA-256...");
 
         var progress = new Progress<double>(pct => UpdateDownloadProgress.Value = pct * 100.0);
         UpdateDownloadResult res;
@@ -1490,7 +1490,7 @@ public partial class ScanWindow
         UpdateDownloadProgress.Value = 100;
         _verifiedInstallerPath = res.FilePath;
         _verifiedInstallerSha256 = res.ActualSha256;
-        UpdateStatusText.Text = UiText.Pick(
+        UpdateStatusText.Say(
             $"SHA-256 doğrulandı ({res.ActualSha256[..16]}...). Kuruluma hazır.",
             $"SHA-256 verified ({res.ActualSha256[..16]}...). Ready to install.");
         BtnUpdateInstall.IsEnabled = true;

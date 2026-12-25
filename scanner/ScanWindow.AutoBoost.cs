@@ -332,7 +332,7 @@ public partial class ScanWindow
         var bootState = isBootEnabled
             ? UiText.Pick("Açık", "On")
             : UiText.Pick("Kapalı", "Off");
-        OverviewAutoBoostStatusText.Text = UiText.Pick(
+        OverviewAutoBoostStatusText.Say(
             $"Tepsi: {trayState} · Oto RAM: {ramState} · Açılış: {bootState}",
             $"Tray: {trayState} · Auto RAM: {ramState} · Boot: {bootState}");
         BtnQuickOverviewBootTray.Content = isBootEnabled

@@ -292,9 +292,10 @@ public sealed class SmartCareAndThermalService
         };
 
         var score = ComputeHealthScore(reclaimable, ramPct, boot.BootDurationMs, startupCount);
+        var known = boot.BootDurationMs is not null;
         var summary = UiText.Pick(
-            $"{diskText} temizlenebilir · RAM %{ramPct:0} dolu · açılış {bootText} · Windows ile {startupCount} program açılıyor.",
-            $"{diskText} can be cleaned · RAM {ramPct:0}% used · boot {bootText} · {startupCount} programs start with Windows.");
+            $"{diskText} temizlenebilir · RAM %{ramPct:0} dolu{(known ? $" · açılış {bootText}" : "")} · Windows ile {startupCount} program açılıyor.",
+            $"{diskText} can be cleaned · RAM {ramPct:0}% used{(known ? $" · boot {bootText}" : "")} · {startupCount} programs start with Windows.");
         return new SmartCareReport(score, summary, items);
     }
 }
