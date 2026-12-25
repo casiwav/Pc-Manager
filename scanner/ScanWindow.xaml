@@ -815,7 +815,7 @@
                                                 </Grid>
                                                 <TextBlock x:Name="OverviewNoFindingsText"
                                                            Text="No suspicious anomalies or high-risk tampering indicators detected."
-                                                           FontSize="12.5" Foreground="#F4F4F5" Visibility="Collapsed" Margin="0,4,0,4" />
+                                                           FontSize="12.5" Foreground="#F4F4F5" Visibility="Collapsed" Margin="0,4,0,4" TextWrapping="Wrap" />
                                                 <ItemsControl x:Name="OverviewTopFindingsList">
                                                     <ItemsControl.ItemTemplate>
                                                         <DataTemplate>
@@ -1102,7 +1102,7 @@
                                 <StackPanel>
                                     <WrapPanel VerticalAlignment="Center">
                                         <TextBlock x:Name="EvDetailTitle" Text="Click any evidence row above to inspect classification, publisher, SHA-256, and provenance."
-                                                   FontSize="13" FontWeight="SemiBold" Foreground="#EDEDED" Margin="0,0,8,0" />
+                                                   FontSize="13" FontWeight="SemiBold" Foreground="#EDEDED" Margin="0,0,8,0" TextWrapping="Wrap" />
                                         <Border x:Name="EvDetailClassPill" CornerRadius="5" Padding="6,2" Visibility="Collapsed"
                                                 Background="#141416" BorderBrush="#323236" BorderThickness="1">
                                             <TextBlock x:Name="EvDetailClassText" Text="" FontSize="10" FontWeight="Bold" Foreground="#D4D4D4" />
@@ -1171,7 +1171,7 @@
                                 <StackPanel>
                                     <WrapPanel VerticalAlignment="Center">
                                         <TextBlock x:Name="TpDetailTitle" Text="Click any 3rd-party software row above to view publisher, classification reason, and SHA-256."
-                                                   FontSize="13" FontWeight="SemiBold" Foreground="#EDEDED" Margin="0,0,8,0" />
+                                                   FontSize="13" FontWeight="SemiBold" Foreground="#EDEDED" Margin="0,0,8,0" TextWrapping="Wrap" />
                                         <Border x:Name="TpDetailClassPill" CornerRadius="5" Padding="6,2" Visibility="Collapsed"
                                                 Background="#141416" BorderBrush="#323236" BorderThickness="1">
                                             <TextBlock x:Name="TpDetailClassText" Text="" FontSize="10" FontWeight="Bold" Foreground="#D4D4D4" />
@@ -1225,7 +1225,7 @@
                                             </Border>
                                             <TextBlock x:Name="VidPidResultText"
                                                        Text="Enter a VID/PID string to decode manufacturer and HID/DMA classification."
-                                                       FontSize="12" Foreground="#D4D4D4" VerticalAlignment="Center" />
+                                                       FontSize="12" Foreground="#D4D4D4" VerticalAlignment="Center" TextWrapping="Wrap" />
                                         </StackPanel>
                                     </Border>
                                 </Grid>
@@ -1301,7 +1301,7 @@
                             <ScrollViewer VerticalScrollBarVisibility="Auto">
                                 <StackPanel>
                                     <TextBlock x:Name="UsbDetailTitle" Text="Click any USB device or external drive row above to inspect provenance and full details."
-                                               FontSize="12.5" FontWeight="SemiBold" Foreground="#EDEDED" />
+                                               FontSize="12.5" FontWeight="SemiBold" Foreground="#EDEDED" TextWrapping="Wrap" />
                                     <TextBlock x:Name="UsbDetailBody" Text="" FontSize="11.5" FontFamily="Consolas" Foreground="#A3A3A3" TextWrapping="Wrap" Margin="0,4,0,0" />
                                 </StackPanel>
                             </ScrollViewer>
@@ -1628,7 +1628,7 @@
                                     <TextBlock x:Name="LblInspectorDropTitle" Text="Drag &amp; drop any file here to inspect"
                                                FontSize="15" FontWeight="SemiBold" Foreground="#EDEDED" HorizontalAlignment="Center" />
                                     <TextBlock x:Name="LblInspectorDropSub" Text="Instantly computes 5-tier classification, SHA-256 / MD5 hashes, digital signature trust, PE entropy/packer heuristics, disk integrity, and signature matches."
-                                               FontSize="12" Foreground="#A3A3A3" HorizontalAlignment="Center" TextAlignment="Center" Margin="0,6,0,14" />
+                                               FontSize="12" Foreground="#A3A3A3" HorizontalAlignment="Center" TextAlignment="Center" Margin="0,6,0,14" TextWrapping="Wrap" />
                                     <Button x:Name="BtnInspectorBrowse" Content="Browse File..." Style="{StaticResource PrimaryButton}"
                                             HorizontalAlignment="Center" MinWidth="130" Click="OnInspectorBrowseClick" />
                                 </StackPanel>
@@ -1694,7 +1694,7 @@
 
                                     <Border Background="#0B0B0D" BorderBrush="#222226" BorderThickness="1" CornerRadius="8" Padding="12,10" Margin="0,0,0,10">
                                         <StackPanel>
-                                            <TextBlock Text="PE DEEP PROFILE (COMPILER / PACKER / IMPHASH / RISKY IMPORTS)" FontSize="10" FontWeight="SemiBold" Foreground="#A3A3A3" Margin="0,0,0,4" />
+                                            <TextBlock Text="PE DEEP PROFILE (COMPILER / PACKER / IMPHASH / RISKY IMPORTS)" FontSize="10" FontWeight="SemiBold" Foreground="#A3A3A3" Margin="0,0,0,4" TextWrapping="Wrap" />
                                             <TextBlock x:Name="InspPeProfileSummary" Text="—" FontSize="11.5" FontFamily="Consolas" Foreground="#EDEDED" TextWrapping="Wrap" />
                                             <TextBlock x:Name="InspPeRiskyImports" Text="" FontSize="11.5" Foreground="#FCD34D" TextWrapping="Wrap" Margin="0,4,0,0" />
                                         </StackPanel>
@@ -2384,7 +2384,7 @@
                             </DataGrid>
                             <Border Grid.Row="2" Style="{StaticResource GlassCard}" Margin="0,8,0,0" Padding="12,8">
                                 <StackPanel>
-                                    <TextBlock x:Name="LiveNetDetailTitle" Text="Click any live connection row to inspect executable path, signature, and publisher." FontSize="12" FontWeight="SemiBold" Foreground="#EDEDED" />
+                                    <TextBlock x:Name="LiveNetDetailTitle" Text="Click any live connection row to inspect executable path, signature, and publisher." FontSize="12" FontWeight="SemiBold" Foreground="#EDEDED" TextWrapping="Wrap" />
                                     <TextBlock x:Name="LiveNetDetailBody" Text="" FontSize="11" FontFamily="Consolas" Foreground="#A3A3A3" TextWrapping="Wrap" Margin="0,4,0,0" />
                                 </StackPanel>
                             </Border>
@@ -2432,7 +2432,7 @@
                             </DataGrid>
                             <Border Grid.Row="2" Style="{StaticResource GlassCard}" Margin="0,8,0,0" Padding="12,8">
                                 <StackPanel>
-                                    <TextBlock x:Name="DriverDetailTitle" Text="Click any driver row to inspect SHA-256, BYOVD blocklist reason, and base address." FontSize="12" FontWeight="SemiBold" Foreground="#EDEDED" />
+                                    <TextBlock x:Name="DriverDetailTitle" Text="Click any driver row to inspect SHA-256, BYOVD blocklist reason, and base address." FontSize="12" FontWeight="SemiBold" Foreground="#EDEDED" TextWrapping="Wrap" />
                                     <TextBlock x:Name="DriverDetailBody" Text="" FontSize="11" FontFamily="Consolas" Foreground="#A3A3A3" TextWrapping="Wrap" Margin="0,4,0,0" />
                                 </StackPanel>
                             </Border>
@@ -2671,7 +2671,7 @@
                             <!-- 2. Persistence & Hijack Audit/Clean -->
                             <Border Style="{StaticResource GlassCard}" Margin="0,0,0,12" Padding="16,14">
                                 <StackPanel>
-                                    <TextBlock Text="PERSISTENCE &amp; HIJACK AUDIT (IFEO, WMI, WINLOGON, BROWSER)" FontSize="11" FontWeight="SemiBold" Foreground="#A3A3A3" Margin="0,0,0,8" />
+                                    <TextBlock Text="PERSISTENCE &amp; HIJACK AUDIT (IFEO, WMI, WINLOGON, BROWSER)" FontSize="11" FontWeight="SemiBold" Foreground="#A3A3A3" Margin="0,0,0,8" TextWrapping="Wrap" />
                                     <WrapPanel Margin="0,0,0,10">
                                         <Button x:Name="BtnPersistScan" Content="Run Persistence Audit" Style="{StaticResource PrimaryButton}" Height="30" Margin="0,0,8,6" Click="OnPersistenceAuditClick" />
                                         <Button x:Name="BtnPersistRestoreDefaults" Content="Restore Winlogon &amp; AppInit Defaults" Style="{StaticResource GhostButton}" Height="30" Margin="0,0,8,6" Click="OnPersistenceRestoreDefaultsClick" />
@@ -2815,7 +2815,7 @@
                             <Border x:Name="CardStorageUpdateRemnants" Style="{StaticResource GlassCard}" Margin="0,0,0,14" Padding="18,16">
                                 <StackPanel>
                                     <TextBlock Text="Windows Update Cleanup &amp; System Repair" FontSize="14.5" FontWeight="SemiBold" Foreground="#FFFFFF" Margin="0,0,0,2" />
-                                    <TextBlock Text="Safely remove old Windows Update files and repair corrupted system files." FontSize="11.5" Foreground="#A3A3A3" Margin="0,0,0,10" />
+                                    <TextBlock Text="Safely remove old Windows Update files and repair corrupted system files." FontSize="11.5" Foreground="#A3A3A3" Margin="0,0,0,10" TextWrapping="Wrap" />
                                     <WrapPanel Margin="0,0,0,8">
                                         <Button x:Name="BtnScanUpdateRemnants" Content="Scan Update Remnants" Style="{StaticResource PrimaryButton}" Height="30" Margin="0,0,8,6" Click="OnScanUpdateRemnantsClick" />
                                         <Button x:Name="BtnCleanUpdateRemnants" Content="Clean Selected Remnants" Style="{StaticResource DangerButton}" Margin="0,0,8,6" Click="OnCleanUpdateRemnantsClick" />
@@ -2839,7 +2839,7 @@
                             <Border x:Name="CardStorageDisk" Style="{StaticResource GlassCard}" Margin="0,0,0,14" Padding="18,16">
                                 <StackPanel>
                                     <TextBlock Text="Disk Space &amp; Duplicate Files" FontSize="14.5" FontWeight="SemiBold" Foreground="#FFFFFF" Margin="0,0,0,2" />
-                                    <TextBlock Text="Find large folders, oversized files, and duplicate copies to reclaim disk space." FontSize="11.5" Foreground="#A3A3A3" Margin="0,0,0,10" />
+                                    <TextBlock Text="Find large folders, oversized files, and duplicate copies to reclaim disk space." FontSize="11.5" Foreground="#A3A3A3" Margin="0,0,0,10" TextWrapping="Wrap" />
                                     <Grid Margin="0,0,0,8">
                                         <Grid.ColumnDefinitions>
                                             <ColumnDefinition Width="*" />
@@ -2903,7 +2903,7 @@
                             <Border x:Name="CardStorageDeepRepair" Style="{StaticResource GlassCard}" Margin="0,0,0,14" Padding="18,16">
                                 <StackPanel>
                                     <TextBlock Text="Deep Cleaner &amp; Restore Points" FontSize="14.5" FontWeight="SemiBold" Foreground="#FFFFFF" Margin="0,0,0,2" />
-                                    <TextBlock Text="Clean shader and system caches, run SFC/DISM tools, and manage Windows Restore Points." FontSize="11.5" Foreground="#A3A3A3" Margin="0,0,0,10" />
+                                    <TextBlock Text="Clean shader and system caches, run SFC/DISM tools, and manage Windows Restore Points." FontSize="11.5" Foreground="#A3A3A3" Margin="0,0,0,10" TextWrapping="Wrap" />
                                     <WrapPanel Margin="0,0,0,8">
                                         <Button x:Name="BtnDeepCleanPreview" Content="Preview Clean Targets" Style="{StaticResource PrimaryButton}" Height="30" Margin="0,0,8,6" Click="OnDeepCleanPreviewClick" />
                                         <Button x:Name="BtnDeepCleanRun" Content="Clean Selected Targets" Style="{StaticResource DangerButton}" Height="30" Margin="0,0,16,6" Click="OnDeepCleanRunClick" />
@@ -3080,7 +3080,7 @@
                             <Border x:Name="CardProStartupGuard" Style="{StaticResource GlassCard}" Margin="0,0,0,14" Padding="18,16">
                                 <StackPanel>
                                     <TextBlock Text="Startup &amp; HOSTS Guard" FontSize="14.5" FontWeight="SemiBold" Foreground="#FFFFFF" Margin="0,0,0,2" />
-                                    <TextBlock Text="Monitor unauthorized startup entries or HOSTS file changes and restore backups in 1 click." FontSize="11.5" Foreground="#A3A3A3" Margin="0,0,0,10" />
+                                    <TextBlock Text="Monitor unauthorized startup entries or HOSTS file changes and restore backups in 1 click." FontSize="11.5" Foreground="#A3A3A3" Margin="0,0,0,10" TextWrapping="Wrap" />
                                     <WrapPanel Margin="0,0,0,8">
                                         <Button x:Name="BtnGuardCapture" Content="Capture Baseline" Style="{StaticResource PrimaryButton}" Height="30" Margin="0,0,8,6" Click="OnGuardCaptureClick" />
                                         <Button x:Name="BtnGuardCheck" Content="Check Changes" Style="{StaticResource GhostButton}" Height="30" Margin="0,0,8,6" Click="OnGuardCheckClick" />
@@ -3102,7 +3102,7 @@
                             <Border x:Name="CardProFirewall" Style="{StaticResource GlassCard}" Margin="0,0,0,14" Padding="18,16">
                                 <StackPanel>
                                     <TextBlock Text="1-Click Firewall Blocker" FontSize="14.5" FontWeight="SemiBold" Foreground="#FFFFFF" Margin="0,0,0,2" />
-                                    <TextBlock Text="Block or unblock internet access for any application via Windows Firewall." FontSize="11.5" Foreground="#A3A3A3" Margin="0,0,0,10" />
+                                    <TextBlock Text="Block or unblock internet access for any application via Windows Firewall." FontSize="11.5" Foreground="#A3A3A3" Margin="0,0,0,10" TextWrapping="Wrap" />
                                     <Grid Margin="0,0,0,8">
                                         <Grid.ColumnDefinitions>
                                             <ColumnDefinition Width="*" />
@@ -3131,7 +3131,7 @@
                             <Border x:Name="CardProCamMic" Style="{StaticResource GlassCard}" Margin="0,0,0,14" Padding="18,16">
                                 <StackPanel>
                                     <TextBlock Text="Camera, Mic &amp; Browser Extensions" FontSize="14.5" FontWeight="SemiBold" Foreground="#FFFFFF" Margin="0,0,0,2" />
-                                    <TextBlock Text="See which apps access your camera or microphone and audit Chrome, Edge, and Brave extensions." FontSize="11.5" Foreground="#A3A3A3" Margin="0,0,0,10" />
+                                    <TextBlock Text="See which apps access your camera or microphone and audit Chrome, Edge, and Brave extensions." FontSize="11.5" Foreground="#A3A3A3" Margin="0,0,0,10" TextWrapping="Wrap" />
                                     <WrapPanel Margin="0,0,0,8">
                                         <Button x:Name="BtnRefreshCamMic" Content="Refresh Camera &amp; Mic" Style="{StaticResource PrimaryButton}" Height="30" Margin="0,0,12,6" Click="OnRefreshCamMicClick" />
                                         <Button x:Name="BtnScanExtensions" Content="Scan Browser Extensions" Style="{StaticResource GhostButton}" Height="30" Margin="0,0,8,6" Click="OnScanExtensionsClick" />
@@ -3183,7 +3183,7 @@
                             <Border x:Name="CardProPrivacyUsb" Style="{StaticResource GlassCard}" Margin="0,0,0,14" Padding="18,16">
                                 <StackPanel>
                                     <TextBlock Text="Privacy Shield, USB Scan &amp; Thermal Alert" FontSize="14.5" FontWeight="SemiBold" Foreground="#FFFFFF" Margin="0,0,0,2" />
-                                    <TextBlock Text="Disable Windows telemetry, scan USB drives for hidden threats, and toggle 85°C thermal alerts." FontSize="11.5" Foreground="#A3A3A3" Margin="0,0,0,10" />
+                                    <TextBlock Text="Disable Windows telemetry, scan USB drives for hidden threats, and toggle 85°C thermal alerts." FontSize="11.5" Foreground="#A3A3A3" Margin="0,0,0,10" TextWrapping="Wrap" />
                                     <WrapPanel Margin="0,0,0,8">
                                         <CheckBox x:Name="ChkPrivTelemetry" Content="Disable Telemetry" Foreground="#EDEDED" Margin="0,0,14,6" />
                                         <CheckBox x:Name="ChkPrivAdId" Content="Disable Advertising ID" Foreground="#EDEDED" Margin="0,0,14,6" />
@@ -3212,7 +3212,7 @@
                             <Border x:Name="CardProUninstaller" Style="{StaticResource GlassCard}" Margin="0,0,0,14" Padding="18,16">
                                 <StackPanel>
                                     <TextBlock Text="App Uninstaller &amp; Leftover Cleaner" FontSize="14.5" FontWeight="SemiBold" Foreground="#FFFFFF" Margin="0,0,0,2" />
-                                    <TextBlock Text="Uninstall programs and safely move leftover AppData or ProgramData folders to the Recycle Bin." FontSize="11.5" Foreground="#A3A3A3" Margin="0,0,0,10" />
+                                    <TextBlock Text="Uninstall programs and safely move leftover AppData or ProgramData folders to the Recycle Bin." FontSize="11.5" Foreground="#A3A3A3" Margin="0,0,0,10" TextWrapping="Wrap" />
                                     <WrapPanel Margin="0,0,0,8">
                                         <Button x:Name="BtnLoadInstalledApps" Content="Load Installed Apps" Style="{StaticResource PrimaryButton}" Height="30" Margin="0,0,8,6" Click="OnLoadInstalledAppsClick" />
                                         <Button x:Name="BtnLaunchUninstaller" Content="Launch Uninstaller" Style="{StaticResource GhostButton}" Height="30" Margin="0,0,8,6" Click="OnLaunchUninstallerClick" />
@@ -3244,7 +3244,7 @@
                             <Border x:Name="CardStorageBloatware" Style="{StaticResource GlassCard}" Margin="0,0,0,14" Padding="18,16">
                                 <StackPanel>
                                     <TextBlock Text="Windows Apps, Tasks &amp; Context Menu" FontSize="14.5" FontWeight="SemiBold" Foreground="#FFFFFF" Margin="0,0,0,2" />
-                                    <TextBlock Text="Safely remove unused Microsoft Store apps and manage scheduled tasks or right-click menu entries." FontSize="11.5" Foreground="#A3A3A3" Margin="0,0,0,10" />
+                                    <TextBlock Text="Safely remove unused Microsoft Store apps and manage scheduled tasks or right-click menu entries." FontSize="11.5" Foreground="#A3A3A3" Margin="0,0,0,10" TextWrapping="Wrap" />
                                     <WrapPanel Margin="0,0,0,8">
                                         <Button x:Name="BtnLoadAppx" Content="Load Appx Packages" Style="{StaticResource PrimaryButton}" Height="30" Margin="0,0,8,6" Click="OnLoadAppxClick" />
                                         <Button x:Name="BtnRemoveAppx" Content="Remove Selected Appx" Style="{StaticResource DangerButton}" Height="30" Margin="0,0,12,6" Click="OnRemoveAppxClick" />
@@ -3286,7 +3286,7 @@
                             <Border x:Name="CardProUnlocker" Style="{StaticResource GlassCard}" Margin="0,0,0,14" Padding="18,16">
                                 <StackPanel>
                                     <TextBlock Text="File Unlocker" FontSize="14.5" FontWeight="SemiBold" Foreground="#FFFFFF" Margin="0,0,0,2" />
-                                    <TextBlock Text="Find which processes are locking a file and safely terminate non-system locks." FontSize="11.5" Foreground="#A3A3A3" Margin="0,0,0,10" />
+                                    <TextBlock Text="Find which processes are locking a file and safely terminate non-system locks." FontSize="11.5" Foreground="#A3A3A3" Margin="0,0,0,10" TextWrapping="Wrap" />
                                     <Grid Margin="0,0,0,8">
                                         <Grid.ColumnDefinitions>
                                             <ColumnDefinition Width="*" />
@@ -3329,7 +3329,7 @@
                             <Border x:Name="CardProNetTools" Style="{StaticResource GlassCard}" Margin="0,0,0,14" Padding="18,16">
                                 <StackPanel>
                                     <TextBlock Text="Game Server Ping &amp; LAN Scanner" FontSize="14.5" FontWeight="SemiBold" Foreground="#FFFFFF" Margin="0,0,0,2" />
-                                    <TextBlock Text="Measures ping to the five closest Counter-Strike 2 regions and lists the devices on your local network. Riot servers do not answer ping, so Valorant cannot be measured." FontSize="11.5" Foreground="#A3A3A3" Margin="0,0,0,10" />
+                                    <TextBlock Text="Measures ping to the five closest Counter-Strike 2 regions and lists the devices on your local network. Riot servers do not answer ping, so Valorant cannot be measured." FontSize="11.5" Foreground="#A3A3A3" Margin="0,0,0,10" TextWrapping="Wrap" />
                                     <WrapPanel Margin="0,0,0,8">
                                         <Button x:Name="BtnRunGamePing" Content="Run Game Ping" Style="{StaticResource PrimaryButton}" Margin="0,0,8,6" Click="OnRunGamePingClick" />
                                         <Button x:Name="BtnScanLan" Content="Scan LAN Devices" Style="{StaticResource GhostButton}" Margin="0,0,0,6" Click="OnScanLanClick" />
@@ -3359,7 +3359,7 @@
                             <Border x:Name="CardProBootBench" Style="{StaticResource GlassCard}" Margin="0,0,0,14" Padding="18,16">
                                 <StackPanel>
                                     <TextBlock Text="Boot Time, Disk Speed &amp; Pre-Format Backup" FontSize="14.5" FontWeight="SemiBold" Foreground="#FFFFFF" Margin="0,0,0,2" />
-                                    <TextBlock Text="Check Windows boot duration, benchmark sequential disk read/write speeds, and export a pre-format backup." FontSize="11.5" Foreground="#A3A3A3" Margin="0,0,0,10" />
+                                    <TextBlock Text="Check Windows boot duration, benchmark sequential disk read/write speeds, and export a pre-format backup." FontSize="11.5" Foreground="#A3A3A3" Margin="0,0,0,10" TextWrapping="Wrap" />
                                     <WrapPanel Margin="0,0,0,8">
                                         <Button x:Name="BtnAnalyzeBoot" Content="Analyze Boot Time" Style="{StaticResource PrimaryButton}" Margin="0,0,8,6" Click="OnAnalyzeBootClick" />
                                         <Button x:Name="BtnRunDiskBench" Content="Run Disk Benchmark" Style="{StaticResource GhostButton}" Margin="0,0,8,6" Click="OnRunDiskBenchClick" />
@@ -3386,7 +3386,7 @@
                             <Border x:Name="UpdatesDriversCard" Style="{StaticResource GlassCard}" Margin="0,0,0,14" Padding="18,16" Visibility="Visible">
                                 <StackPanel>
                                     <TextBlock Text="Driver Update Checker" FontSize="14.5" FontWeight="SemiBold" Foreground="#FFFFFF" Margin="0,0,0,2" />
-                                    <TextBlock Text="Inspect driver dates and open official manufacturer download pages safely." FontSize="11.5" Foreground="#A3A3A3" Margin="0,0,0,10" />
+                                    <TextBlock Text="Inspect driver dates and open official manufacturer download pages safely." FontSize="11.5" Foreground="#A3A3A3" Margin="0,0,0,10" TextWrapping="Wrap" />
                                     <WrapPanel Margin="0,0,0,8">
                                         <Button x:Name="BtnScanDriversUpd" Content="Scan Installed Drivers" Style="{StaticResource PrimaryButton}" Margin="0,0,8,6" Click="OnScanDriverUpdatesClick" />
                                         <Button x:Name="BtnOpenDriverVendorUrl" Content="Open Official Vendor Page" Style="{StaticResource GhostButton}" Margin="0,0,0,6" Click="OnOpenDriverVendorUrlClick" />
@@ -3409,7 +3409,7 @@
                             <Border x:Name="UpdatesWindowsCard" Style="{StaticResource GlassCard}" Margin="0,0,0,14" Padding="18,16" Visibility="Collapsed">
                                 <StackPanel>
                                     <TextBlock Text="Windows Update" FontSize="14.5" FontWeight="SemiBold" Foreground="#FFFFFF" Margin="0,0,0,2" />
-                                    <TextBlock Text="Check pending Windows updates and launch Windows Update scan directly." FontSize="11.5" Foreground="#A3A3A3" Margin="0,0,0,10" />
+                                    <TextBlock Text="Check pending Windows updates and launch Windows Update scan directly." FontSize="11.5" Foreground="#A3A3A3" Margin="0,0,0,10" TextWrapping="Wrap" />
                                     <WrapPanel Margin="0,0,0,8">
                                         <Button x:Name="BtnCheckWinUpdates" Content="Check Windows Updates" Style="{StaticResource PrimaryButton}" Margin="0,0,8,6" Click="OnCheckWindowsUpdatesClick" />
                                         <Button x:Name="BtnStartWinUpdate" Content="Open Windows Update" Style="{StaticResource GhostButton}" Margin="0,0,0,6" Click="OnStartWindowsUpdateClick" />
@@ -3429,7 +3429,7 @@
                             <Border x:Name="UpdatesWingetCard" Style="{StaticResource GlassCard}" Margin="0,0,0,14" Padding="18,16" Visibility="Collapsed">
                                 <StackPanel>
                                     <TextBlock Text="App Updates (Winget)" FontSize="14.5" FontWeight="SemiBold" Foreground="#FFFFFF" Margin="0,0,0,2" />
-                                    <TextBlock Text="Check outdated desktop apps and upgrade selected apps in one click." FontSize="11.5" Foreground="#A3A3A3" Margin="0,0,0,10" />
+                                    <TextBlock Text="Check outdated desktop apps and upgrade selected apps in one click." FontSize="11.5" Foreground="#A3A3A3" Margin="0,0,0,10" TextWrapping="Wrap" />
                                     <WrapPanel Margin="0,0,0,8">
                                         <Button x:Name="BtnHubCheckWinget" Content="Check Winget Updates" Style="{StaticResource PrimaryButton}" Margin="0,0,8,6" Click="OnCheckWingetClick" />
                                         <Button x:Name="BtnHubSelectAllWinget" Content="Select All" Style="{StaticResource GhostButton}" Margin="0,0,8,6" Click="OnSelectAllWingetClick" />
@@ -3504,7 +3504,7 @@
                                     <Grid Margin="0,0,0,8">
                                         <StackPanel>
                                             <TextBlock Text="Manual Fan Speed" FontSize="14.5" FontWeight="SemiBold" Foreground="#FFFFFF" Margin="0,0,0,2" />
-                                            <TextBlock Text="Lock GPU fans to a fixed percentage within safe hardware limits." FontSize="11.5" Foreground="#A3A3A3" />
+                                            <TextBlock Text="Lock GPU fans to a fixed percentage within safe hardware limits." FontSize="11.5" Foreground="#A3A3A3" TextWrapping="Wrap" />
                                         </StackPanel>
                                         <TextBlock x:Name="FanManualPctReadout" Text="55%" FontSize="28" FontWeight="Bold" FontFamily="Consolas" Foreground="#FFFFFF" HorizontalAlignment="Right" VerticalAlignment="Center" />
                                     </Grid>

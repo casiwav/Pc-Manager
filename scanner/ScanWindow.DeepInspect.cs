@@ -66,7 +66,7 @@ public partial class ScanWindow
         if (snap is null)
         {
             BaselineStatusText.Text = UiText.Pick(
-                "Altın Baz (Golden Baseline): Henüz ayarlanmadı. Temiz bir tarama seçip 'Set as Golden Baseline' tıklayın.",
+                "Altın Baz (Golden Baseline): Henüz ayarlanmadı. Temiz bir tarama seçip 'Altın Baz Olarak Kaydet' düğmesine basın.",
                 "Golden Baseline: Not set yet. Select a clean scan and click 'Set as Golden Baseline'.");
             BaselineStatusText.Foreground = (Brush)FindResource("TextSecondaryBrush");
             BtnDeleteBaseline.Visibility = Visibility.Collapsed;
