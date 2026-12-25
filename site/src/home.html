@@ -1,8 +1,8 @@
 <section class="hero">
-  <div class="film" data-film="lake" data-tall="tall"><video muted loop playsinline preload="none" tabindex="-1" aria-hidden="true"></video></div>
+  <div class="metal" data-metal="lake" data-logo="/assets/wordmark.webp" data-bevel="/assets/wordmark-bevel.webp" data-engine="/assets/liquid.js" aria-hidden="true"></div>
   <div class="hero-in">
-    <img class="wordmark" src="/assets/wordmark.webp" alt="Fosheptic" width="1260" height="540" fetchpriority="high">
-    <h1>{{hero_title}}</h1>
+    <img class="wordmark spot" src="/assets/wordmark.webp" alt="Fosheptic" width="1260" height="540" fetchpriority="high">
+    <h1 class="words">{{hero_title}}</h1>
     <p class="cta">
       <a class="btn chrome" href="{{download}}">{{hero_download}}</a>
       <a class="btn" href="{{repo}}">{{hero_source}}</a>
@@ -31,8 +31,9 @@
 </section>
 
 <section class="band zero" id="privacy">
-  <div class="film" data-film="zero" role="img" aria-label="0 B"><video muted loop playsinline preload="none" tabindex="-1" aria-hidden="true"></video></div>
-  <div>
+  <div class="metal" data-metal="zero" data-engine="/assets/liquid.js" aria-hidden="true"></div>
+  <div class="spot" role="img" aria-label="0 B"></div>
+  <div class="words">
     <h2>{{zero_title}}</h2>
     <p class="lede">{{zero_body}}</p>
     <dl>{{#net}}<div><dt>{{what}}</dt><dd>{{when}}</dd></div>{{/net}}</dl>
@@ -48,8 +49,9 @@
 </section>
 
 <section class="band install" id="download">
-  <img src="/assets/f.webp" alt="" width="512" height="512" loading="lazy">
-  <div>
+  <div class="metal" data-metal="orbit" data-logo="/assets/f.webp" data-bevel="/assets/f-bevel.webp" data-engine="/assets/liquid.js" aria-hidden="true"></div>
+  <img class="spot" src="/assets/f.webp" alt="" width="512" height="512" loading="lazy">
+  <div class="words">
     <h2>{{install_title}}</h2>
     <p class="lede">{{install_body}}</p>
     <p class="cta"><a class="btn chrome" href="{{download}}">{{hero_download}}</a> <a class="btn" href="{{base}}changelog/">{{install_notes}}</a></p>
