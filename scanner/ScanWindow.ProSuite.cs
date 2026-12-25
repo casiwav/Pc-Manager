@@ -566,17 +566,25 @@ public partial class ScanWindow
     private void OnSelectAllDiffClick(object sender, RoutedEventArgs args) => DiffEvidenceGrid.SelectAll();
     private void OnSelectAllEvidenceClick(object sender, RoutedEventArgs args) => EvidenceGrid.SelectAll();
 
-    private async void OnCheckWingetClick(object sender, RoutedEventArgs args)
+    private async void OnCheckWingetClick(object sender, RoutedEventArgs args) => await CheckWingetAsync();
+
+    private async Task CheckWingetAsync(string? summaryBefore = null)
     {
         BtnCheckWinget.IsEnabled = false;
         BtnHubCheckWinget.IsEnabled = false;
         HubWingetStatusText.Text = UiText.Pick("Winget güncellemeleri denetleniyor...", "Checking Winget updates...");
         try
         {
-            var list = await _unlockerWingetService.CheckOutdatedAppsAsync();
+            var (list, problem) = await _unlockerWingetService.CheckOutdatedAppsAsync();
             WingetUpgradesGrid.ItemsSource = list;
             HubWingetUpgradesGrid.ItemsSource = list;
-            HubWingetStatusText.Text = UiText.Pick($"{list.Count} güncellenebilir uygulama bulundu.", $"Found {list.Count} outdated app(s).");
+            var status = problem is not null
+                ? UiText.Pick($"Güncellemeler denetlenemedi: {problem}", $"Updates could not be checked: {problem}")
+                : list.Count == 0
+                    ? UiText.Pick("Tüm uygulamalar güncel.", "All apps are up to date.")
+                    : UiText.Pick($"{list.Count} güncellenebilir uygulama bulundu.", $"Found {list.Count} outdated app(s).");
+            HubWingetStatusText.Text = summaryBefore is null ? status : summaryBefore + "\n" + status;
+            if (problem is not null) ShowToast(status);
         }
         finally
         {
@@ -599,19 +607,24 @@ public partial class ScanWindow
         try
         {
             var ok = 0;
-            string? lastMsg = null;
-            foreach (var entry in selected)
+            var remarks = new List<string>();
+            for (var i = 0; i < selected.Count; i++)
             {
+                var entry = selected[i];
+                HubWingetStatusText.Text = UiText.Pick(
+                    $"{i + 1}/{selected.Count} güncelleniyor: {entry.Name}",
+                    $"Updating {i + 1}/{selected.Count}: {entry.Name}");
                 var res = await _unlockerWingetService.UpgradeAppAsync(entry.Id);
-                lastMsg = res.Message;
                 if (res.Success) ok++;
+                if (!res.Success || res.ExitCode != 0 || selected.Count == 1) remarks.Add($"{entry.Name}: {res.Message}");
             }
-            var summary = selected.Count == 1
-                ? (lastMsg ?? string.Empty)
+            var total = selected.Count == 1
+                ? remarks[0]
                 : UiText.Pick($"{ok}/{selected.Count} uygulama güncellendi.", $"Upgraded {ok}/{selected.Count} app(s).");
+            var summary = selected.Count == 1 ? total : string.Join('\n', remarks.Prepend(total));
             HubWingetStatusText.Text = summary;
-            ShowToast(summary);
-            if (ok > 0) OnCheckWingetClick(sender, args);
+            ShowToast(total);
+            if (ok > 0) await CheckWingetAsync(summary);
         }
         finally
         {

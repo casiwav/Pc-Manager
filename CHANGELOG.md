@@ -15,6 +15,7 @@
 - **Easier with a keyboard or screen reader**: the control you are on now has a visible frame, and every button, field and table has a name.
 - **Tidier pages**: empty tables, and the buttons that act on them, stay hidden until there is a result, long paths end in "…" and show in full on hover, and yellow only appears where something needs attention.
 - **Fewer rights for others**: web pages, and the uninstallers of programs that are installed only for your account, now open with your own rights instead of this app's administrator rights. Before winget runs, its file is checked to be Microsoft's own.
+- **App updates say what happened**: you see which app is being updated, and for each one that failed the reason in plain words. A failed check no longer looks like "0 updates".
 - **Error log at hand**: if something went wrong, the update window has a button that shows the error log. An error in one tool no longer makes a running scan look finished.
 - **Security**: edited quarantine records and setting backups can no longer make the app write to the Windows folder, delete another file or change unrelated registry values. A quarantined file that came from the Windows folder is given back on the desktop.
 
@@ -31,6 +32,7 @@
 - **Klavye ve ekran okuyucuyla daha kolay**: üzerinde olduğun düğme artık görünür bir çerçeveyle belli oluyor; her düğmenin, alanın ve tablonun bir adı var.
 - **Daha derli toplu sayfalar**: boş tablolar ve onlara ait düğmeler sonuç gelene kadar gizleniyor, uzun yollar "…" ile bitip üzerine gelince tam görünüyor, sarı renk yalnızca dikkat isteyen yerde çıkıyor.
 - **Başkalarına daha az yetki**: web sayfaları ve yalnızca senin hesabına kurulu programların kaldırıcıları artık bu uygulamanın yönetici yetkisiyle değil, senin kendi yetkinle açılıyor. winget çalıştırılmadan önce dosyasının gerçekten Microsoft'a ait olduğu denetleniyor.
+- **Uygulama güncellemeleri ne olduğunu söylüyor**: sıradaki uygulamayı ve güncellenemeyenlerin nedenini anlaşılır sözlerle görüyorsun. Başarısız bir denetim artık "0 güncelleme" gibi görünmüyor.
 - **Hata kaydı elinin altında**: bir şey ters gittiyse güncelleme penceresinde hata kaydını gösteren bir düğme var. Bir araçtaki hata artık süren taramayı bitmiş gibi göstermiyor.
 - **Güvenlik**: değiştirilmiş karantina kayıtları ve ayar yedekleri artık uygulamaya Windows klasörüne dosya yazdıramıyor, başka bir dosyayı sildiremiyor ve ilgisiz kayıt defteri değerlerini değiştirtemiyor. Windows klasöründen karantinaya alınmış bir dosya masaüstüne geri veriliyor.
 
