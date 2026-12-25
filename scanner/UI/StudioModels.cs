@@ -93,35 +93,59 @@ internal sealed record FindingRowVm(
         };
     }
 
-    public static FindingRowVm FromIndicator(EvidenceIndicator ind, int count)
+    /// <summary>Something a rule noticed. It has a file of its own only when it is about exactly one record.</summary>
+    public static FindingRowVm FromIndicator(OpenIndicator open, IReadOnlyList<EvidenceRow> rows)
     {
-        var sev = ShellHelpers.GetSeverityVisual(ind.Severity);
-        var cls = ShellHelpers.GetClassificationVisual("suspicious");
+        var ind = open.Indicator;
+        var sev = ShellHelpers.GetSeverityVisual(open.NeedsReview ? "review" : "notice");
+        var record = ind.EvidenceIndexes is [var index] && index >= 0 && index < rows.Count ? rows[index] : null;
+        var path = record is null ? string.Empty : !string.IsNullOrWhiteSpace(record.FullPath) ? record.FullPath : record.Item.FullPath ?? string.Empty;
+        var classification = record?.Classification ?? FileClassification.UnsignedSoftware;
+        var cls = record is null
+            ? ShellHelpers.GetSeverityVisual("notice") with { Label = UiText.Pick("Genel", "General") }
+            : ShellHelpers.GetClassificationVisual(classification.ToString());
+        var count = ind.EvidenceIndexes.Length;
         return new FindingRowVm(
-            "indicator",
-            FileClassification.Suspicious,
+            IndicatorKind,
+            classification,
             ind.Source,
             sev.Label, sev.Bg, sev.Border, sev.Fg,
             cls.Label, cls.Bg, cls.Border, cls.Fg,
             FindingText.Localize(ind.Description),
             FindingText.Localize(ind.Title),
             FindingText.Localize(ind.Description),
-            UiText.Pick("İlgili toplayıcı kayıtlarını inceleyin.", "Review related collector records."),
-            $"{UiText.Pick("Kural", "Rule")}: {ind.Code} · {UiText.Pick("Eşleşen kanıt", "Matched records")}: {count}",
-            UiText.Pick("Kural tabanlı sistem değerlendirmesi", "Rule-based system evaluation"),
-            UiText.Pick("İlgili kaydın konumunu ve zaman damgasını doğrulayın.", "Verify the path and timestamp of the related record."),
+            open.NeedsReview
+                ? UiText.Pick("Bunu siz ya da kurduğunuz bir program yaptıysa sorun yok; tanımıyorsanız araştırın.", "Fine if you or a program you installed did this. Look into it if you do not recognise it.")
+                : string.Empty,
+            $"{UiText.Pick("Kural", "Rule")}: {ind.Code} · {UiText.Pick("Eşleşen kayıt", "Matched records")}: {count}",
+            $"{UiText.Pick("Kural", "Rule")}: {ind.Code} · {UiText.Pick("Eşleşen kayıt", "Matched records")}: {count}",
             string.Empty,
-            "—",
-            "—",
-            "—",
-            "—",
-            "—",
+            path,
+            record is null ? "—" : ShellHelpers.DisplayPublisher(record.Publisher),
+            record is null ? "—" : SmartTriage.SignatureLabel(record.SignatureStatus),
+            string.IsNullOrWhiteSpace(record?.Sha256) ? "—" : record.Sha256,
+            string.IsNullOrWhiteSpace(record?.Provenance) ? "—" : ShellHelpers.LocalizeProvenance(record.Provenance),
+            record?.ObservedAt is { } seen ? ShellHelpers.FormatTimestamp(seen) : "—",
             ShellHelpers.LocalizeSource(EvidenceAnalysis.TitleFor(ind.Source)),
-            "—",
+            string.IsNullOrWhiteSpace(record?.Extension) ? "—" : record.Extension,
             null, null, null)
         {
             RawTitle = ind.Title
         };
+    }
+
+    private const string IndicatorKind = "indicator";
+
+    /// <summary>A hint, not a verdict about a file: "select all" must not move or clean what it points at.</summary>
+    public bool IsIndicator => Kind == IndicatorKind;
+
+    /// <summary>The indicators that do not only repeat a finding that is listed already.</summary>
+    public static List<FindingRowVm> IndicatorsOf(SmartTriageResult triage)
+    {
+        var listed = triage.SuspiciousFindings.Concat(triage.DualUseTools).Select(f => f.EvidenceIndex).ToHashSet();
+        return [.. triage.OpenIndicators
+            .Where(x => x.Indicator.EvidenceIndexes is not { Length: > 0 } indexes || !indexes.All(listed.Contains))
+            .Select(x => FromIndicator(x, triage.AllRows))];
     }
 }
 
@@ -469,7 +493,7 @@ internal sealed record StartupEntryVm(
             ? ShellHelpers.GetCollectorStatusVisual("ok") with { Label = UiText.Pick("ETKİN", "ENABLED") }
             : ShellHelpers.GetCollectorStatusVisual("absent") with { Label = UiText.Pick("DEVRE DIŞI", "DISABLED") };
 
-        var sigStr = SmartTriage.SignatureLabel(e.SignatureStatus);
+        var sigStr = ShellHelpers.LocalizeSignature(SmartTriage.SignatureLabel(e.SignatureStatus));
         var sigVis = (e.SignatureStatus ?? string.Empty).ToLowerInvariant() switch
         {
             "trusted-offline" or "signed" or "valid" => ShellHelpers.GetCollectorStatusVisual("ok"),
@@ -600,10 +624,10 @@ internal sealed record LiveNetConnVm(
             string.IsNullOrWhiteSpace(c.State) ? "—" : c.State,
             c.Pid,
             string.IsNullOrWhiteSpace(c.ProcessName) ? $"PID {c.Pid}" : c.ProcessName,
-            string.IsNullOrWhiteSpace(c.ClassificationLabel) ? cls.Label : c.ClassificationLabel,
+            cls.Label,
             cls.Bg, cls.Border, cls.Fg,
             c.ExecutablePath ?? string.Empty,
-            SmartTriage.SignatureLabel(c.SignatureStatus),
+            ShellHelpers.LocalizeSignature(SmartTriage.SignatureLabel(c.SignatureStatus)),
             ShellHelpers.DisplayPublisher(c.Publisher));
     }
 }
@@ -625,16 +649,16 @@ internal sealed record KernelDriverVm(
     public static KernelDriverVm From(KernelDriverEntry d)
     {
         var vis = d.IsKnownVulnerableByovd
-            ? ShellHelpers.GetSeverityVisual("critical") with { Label = "BYOVD RISK" }
+            ? ShellHelpers.GetSeverityVisual("critical") with { Label = UiText.Pick("RİSKLİ SÜRÜCÜ", "BYOVD RISK") }
             : d.IsUnsignedOrUntrusted
                 ? ShellHelpers.GetSeverityVisual("medium") with { Label = UiText.Pick("İMZASIZ", "UNSIGNED") }
-                : ShellHelpers.GetCollectorStatusVisual("ok") with { Label = d.IsWindowsSigned ? "WINDOWS" : "SIGNED" };
+                : ShellHelpers.GetCollectorStatusVisual("ok") with { Label = d.IsWindowsSigned ? "WINDOWS" : UiText.Pick("İMZALI", "SIGNED") };
 
         return new KernelDriverVm(
             vis.Label, vis.Bg, vis.Border, vis.Fg,
             d.DriverName,
             string.IsNullOrWhiteSpace(d.Signer) ? "—" : d.Signer,
-            SmartTriage.SignatureLabel(d.SignatureStatus),
+            ShellHelpers.LocalizeSignature(SmartTriage.SignatureLabel(d.SignatureStatus)),
             d.NormalizedPath ?? string.Empty,
             d.RawDevicePath ?? string.Empty,
             d.BaseAddressHex ?? "—",
@@ -669,7 +693,13 @@ internal sealed record MemoryAnomalyVm(
             m.AddressHex,
             ShellHelpers.FormatBytes(m.RegionSizeBytes),
             m.Protection,
-            m.Summary,
+            m.AnomalyKind == "private-rwx-region"
+                ? UiText.Pick(
+                    "Program, hem yazılabilir hem çalıştırılabilir büyük bir bellek alanı kullanıyor. Oyun katmanları ve bazı korumalar da bunu yapar.",
+                    "The program uses a large memory area that is writable and executable. Game overlays and some protections do this too.")
+                : UiText.Pick(
+                    "Bellekte, diskte dosyası olmayan gizli bir program parçası var. Programı tanımıyorsanız kapatıp dosyasını inceleyin.",
+                    m.Summary),
             m.ExecutablePath ?? string.Empty);
     }
 }
@@ -695,7 +725,7 @@ internal sealed record ProcessTreeRowVm(
                 indent + node.Name,
                 node.Pid,
                 node.ParentPid,
-                string.IsNullOrWhiteSpace(node.ClassificationLabel) ? cls.Label : node.ClassificationLabel,
+                cls.Label,
                 cls.Bg, cls.Border, cls.Fg,
                 node.ExecutablePath ?? string.Empty));
             foreach (var child in node.Children)

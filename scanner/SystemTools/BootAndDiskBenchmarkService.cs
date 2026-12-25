@@ -205,6 +205,14 @@ public sealed class BootAndDiskBenchmarkService
             Summary: summary);
     }
 
+    private const int SectorAlignment = 4096;
+
+    private static int AlignedOffset(byte[] pinned)
+    {
+        var address = (long)System.Runtime.InteropServices.Marshal.UnsafeAddrOfPinnedArrayElement(pinned, 0);
+        return (int)((SectorAlignment - address % SectorAlignment) % SectorAlignment);
+    }
+
     public async Task<DiskBenchmarkResult> RunDiskSpeedBenchmarkAsync(
         string driveRoot,
         int sizeMb = 64,
@@ -216,10 +224,12 @@ public sealed class BootAndDiskBenchmarkService
         var tempFile = Path.Combine(targetDir, $"fosheptic-bench-{Guid.NewGuid():N}.tmp");
 
         var totalBytes = (long)clampedMb * 1024L * 1024L;
-        const int bufferSize = 1024 * 1024; // 1 MB
-        var buffer = new byte[bufferSize];
-        for (var i = 0; i < buffer.Length; i++)
-            buffer[i] = (byte)(i & 0xFF);
+        // Windows would answer the read from memory, so both directions go past its cache. That needs aligned memory.
+        const FileOptions noBuffering = (FileOptions)0x20000000;
+        var blockSize = Math.Min(8, clampedMb) * 1024 * 1024;
+        var pinned = GC.AllocateUninitializedArray<byte>(blockSize + SectorAlignment, pinned: true);
+        var buffer = pinned.AsMemory(AlignedOffset(pinned), blockSize);
+        Random.Shared.NextBytes(buffer.Span);
 
         var totalSw = Stopwatch.StartNew();
         try
@@ -227,37 +237,29 @@ public sealed class BootAndDiskBenchmarkService
             progress?.Report(UiText.Pick($"Sıralı yazma ölçülüyor ({clampedMb} MB): {targetDir}...", $"Benchmarking sequential write ({clampedMb} MB) in {targetDir}..."));
 
             var writeSw = Stopwatch.StartNew();
-            await using (var writeStream = new FileStream(
-                tempFile,
-                FileMode.CreateNew,
-                FileAccess.Write,
-                FileShare.None,
-                bufferSize,
-                FileOptions.WriteThrough | FileOptions.Asynchronous))
+            using (var file = File.OpenHandle(tempFile, FileMode.CreateNew, FileAccess.Write, FileShare.None,
+                FileOptions.WriteThrough | FileOptions.Asynchronous | noBuffering, totalBytes))
             {
-                for (var mb = 0; mb < clampedMb; mb++)
+                for (long at = 0; at < totalBytes; at += blockSize)
                 {
                     ct.ThrowIfCancellationRequested();
-                    await writeStream.WriteAsync(buffer.AsMemory(0, bufferSize), ct).ConfigureAwait(false);
+                    await RandomAccess.WriteAsync(file, buffer[..(int)Math.Min(blockSize, totalBytes - at)], at, ct).ConfigureAwait(false);
                 }
-                await writeStream.FlushAsync(ct).ConfigureAwait(false);
             }
             writeSw.Stop();
 
             progress?.Report(UiText.Pick($"Sıralı okuma ölçülüyor ({clampedMb} MB)...", $"Benchmarking sequential read ({clampedMb} MB)..."));
 
             var readSw = Stopwatch.StartNew();
-            await using (var readStream = new FileStream(
-                tempFile,
-                FileMode.Open,
-                FileAccess.Read,
-                FileShare.None,
-                bufferSize,
-                FileOptions.SequentialScan | FileOptions.Asynchronous))
+            using (var file = File.OpenHandle(tempFile, FileMode.Open, FileAccess.Read, FileShare.None,
+                FileOptions.SequentialScan | FileOptions.Asynchronous | noBuffering))
             {
-                while (await readStream.ReadAsync(buffer.AsMemory(0, bufferSize), ct).ConfigureAwait(false) > 0)
+                long at = 0;
+                int got;
+                while (at < totalBytes && (got = await RandomAccess.ReadAsync(file, buffer, at, ct).ConfigureAwait(false)) > 0)
                 {
                     ct.ThrowIfCancellationRequested();
+                    at += got;
                 }
             }
             readSw.Stop();
@@ -268,7 +270,6 @@ public sealed class BootAndDiskBenchmarkService
             var readMBps = Math.Round(mbDouble / Math.Max(readSw.Elapsed.TotalSeconds, 0.001), 2);
             var elapsed = Math.Round(totalSw.Elapsed.TotalSeconds, 2);
 
-            progress?.Report($"Completed: Write {writeMBps} MB/s, Read {readMBps} MB/s.");
             return new DiskBenchmarkResult(targetDir, writeMBps, readMBps, clampedMb, elapsed, null);
         }
         catch (OperationCanceledException)

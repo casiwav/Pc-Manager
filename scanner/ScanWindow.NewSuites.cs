@@ -603,11 +603,17 @@ public partial class ScanWindow
     {
         if (_storageLoaded) return;
         _storageLoaded = true;
-        StorageCategoryCombo.ItemsSource = Enum.GetValues<LargeFileCategory>();
-        StorageCategoryCombo.SelectedItem = LargeFileCategory.All;
+        ShowFileKinds(LargeFileCategory.All);
         StorageRootPathBox.Text = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
         ApplyToolSafetyLabels();
         _ = RefreshRestorePointsListAsync();
+    }
+
+    private void ShowFileKinds(LargeFileCategory selected)
+    {
+        StorageCategoryCombo.SelectedItem = null; // an equal item would keep showing its old text
+        StorageCategoryCombo.ItemsSource = FileKindChoice.All;
+        StorageCategoryCombo.SelectedItem = new FileKindChoice(selected);
     }
 
     private void OnStorageBrowseClick(object sender, RoutedEventArgs args)
@@ -628,7 +634,7 @@ public partial class ScanWindow
             return;
         }
         var cts = StartStorageRun();
-        var cat = StorageCategoryCombo.SelectedItem is LargeFileCategory c ? c : LargeFileCategory.All;
+        var cat = (StorageCategoryCombo.SelectedItem as FileKindChoice)?.Kind ?? LargeFileCategory.All;
         var progress = new Progress<DiskAnalysisProgress>(p =>
         {
             if (IsCurrentStorageRun(cts))
@@ -789,7 +795,7 @@ public partial class ScanWindow
     {
         var cfg = _settings.Load();
         RepairStatusText.Text = UiText.Pick("Klasörler ölçülüyor...", "Measuring folders...");
-        _lastDeepCleanTargets = await Task.Run(() => _deepRepair.PreviewTargets(includeMissing: false));
+        _lastDeepCleanTargets = [.. (await Task.Run(() => _deepRepair.PreviewTargets(includeMissing: false))).Where(t => t.FileCount > 0 || t.SizeBytes > 0)];
         DeepCleanTargetsGrid.ItemsSource = _lastDeepCleanTargets.Select(t =>
         {
             var isProtected = CacheExclusionPolicy.IsExcluded(t.Id, t.Name, t.Category, t.Path, cfg.ProtectGameShaderCaches, cfg.ExcludedCacheEntries);
@@ -1084,6 +1090,7 @@ public partial class ScanWindow
 
     private void ShowPowerPlans(PowerPlanPreset selected)
     {
+        GamePowerPlanCombo.SelectedItem = null; // an equal item would keep showing its old text
         GamePowerPlanCombo.ItemsSource = PowerPlanChoice.All;
         GamePowerPlanCombo.SelectedItem = new PowerPlanChoice(selected);
     }

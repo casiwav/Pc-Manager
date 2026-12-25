@@ -44,3 +44,10 @@ internal sealed record PowerPlanChoice(PowerPlanPreset Plan)
         _ => UiText.Pick("Nihai performans", "Ultimate performance")
     };
 }
+
+internal sealed record FileKindChoice(LargeFileCategory Kind)
+{
+    internal static FileKindChoice[] All => [.. Enum.GetValues<LargeFileCategory>().Select(k => new FileKindChoice(k))];
+
+    public override string ToString() => Kind == LargeFileCategory.All ? UiText.Pick("Bütün dosyalar", "All files") : ShellHelpers.LocalizeFileCategory(Kind);
+}

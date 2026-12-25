@@ -713,7 +713,7 @@ public partial class ScanWindow
         var progress = new Progress<string>(msg => DiskBenchResultText.Text = msg);
         try
         {
-            var res = await _bootDiskService.RunDiskSpeedBenchmarkAsync(root, 64, progress);
+            var res = await _bootDiskService.RunDiskSpeedBenchmarkAsync(root, 256, progress);
             DiskBenchResultText.Text = string.IsNullOrWhiteSpace(res.Error)
                 ? string.Create(CultureInfo.InvariantCulture, $"{res.DriveRoot} · {UiText.Pick("Yazma", "Write")}: {res.WriteMBps:0.0} MB/s · {UiText.Pick("Okuma", "Read")}: {res.ReadMBps:0.0} MB/s ({res.SizeMb} MB, {res.ElapsedSeconds:0.00} {UiText.Pick("sn", "s")})")
                 : res.Error;

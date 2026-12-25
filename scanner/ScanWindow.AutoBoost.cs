@@ -541,8 +541,8 @@ public partial class ScanWindow
 
     private void OnCleanTraceSelectedFindingClick(object sender, RoutedEventArgs args)
     {
-        var selected = FindingsGrid.SelectedItems.OfType<FindingRowVm>().ToList();
-        if (selected.Count == 0 && _selectedFinding is not null)
+        var selected = FindingsGrid.SelectedItems.OfType<FindingRowVm>().Where(f => !f.IsIndicator).ToList();
+        if (selected.Count == 0 && _selectedFinding is { IsIndicator: false })
             selected.Add(_selectedFinding);
         if (selected.Count == 0) return;
 
@@ -640,8 +640,8 @@ public partial class ScanWindow
 
     private void OnRecycleSelectedFindingClick(object sender, RoutedEventArgs args)
     {
-        var selected = FindingsGrid.SelectedItems.OfType<FindingRowVm>().ToList();
-        if (selected.Count == 0 && _selectedFinding is not null)
+        var selected = FindingsGrid.SelectedItems.OfType<FindingRowVm>().Where(f => !f.IsIndicator).ToList();
+        if (selected.Count == 0 && _selectedFinding is { IsIndicator: false })
             selected.Add(_selectedFinding);
         if (selected.Count == 0) return;
 

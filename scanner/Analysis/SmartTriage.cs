@@ -131,7 +131,13 @@ internal sealed record SmartTriageResult(
     int UnsignedSoftwareCount,
     int SystemUtilityCount,
     int SuspiciousCount,
-    string ClipboardReport);
+    string ClipboardReport)
+{
+    /// <summary>What the summary counts as "to check" and "notes": the ones to check come first.</summary>
+    public IReadOnlyList<OpenIndicator> OpenIndicators { get; init; } = [];
+}
+
+internal sealed record OpenIndicator(EvidenceIndicator Indicator, bool NeedsReview);
 
 internal static partial class SmartTriage
 {
@@ -1286,7 +1292,11 @@ internal static partial class SmartTriage
             .Where(x => x.EvidenceIndexes is not { Length: > 0 } indexes ||
                 indexes.Any(n => n < 0 || n >= evidence.Length || !(isAllowlistedFlag[n] || isOsFlag[n])))
             .ToArray();
-        var reviewCount = openIndicators.Count(x => x.Severity == "review" && !IsRoutineOnItsOwn(x, evidence));
+        var listedIndicators = openIndicators
+            .Select(x => new OpenIndicator(x, x.Severity == "review" && !IsRoutineOnItsOwn(x, evidence)))
+            .OrderByDescending(x => x.NeedsReview)
+            .ToArray();
+        var reviewCount = listedIndicators.Count(x => x.NeedsReview);
         var noticeCount = openIndicators.Length - reviewCount;
         var failedChecks = VerdictText.FailedCoreCollectors(report);
         var protectionOff = VerdictText.IsAntivirusOff(report);
@@ -1353,7 +1363,10 @@ internal static partial class SmartTriage
             unsignedSoftwareCount,
             systemUtilityCount,
             suspiciousCount,
-            string.Join(Environment.NewLine, lines));
+            string.Join(Environment.NewLine, lines))
+        {
+            OpenIndicators = listedIndicators
+        };
     }
 
     private static TriageFindingItem BuildFindingItem(

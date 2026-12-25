@@ -4,8 +4,8 @@
 
 .DESCRIPTION
   Unit tests never open the real window. This does: it runs the installer, waits for the window, runs a real scan, walks
-  through all pages in both languages with UI Automation, saves a picture of each one, applies the safe tweaks and puts
-  them back. It fails if the app dies, hangs, writes to its error log or leaves a setting changed.
+  through all pages in both languages with UI Automation, uses every tool that only looks, saves a picture of
+  each page, applies the safe tweaks and puts them back. It fails if the app dies, hangs, writes to its error log or leaves a setting changed.
   It changes the machine it runs on, so it refuses to start outside GitHub Actions.
 #>
 param(
@@ -88,6 +88,28 @@ function Get-Settings {
     (& powercfg.exe /getactivescheme) -join ""
 }
 
+# Tools that only look: pressed on every page they are on. Nothing here deletes, repairs or changes a setting.
+$lookingTools = "BtnSmartCareAudit", "BtnDriversRefresh", "BtnRunMemScan", "BtnRefreshProcTree", "BtnPersistScan", "BtnAcRunAudit",
+    "BtnAcScanServices", "BtnAcScanGames", "BtnScanUpdateRemnants", "BtnStorageAnalyze", "BtnDeepCleanPreview", "BtnRefreshRestorePoints",
+    "BtnRefreshPowerBattery", "BtnRunDnsBench", "BtnAnalyzeBsod", "BtnLoadHwDrivers", "BtnGuardCapture", "BtnFirewallRefresh",
+    "BtnRefreshCamMic", "BtnScanExtensions", "BtnLoadInstalledApps", "BtnLoadAppx", "BtnLoadTasks", "BtnLoadContextMenu",
+    "BtnHubCheckWinget", "BtnRunGamePing", "BtnAnalyzeBoot", "BtnRunDiskBench", "BtnScanDriversUpd", "BtnCheckWinUpdates", "BtnFanRefresh"
+$pressed = New-Object System.Collections.Generic.HashSet[string]
+
+function Use-Tools($Window) {
+    $isButton = New-Object System.Windows.Automation.PropertyCondition ([System.Windows.Automation.AutomationElement]::ControlTypeProperty), ([System.Windows.Automation.ControlType]::Button)
+    $used = 0
+    foreach ($button in $Window.FindAll("Descendants", $isButton)) {
+        $id = $button.Current.AutomationId
+        if ($lookingTools -notcontains $id -or -not $button.Current.IsEnabled -or -not $pressed.Add($id)) { continue }
+        $button.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
+        Start-Sleep -Milliseconds 300
+        Assert-Alive $id
+        $used++
+    }
+    if ($used) { Start-Sleep -Seconds 7 }
+}
+
 function Open-Pages($Window, [string] $Language) {
     $number = 1
     foreach ($hub in "NavOverview", "NavSecurityHub", "NavCleanHub", "NavUpdatesHub", "NavSystemHub", "NavThemeStudio") {
@@ -97,12 +119,26 @@ function Open-Pages($Window, [string] $Language) {
         Start-Sleep -Milliseconds 800
         Assert-Alive $hub
         $tabs = @(Get-Tabs $Window "Sub" | ForEach-Object { $_.Current.AutomationId } | Where-Object { $_ -match "^Sub(Sec|Clean|Upd|Sys)" })
-        if (-not $tabs) { Save-Picture ("{0}-{1:00}-{2}" -f $Language, $number++, $hub) }
+        if (-not $tabs) {
+            if ($Language -eq "en") { Use-Tools $Window }
+            Save-Picture ("{0}-{1:00}-{2}" -f $Language, $number++, $hub)
+        }
         foreach ($id in $tabs) {
             $tab = Get-Tabs $Window $id | Select-Object -First 1
             if (-not $tab) { continue }
             Select-Tab $tab
             Start-Sleep -Milliseconds 1000
+            if ($Language -eq "en") {
+                Use-Tools $Window
+                if ($id -eq "SubSecDeepInspect") {
+                    foreach ($inner in "SubDriversBtn", "SubMemBtn", "SubProcBtn") {
+                        Select-Tab (Get-Tabs $Window $inner | Select-Object -First 1)
+                        Start-Sleep -Milliseconds 800
+                        Use-Tools $Window
+                        Save-Picture "en-$inner"
+                    }
+                }
+            }
             Assert-Alive $id
             Save-Picture ("{0}-{1:00}-{2}" -f $Language, $number++, $id)
         }
@@ -127,6 +163,7 @@ try {
 
     $window = Find-Window 60
     if (-not $window) { Save-Picture "no-window"; throw "The window never opened." }
+    [System.Windows.Forms.Cursor]::Position = New-Object System.Drawing.Point 0, 0 # no tooltips in the pictures
     Start-Sleep -Seconds 12
     Assert-Alive "start"
     Save-Picture "00-start"
@@ -140,6 +177,7 @@ try {
     Assert-Alive "scan"
 
     Open-Pages $window "en"
+    Write-Host "Used $($pressed.Count) of $($lookingTools.Count) tools. Not found: $(($lookingTools | Where-Object { -not $pressed.Contains($_) }) -join ', ')"
     Push-Button $window "LangToggleButton"
     Start-Sleep -Seconds 2
     Open-Pages $window "tr"
