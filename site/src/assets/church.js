@@ -220,6 +220,7 @@ void main() { vec3 c = vec3(0.); float s = 0.; for (int i = -5; i <= 5; i++) { f
 // Dark behind the words, moving with them: one shade over the whole picture, so sections have no edges
 const HUSH_FS = `in vec2 k; out vec4 o; uniform float tall; uniform vec4 calm[3]; uniform float quiet[3];
 void main() { float c = 1.; for (int i = 0; i < 3; i++) { vec2 q = max(abs((k - calm[i].xy)*vec2(tall, 1.)) - calm[i].zw, 0.)/vec2(.34, .26); c *= 1. - quiet[i]*exp(-dot(q, q)*2.2); } o = vec4(0., 0., 0., 1. - c); }`;
+const PACK_FS = `out vec4 o; uniform sampler2D from; void main() { ivec2 p = ivec2(gl_FragCoord.xy); int s = textureSize(from, 0).x; o = vec4(texelFetch(from, p, 0).r, texelFetch(from, p + ivec2(0, s), 0).r, texelFetch(from, p + ivec2(0, 2*s), 0).r, 1.); }`;
 const LAST_FS = `in vec2 k; out vec4 o; uniform sampler2D from, glow; uniform float time, dim, tall; float h(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233)) + time)*43758.5453); }
 void main() { vec3 c = texture(from, k).rgb + texture(glow, k).rgb*.17;
    vec2 e = (k - .5)*vec2(min(tall, 1.5), 1.); c *= (1. - .62*smoothstep(.25, 1.0, length(e)))*dim*1.12;
@@ -255,16 +256,7 @@ async function start({ canvas, files }, tell) {
   const info = gl.getExtension('WEBGL_debug_renderer_info');
   if (/swiftshader|llvmpipe|software|basic render/i.test(gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER))) return tell('off');
   gl.getExtension('OES_texture_float_linear');
-  const compile = (vs, fs) => { const g = gl.createProgram(); for (const [t, s] of [[gl.VERTEX_SHADER, vs], [gl.FRAGMENT_SHADER, fs]]) { const h = gl.createShader(t); gl.shaderSource(h, VERSION + s); gl.compileShader(h); gl.attachShader(g, h); } gl.linkProgram(g); return { g }; };
-  const programs = { solid: compile(SOLID_VS, SOLID_FS), glass: compile(GLASS_VS, GLASS_FS), floor: compile(FLOOR_VS, FLOOR_FS), logo: compile(LOGO_VS, LOGO_FS), liquid: compile(LIQUID_VS, LIQUID_FS), mirror: compile(FULL_VS, MIRROR_FS), shaft: compile(SHAFT_VS, SHAFT_FS), dust: compile(DUST_VS, DUST_FS), wave: compile(FULL_VS, WAVE_FS), glow: compile(FULL_VS, GLOW_FS), hush: compile(FULL_VS, HUSH_FS), last: compile(FULL_VS, LAST_FS) };
-  // compiled side by side by the driver; waiting politely keeps the browser responsive
-  const side = gl.getExtension('KHR_parallel_shader_compile'); if (side) for (const p of Object.values(programs)) while (!gl.getProgramParameter(p.g, side.COMPLETION_STATUS_KHR)) await new Promise(r => setTimeout(r, 12));
-  for (const p of Object.values(programs)) {
-    if (!gl.getProgramParameter(p.g, gl.LINK_STATUS)) throw new Error(gl.getAttachedShaders(p.g).map(s => gl.getShaderInfoLog(s)).join('\n') + gl.getProgramInfoLog(p.g));
-    p.u = {}; for (let i = 0; i < gl.getProgramParameter(p.g, gl.ACTIVE_UNIFORMS); i++) { const n = gl.getActiveUniform(p.g, i).name; p.u[n.replace('[0]', '')] = gl.getUniformLocation(p.g, n); }
-  }
-
-  // ---- files
+  // ---- files: on their way while the driver compiles
   const load = async url => { const r = await fetch(url); if (!r.ok) throw new Error(url); return r; };
   const picture = async url => createImageBitmap(await (await load(url)).blob(), { premultiplyAlpha: 'none', colorSpaceConversion: 'none' });
   const meshes = async url => {                          // one gzip file: names and sizes first, then the meshes made by art/bake.py
@@ -277,18 +269,31 @@ async function start({ canvas, files }, tell) {
     }
     return out;
   };
+  const arriving = Promise.all([meshes(files.nave), picture(files.env), picture(files.bay), picture(files.end), picture(files.logo), picture(files.bevel)]), relics = meshes(files.relics); arriving.catch(() => {}); relics.catch(() => {});
+
+  const compile = (vs, fs) => { const g = gl.createProgram(); for (const [t, s] of [[gl.VERTEX_SHADER, vs], [gl.FRAGMENT_SHADER, fs]]) { const h = gl.createShader(t); gl.shaderSource(h, VERSION + s); gl.compileShader(h); gl.attachShader(g, h); } gl.linkProgram(g); return { g }; };
+  const programs = { solid: compile(SOLID_VS, SOLID_FS), glass: compile(GLASS_VS, GLASS_FS), floor: compile(FLOOR_VS, FLOOR_FS), logo: compile(LOGO_VS, LOGO_FS), liquid: compile(LIQUID_VS, LIQUID_FS), mirror: compile(FULL_VS, MIRROR_FS), shaft: compile(SHAFT_VS, SHAFT_FS), dust: compile(DUST_VS, DUST_FS), wave: compile(FULL_VS, WAVE_FS), glow: compile(FULL_VS, GLOW_FS), hush: compile(FULL_VS, HUSH_FS), pack: compile(FULL_VS, PACK_FS), last: compile(FULL_VS, LAST_FS) };
+  // compiled side by side by the driver; waiting politely keeps the browser responsive
+  const side = gl.getExtension('KHR_parallel_shader_compile'); if (side) for (const p of Object.values(programs)) while (!gl.getProgramParameter(p.g, side.COMPLETION_STATUS_KHR)) await new Promise(r => setTimeout(r, 12));
+  for (const p of Object.values(programs)) {
+    if (!gl.getProgramParameter(p.g, gl.LINK_STATUS)) throw new Error(gl.getAttachedShaders(p.g).map(s => gl.getShaderInfoLog(s)).join('\n') + gl.getProgramInfoLog(p.g));
+    p.u = {}; for (let i = 0; i < gl.getProgramParameter(p.g, gl.ACTIVE_UNIFORMS); i++) { const n = gl.getActiveUniform(p.g, i).name; p.u[n.replace('[0]', '')] = gl.getUniformLocation(p.g, n); }
+  }
+
   const texture = (min, mag, wrap) => { const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, min); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, mag); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, wrap); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, wrap); return t; };
   const mipped = () => texture(gl.LINEAR_MIPMAP_LINEAR, gl.LINEAR, gl.CLAMP_TO_EDGE);
-  const [nave, room, bayLight, endLight, sign, lean] = await Promise.all([meshes(files.nave), picture(files.env), picture(files.bay), picture(files.end), picture(files.logo), picture(files.bevel)]);
+  const [nave, room, bayLight, endLight, sign, lean] = await arriving;
   const grey = (image, wrap) => { const t = mipped(); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, wrap); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, image); gl.generateMipmap(gl.TEXTURE_2D); return t; };
   const envT = grey(room, gl.REPEAT), logoT = mipped(); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, sign); gl.generateMipmap(gl.TEXTURE_2D); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
   const bevelT = grey(lean, gl.CLAMP_TO_EDGE), shots = {}, show = (name, url) => { shots[name] ??= (picture(url).then(i => { shots[name] = grey(i, gl.CLAMP_TO_EDGE); }).catch(console.error), null); };
   const layered = image => {                             // three grey pictures under each other become red, green and blue
-    const s = image.width, c = new OffscreenCanvas(s, s*3), x = c.getContext('2d', { willReadFrequently: true }); x.drawImage(image, 0, 0); const d = x.getImageData(0, 0, s, s*3).data, o = new Uint8Array(s*s*4); for (let i = 0, n = s*s*4; i < n; i += 4) { o[i] = d[i]; o[i + 1] = d[i + n]; o[i + 2] = d[i + 2*n]; o[i + 3] = 255; }
-    const t = mipped(); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAX_LEVEL, 3); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, s, s, 0, gl.RGBA, gl.UNSIGNED_BYTE, o); gl.generateMipmap(gl.TEXTURE_2D); return t;
+    const s = image.width, from = texture(gl.NEAREST, gl.NEAREST, gl.CLAMP_TO_EDGE); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, image);
+    const t = mipped(), f = gl.createFramebuffer(); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAX_LEVEL, 3); gl.texStorage2D(gl.TEXTURE_2D, 4, gl.RGBA8, s, s); gl.bindFramebuffer(gl.FRAMEBUFFER, f); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, t, 0);
+    gl.viewport(0, 0, s, s); gl.useProgram(programs.pack.g); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, from); gl.uniform1i(programs.pack.u.from, 0); gl.bindVertexArray(gl.createVertexArray()); gl.drawArrays(gl.TRIANGLES, 0, 3);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.deleteFramebuffer(f); gl.deleteTexture(from); gl.bindTexture(gl.TEXTURE_2D, t); gl.generateMipmap(gl.TEXTURE_2D); return t;
   };
   const lightT = { bay: layered(bayLight), end: layered(endLight) }; let pieces = null;
-  meshes(files.relics).then(m => { pieces = m; if (!running) wake(); }).catch(e => { console.error(e); tell('off'); });
+  relics.then(m => { pieces = m; if (!running) wake(); }).catch(e => { console.error(e); tell('off'); });
 
   // ---- small shapes
   const shape = (data, size) => { const v = gl.createVertexArray(); gl.bindVertexArray(v); gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(data), gl.STATIC_DRAW); gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, size, gl.FLOAT, false, 0, 0); return v; };
@@ -336,7 +341,7 @@ async function start({ canvas, files }, tell) {
     W.waves = W.waves.filter(q => (q.t += dt) < 1.8);
     const wave = (x, y, depth, size, from) => { let X = 0, Y = 0, fat = 0; for (const q of W.waves) { const o = from.at(q.px, q.py, depth), a = (x - o[0])/size, b = (y - o[1])/size, l = Math.hypot(a, b), f = Math.exp(-(((l - q.t*1.15)/.17)**2) - q.t*1.5)*ease(0, .09, q.t); X += a/(l + .1)*f*.055*size; Y += b/(l + .1)*f*.055*size; fat += f*.55; } return [X, Y, fat]; };
     // two twisted columns that climb out of the floor on both sides of the name, and drops that circle it
-    const m = 1 - ease(.06, .55, W.at), here = ease(.70, .56, W.at), c0 = cams[0];
+    const m = (1 - ease(.06, .55, W.at))*ease(0, 1, W.dawn), here = ease(.70, .56, W.at), c0 = cams[0];
     if (sign0 && W.at < .7) {
       pillars.forEach((list, s) => {
         const e = s ? 1 : -1, u = .5 + e*(c.aspect > 1 ? .385 : .40), foot = c0.at(u, .5, 5.7), H = c0.at(u, c.aspect > 1 ? .13 : .56, 5.7)[1];
@@ -389,7 +394,7 @@ async function start({ canvas, files }, tell) {
   };
 
   // ---- the living parts
-  const world = { t: 0, at: null, goal: 0, px: 0, py: 0, on: false, tint: [1, 1, 1], tintTo: [1, 1, 1], hits: [], last: null, look: [0, 0], glow: 0, hand: [0, 0, 0], rings: [], waves: [], y: null, screens: {} }, spin = PIECES.map(() => ({ yaw: 0, pitch: 0, vy: 0, turn: 0, vt: .6, rise: 0 }));
+  const world = { t: 0, dawn: 0, at: null, goal: 0, px: 0, py: 0, on: false, tint: [1, 1, 1], tintTo: [1, 1, 1], hits: [], last: null, look: [0, 0], glow: 0, hand: [0, 0, 0], rings: [], waves: [], y: null, screens: {} }, spin = PIECES.map(() => ({ yaw: 0, pitch: 0, vy: 0, turn: 0, vt: .6, rise: 0 }));
   const pose = () => {                                   // stands still around each stop and glides between them
     const n = css.stops.length - 1, t = clamp(world.at, 0, n), i = Math.min(Math.floor(t), Math.max(n - 1, 0)), f = n ? t - i : 0, k = mix(f, ease(0, 1, f), .72), a = POSES[css.stops[i].name], b = POSES[css.stops[Math.min(i + 1, n)].name], c = a.map((v, j) => mix(v, b[j], k));
     c[0] += world.look[0]*.22 + Math.sin(world.t*.23)*.05; c[1] += -world.look[1]*.10 + Math.sin(world.t*.31)*.03; c[3] += world.look[0]*.035; c[4] += -world.look[1]*.022; return c;
@@ -510,7 +515,7 @@ async function start({ canvas, files }, tell) {
     const gap = now - last; if (gap < 6.5) return; last = now;
     if (pieces && !shown && rehearse()) return;
     if (gap < 250) { slow = gap > 24 ? slow + 1 : Math.max(0, slow - .5); if (slow > 25) { slow = 0; if (scale > .45) { scale *= .75; size(); } else if (gap > 45) { dead = true; return tell('off'); } } }
-    const dt = Math.min(gap, 50)/1000; live(dt); ripple(dt); draw();
+    const dt = Math.min(gap, 50)/1000; if (shown) world.dawn = Math.min(1, world.dawn + dt/2.2); live(dt); ripple(dt); draw();
   };
   canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); dead = true; tell('off'); });
   return m => {
