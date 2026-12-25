@@ -1,4 +1,5 @@
-<section class="hero" data-mercury>
+<section class="hero">
+  <div class="film" data-film="lake" data-tall="tall"><video muted loop playsinline preload="none" tabindex="-1" aria-hidden="true"></video></div>
   <div class="hero-in">
     <img class="wordmark" src="/assets/wordmark.webp" alt="Fosheptic" width="1260" height="540" fetchpriority="high">
     <h1>{{hero_title}}</h1>
@@ -8,6 +9,7 @@
     </p>
     <p class="meta"><span data-v="version">v{{version}}</span> · {{hero_meta}} · <span data-v="size">{{size_mb}}</span> MB</p>
   </div>
+  <button class="motion" type="button" data-play="{{motion_play}}" hidden>{{motion_stop}}</button>
 </section>
 
 <section class="stage" aria-label="{{stage_label}}">
@@ -17,28 +19,23 @@
 <section class="band" id="features">
   <h2>{{features_title}}</h2>
   <p class="lede">{{features_lede}}</p>
-  <div class="hubs">
-    <div class="tabs" role="tablist" aria-label="{{features_title}}">
-      {{#hubs}}<button role="tab" id="t{{n}}" aria-controls="p{{n}}" aria-selected="false">{{name}}</button>{{/hubs}}
-    </div>
-    <div class="panels">
-      {{#hubs}}<article role="tabpanel" id="p{{n}}" aria-labelledby="t{{n}}">
-        <img src="/assets/app-{{shot}}-{{lang}}.webp" alt="{{alt_text}}" width="1600" height="1000" loading="lazy">
+  <div class="plates">
+    {{#hubs}}<article class="plate">
+      <p class="name">{{name}}</p>
+      <div class="plate-in">
+        <img src="/assets/app-{{shot}}-{{lang}}.webp" alt="{{alt_text}}" width="1600" height="1000" loading="lazy" decoding="async">
         <div><h3>{{head}}</h3><ul>{{=points}}</ul></div>
-      </article>{{/hubs}}
-    </div>
+      </div>
+    </article>{{/hubs}}
   </div>
 </section>
 
-<section class="metal" id="privacy">
-  <svg class="drip" viewBox="0 0 1440 120" preserveAspectRatio="none" aria-hidden="true"><path d="M0 0H1440V28C1392 28 1386 40 1378 62C1372 80 1352 80 1346 62C1338 38 1322 30 1272 30C1190 30 1180 34 1168 70C1160 104 1132 104 1124 70C1114 36 1096 26 1010 26C930 26 914 30 906 46C900 58 884 58 878 46C870 30 846 24 760 24C640 24 622 32 610 78C602 116 570 116 562 78C550 34 530 28 440 28C372 28 362 32 354 52C348 66 332 66 326 52C318 32 300 26 226 26C150 26 140 32 130 58C124 76 104 76 98 58C88 34 70 28 0 28Z"/></svg>
-  <div class="zero">
-    <p class="big">0 B</p>
-    <div>
-      <h2>{{zero_title}}</h2>
-      <p>{{zero_body}}</p>
-      <dl>{{#net}}<div><dt>{{what}}</dt><dd>{{when}}</dd></div>{{/net}}</dl>
-    </div>
+<section class="band zero" id="privacy">
+  <div class="film" data-film="zero" role="img" aria-label="0 B"><video muted loop playsinline preload="none" tabindex="-1" aria-hidden="true"></video></div>
+  <div>
+    <h2>{{zero_title}}</h2>
+    <p class="lede">{{zero_body}}</p>
+    <dl>{{#net}}<div><dt>{{what}}</dt><dd>{{when}}</dd></div>{{/net}}</dl>
   </div>
 </section>
 
