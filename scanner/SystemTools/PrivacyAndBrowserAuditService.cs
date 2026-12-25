@@ -762,7 +762,7 @@ internal sealed partial class PrivacyAndBrowserAuditService
         var root = doc.RootElement;
 
         var name = root.TryGetProperty("name", out var nEl) && nEl.ValueKind == JsonValueKind.String
-            ? nEl.GetString() ?? extensionId
+            ? ExtensionName(nEl.GetString(), root, folderPath) ?? extensionId
             : extensionId;
         var version = root.TryGetProperty("version", out var vEl) && vEl.ValueKind == JsonValueKind.String
             ? vEl.GetString() ?? "0.0"
@@ -804,6 +804,45 @@ internal sealed partial class PrivacyAndBrowserAuditService
             Permissions: perms,
             IsHighRisk: isHighRisk,
             RiskReason: reason);
+    }
+
+    /// <summary>
+    /// Most extensions keep their name in a language file and only write "__MSG_appName__" in the manifest.
+    /// Returns null when the name cannot be found, so the list shows the extension's ID instead of a placeholder.
+    /// </summary>
+    internal static string? ExtensionName(string? name, JsonElement manifest, string folderPath)
+    {
+        const string prefix = "__MSG_", suffix = "__";
+        if (string.IsNullOrWhiteSpace(name)) return null;
+        if (!name.StartsWith(prefix, StringComparison.OrdinalIgnoreCase) || !name.EndsWith(suffix, StringComparison.Ordinal) ||
+            name.Length <= prefix.Length + suffix.Length)
+            return name;
+
+        var key = name[prefix.Length..^suffix.Length];
+        var fallback = manifest.TryGetProperty("default_locale", out var d) && d.ValueKind == JsonValueKind.String ? d.GetString() : null;
+        foreach (var locale in new[] { UiText.Pick("tr", "en"), fallback, "en", "en_US" })
+        {
+            // The locale comes from the extension's own file; it may only name a folder, not lead out of it.
+            if (string.IsNullOrWhiteSpace(locale) || !locale.All(c => char.IsAsciiLetterOrDigit(c) || c is '_' or '-')) continue;
+            try
+            {
+                var file = Path.Combine(folderPath, "_locales", locale, "messages.json");
+                if (!File.Exists(file)) continue;
+                using var doc = JsonDocument.Parse(File.ReadAllText(file), new JsonDocumentOptions { AllowTrailingCommas = true, CommentHandling = JsonCommentHandling.Skip });
+                foreach (var entry in doc.RootElement.EnumerateObject())
+                {
+                    // Chrome does not care about upper and lower case here.
+                    if (entry.Name.Equals(key, StringComparison.OrdinalIgnoreCase) && entry.Value.ValueKind == JsonValueKind.Object &&
+                        entry.Value.TryGetProperty("message", out var m) && m.ValueKind == JsonValueKind.String && !string.IsNullOrWhiteSpace(m.GetString()))
+                        return m.GetString()!.Trim();
+                }
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or InvalidOperationException)
+            {
+                // Try the next language.
+            }
+        }
+        return null;
     }
 
     internal static FindingCleanResult RemoveExtensionToRecycleBin(string folderPath) =>

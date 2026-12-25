@@ -118,7 +118,7 @@ public partial class ScanWindow
         {
             var targets = await _wuRepairService.ScanUpdateRemnantsAsync();
             UpdateRemnantsGrid.ItemsSource = targets
-                .Select(t => new UpdateRemnantRowVm(t.Name, ShellHelpers.FormatBytes(t.SizeBytes), t.FileCount, t.Path, t))
+                .Select(t => new UpdateRemnantRowVm(CleanNames.Show(t.Name), ShellHelpers.FormatBytes(t.SizeBytes), t.FileCount, t.Path, t))
                 .ToList();
             var total = targets.Sum(t => t.SizeBytes);
             HealthRepairLogText.Text = UiText.Pick(
@@ -545,7 +545,7 @@ public partial class ScanWindow
         {
             var res = await _driverWinUpdService.CheckWindowsUpdatesAsync();
             WinUpdatesGrid.ItemsSource = res.Updates
-                .Select(u => new WinUpdateRowVm(u.Title, u.KbArticle, $"{u.SizeMb:0.0} MB"))
+                .Select(u => new WinUpdateRowVm(u.DisplayTitle, u.KbArticle, u.SizeText))
                 .ToList();
             WinUpdatesStatusText.Text = res.Summary;
             ShowToast(res.Summary);
@@ -645,23 +645,39 @@ public partial class ScanWindow
         }
     }
 
-    private async void OnRunGamePingClick(object sender, RoutedEventArgs args)
+    private async void OnRunGamePingClick(object sender, RoutedEventArgs args) =>
+        await RunExclusiveAsync(UiText.Pick("Oyun ping testi", "Game ping test"), async () =>
+        {
+            GamePingStatus.Text = UiText.Pick("En yakın sunucular aranıyor…", "Looking for the closest servers…");
+            try
+            {
+                var res = await _firewallNetService.RunGamePingBenchmarkAsync();
+                GamePingGrid.ItemsSource = res.Select(ToRow).ToList();
+                GamePingStatus.Text = DescribeGamePing(res);
+            }
+            catch
+            {
+                GamePingStatus.Text = string.Empty;
+                throw;
+            }
+        }, BtnRunGamePing);
+
+    private static GamePingRowVm ToRow(GamePingResult p) => new(
+        p.TargetName,
+        p.Host,
+        p.AvgMs.HasValue ? $"{p.AvgMs:0.0} ms" : "—",
+        p.JitterMs.HasValue ? $"{p.JitterMs:0.0} ms" : "—",
+        // Many servers never answer a ping. That says nothing about the connection, so it is not shown as loss.
+        p.AvgMs.HasValue ? $"{p.PacketLossPercent:0}%" : UiText.Pick("Yanıt vermiyor", "No answer"));
+
+    internal static string DescribeGamePing(IReadOnlyList<GamePingResult> results)
     {
-        BtnRunGamePing.IsEnabled = false;
-        try
-        {
-            var res = await _firewallNetService.RunGamePingBenchmarkAsync();
-            GamePingGrid.ItemsSource = res.Select(p => new GamePingRowVm(
-                p.TargetName,
-                p.Host,
-                p.AvgMs.HasValue ? $"{p.AvgMs:0.0} ms" : "—",
-                p.JitterMs.HasValue ? $"{p.JitterMs:0.0} ms" : "—",
-                $"{p.PacketLossPercent:0}%")).ToList();
-        }
-        finally
-        {
-            BtnRunGamePing.IsEnabled = true;
-        }
+        if (results.All(r => r.AvgMs is null))
+            return UiText.Pick("Hiçbir sunucu yanıt vermedi. İnternet bağlantınızı kontrol edin.", "No server answered. Check your internet connection.");
+        var best = results.Where(r => r.AvgMs is not null && r.TargetName.StartsWith("CS2", StringComparison.Ordinal)).MinBy(r => r.AvgMs);
+        return best is null
+            ? UiText.Pick("Oyun sunucularının listesi alınamadı; yalnızca genel internet adresleri ölçüldü.", "The list of game servers could not be loaded; only general internet addresses were measured.")
+            : UiText.Pick($"Size en yakın bölge: {best.TargetName["CS2 · ".Length..]}, {best.AvgMs:0} ms.", $"Your closest region: {best.TargetName["CS2 · ".Length..]}, {best.AvgMs:0} ms.");
     }
 
     private async void OnScanLanClick(object sender, RoutedEventArgs args)

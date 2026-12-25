@@ -503,6 +503,8 @@ internal sealed partial class QuickScan
                 CreateNoWindow = true,
                 RedirectStandardOutput = true,
                 RedirectStandardError = true,
+                StandardOutputEncoding = SystemTools.ToolOutput.Oem,
+                StandardErrorEncoding = SystemTools.ToolOutput.Oem,
                 WorkingDirectory = Environment.SystemDirectory
             };
             using var process = Process.Start(start);

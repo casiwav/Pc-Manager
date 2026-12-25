@@ -17,10 +17,12 @@ internal sealed partial class QuickScan
             UseShellExecute = false,
             CreateNoWindow = true,
             RedirectStandardOutput = true,
-            RedirectStandardError = true
+            RedirectStandardError = true,
+            StandardOutputEncoding = SystemTools.ToolOutput.Utf8,
+            StandardErrorEncoding = SystemTools.ToolOutput.Utf8
         };
         foreach (var arg in new[] { "-NoProfile", "-NonInteractive", "-Command",
-            "$s=Get-MpComputerStatus -ErrorAction Stop; " +
+            SystemTools.ToolOutput.PowerShellUtf8 + "$s=Get-MpComputerStatus -ErrorAction Stop; " +
             "foreach($n in 'AMServiceEnabled','AntivirusEnabled','RealTimeProtectionEnabled','IsTamperProtected') " +
             "{ $v=$s.$n; if($null -ne $v) { Write-Output ($n+'='+$v) } } " +
             "try { $p=Get-MpPreference -ErrorAction Stop; " +

@@ -693,6 +693,8 @@ $"""
                 CreateNoWindow = true,
                 RedirectStandardOutput = true,
                 RedirectStandardError = true,
+                StandardOutputEncoding = ToolOutput.Oem,
+                StandardErrorEncoding = ToolOutput.Oem,
                 WorkingDirectory = systemDir
             };
             foreach (var arg in args)

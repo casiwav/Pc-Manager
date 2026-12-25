@@ -486,6 +486,8 @@ public static partial class CheatRemnantCleaner
             FileName = Path.Combine(Environment.SystemDirectory, "reg.exe"),
             UseShellExecute = false,
             RedirectStandardError = true,
+            StandardOutputEncoding = ToolOutput.Oem,
+            StandardErrorEncoding = ToolOutput.Oem,
             CreateNoWindow = true
         };
         foreach (var a in args) psi.ArgumentList.Add(a);
@@ -950,6 +952,8 @@ public static partial class CheatRemnantCleaner
                 UseShellExecute = false,
                 RedirectStandardOutput = true,
                 RedirectStandardError = true,
+                StandardOutputEncoding = ToolOutput.Oem,
+                StandardErrorEncoding = ToolOutput.Oem,
                 CreateNoWindow = true
             };
             foreach (var a in args) psi.ArgumentList.Add(a);
