@@ -87,6 +87,29 @@ internal static class SystemHealthMonitor
     private static string? _cachedCpuName;
     private static IReadOnlyList<string>? _cachedGpuNames;
     private static string? _cachedOsVersion;
+
+    private static string ReadWindowsName()
+    {
+        var build = Environment.OSVersion.Version.Build;
+        try
+        {
+            using var key = Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Microsoft\Windows NT\CurrentVersion");
+            return DescribeWindows(key?.GetValue("ProductName") as string, key?.GetValue("DisplayVersion") as string, build, key?.GetValue("UBR") as int?);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.SecurityException)
+        {
+            return DescribeWindows(null, null, build, null);
+        }
+    }
+
+    /// <summary>"Windows 11 Pro 24H2 (26100.4061)". Windows 11 still calls itself Windows 10 in the registry.</summary>
+    internal static string DescribeWindows(string? product, string? version, int build, int? revision)
+    {
+        product = string.IsNullOrWhiteSpace(product) ? "Windows" : product.Trim();
+        if (build >= 22000) product = product.Replace("Windows 10", "Windows 11", StringComparison.Ordinal);
+        var name = string.IsNullOrWhiteSpace(version) ? product : $"{product} {version.Trim()}";
+        return revision is > 0 ? $"{name} ({build}.{revision})" : $"{name} ({build})";
+    }
     private static CpuAndGpuThermalSnapshot? _cachedThermal;
     private static DateTimeOffset _lastThermalQueryUtc = DateTimeOffset.MinValue;
     private static bool _nvmlProbed;
@@ -214,7 +237,7 @@ internal static class SystemHealthMonitor
             primaryDiskTempC,
             cpuTempC);
         var uptime = TimeSpan.FromMilliseconds(Environment.TickCount64);
-        var os = _cachedOsVersion ??= $"{Environment.OSVersion.VersionString} (Build {Environment.OSVersion.Version.Build})";
+        var os = _cachedOsVersion ??= ReadWindowsName();
         var procCount = SafeReadProcessCount();
 
         return new(
