@@ -36,7 +36,7 @@ public sealed class AutoOptimizerAndCleanerTests
             Assert.Equal(15, defaults.AutoRamIntervalMinutes);
             Assert.False(defaults.AutoTempCleanOnStartup);
             Assert.False(defaults.AutoTrimIdleProcesses);
-            Assert.True(defaults.SimpleMode);
+            Assert.False(defaults.SimpleView);
             Assert.False(defaults.StartWithWindowsInTray);
 
             // Save custom values including out-of-range numbers to verify clamping
@@ -49,7 +49,7 @@ public sealed class AutoOptimizerAndCleanerTests
                 AutoRamIntervalMinutes = 2,
                 AutoTempCleanOnStartup = true,
                 AutoTrimIdleProcesses = true,
-                SimpleMode = false,
+                SimpleView = true,
                 StartWithWindowsInTray = true
             });
 
@@ -60,7 +60,7 @@ public sealed class AutoOptimizerAndCleanerTests
             Assert.Equal(5, saved.AutoRamIntervalMinutes);
             Assert.True(saved.AutoTempCleanOnStartup);
             Assert.True(saved.AutoTrimIdleProcesses);
-            Assert.False(saved.SimpleMode);
+            Assert.True(saved.SimpleView);
             Assert.True(saved.StartWithWindowsInTray);
 
             var reloaded = new AppSettings(path).Load();
@@ -73,7 +73,7 @@ public sealed class AutoOptimizerAndCleanerTests
             Assert.True(migrated.MinimizeToTray);
             Assert.Equal(75, migrated.AutoRamThresholdPercent);
             Assert.Equal(15, migrated.AutoRamIntervalMinutes);
-            Assert.True(migrated.SimpleMode);
+            Assert.False(migrated.SimpleView);
         }
         finally
         {
