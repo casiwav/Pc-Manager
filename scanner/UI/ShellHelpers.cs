@@ -118,11 +118,11 @@ internal static class ShellHelpers
         if (bytes < 0) bytes = 0;
         if (bytes < 1024) return $"{bytes} B";
         double val = bytes / 1024.0;
-        if (val < 1024) return $"{val.ToString("0.0", CultureInfo.InvariantCulture)} KB";
+        if (val < 1024) return $"{val.ToString("0.0", UiText.Numbers)} KB";
         val /= 1024.0;
-        if (val < 1024) return $"{val.ToString("0.0", CultureInfo.InvariantCulture)} MB";
+        if (val < 1024) return $"{val.ToString("0.0", UiText.Numbers)} MB";
         val /= 1024.0;
-        return $"{val.ToString("0.00", CultureInfo.InvariantCulture)} GB";
+        return $"{val.ToString("0.00", UiText.Numbers)} GB";
     }
 
     /// <summary>The scan stores these remarks in English; everything else in the field is a company name.</summary>
