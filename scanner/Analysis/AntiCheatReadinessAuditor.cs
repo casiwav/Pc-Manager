@@ -3,6 +3,7 @@ using System.IO;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography.X509Certificates;
 using System.Text.Json;
+using Fosheptic.Scanner.UI;
 using Microsoft.Win32;
 
 namespace Fosheptic.Scanner.Analysis;
@@ -285,8 +286,8 @@ internal sealed partial class WindowsAntiCheatEnvironment : IAntiCheatEnvironmen
                     if (!isStandard || (isUserRoot && !AntiCheatReadinessAuditor.IsMicrosoftSubject(cert.Subject)))
                     {
                         var reason = isUserRoot
-                            ? "Non-standard or user-installed Root certificate in CurrentUser\\Root."
-                            : "Non-standard Root CA certificate in LocalMachine\\Root.";
+                            ? UiText.Pick("Bu kullanıcı için sonradan eklenmiş kök sertifika.", "Non-standard or user-installed Root certificate in CurrentUser\\Root.")
+                            : UiText.Pick("Bilgisayara sonradan eklenmiş kök sertifika.", "Non-standard Root CA certificate in LocalMachine\\Root.");
                         suspicious.Add(new RootCertificateAuditEntry(
                             location.ToString(),
                             cert.Subject,
@@ -481,7 +482,7 @@ public static class AntiCheatReadinessAuditor
                 false,
                 false,
                 string.IsNullOrWhiteSpace(currentRes.StdErr)
-                    ? "Failed to read current BCD configuration (Administrator privileges required)."
+                    ? UiText.Pick("Açılış ayarları okunamadı. Uygulama yönetici olarak çalışmalı.", "Failed to read current BCD configuration (Administrator privileges required).")
                     : currentRes.StdErr.Trim(),
                 null);
         }
@@ -492,7 +493,7 @@ public static class AntiCheatReadinessAuditor
             return new BcdEditRestoreResult(
                 true,
                 false,
-                "Boot configuration is already anti-cheat safe (testsigning, nointegritychecks, and debug are all off).",
+                UiText.Pick("Açılış ayarları zaten olağan; değiştirilecek bir şey yok.", "Boot configuration is already anti-cheat safe (testsigning, nointegritychecks, and debug are all off)."),
                 null);
         }
 
@@ -512,7 +513,7 @@ public static class AntiCheatReadinessAuditor
         }
         catch (Exception ex)
         {
-            return new BcdEditRestoreResult(false, false, $"Failed to write BCD JSON backup: {ex.Message}", null);
+            return new BcdEditRestoreResult(false, false, UiText.Pick($"Yedek alınamadığı için hiçbir şey değiştirilmedi: {ex.Message}", $"Failed to write BCD JSON backup: {ex.Message}"), null);
         }
 
         var errors = new List<string>();
@@ -537,14 +538,14 @@ public static class AntiCheatReadinessAuditor
             return new BcdEditRestoreResult(
                 false,
                 false,
-                $"Partial failure restoring BCD flags: {string.Join("; ", errors)}",
+                UiText.Pick($"Açılış ayarlarının bir kısmı düzeltilemedi: {string.Join("; ", errors)}", $"Partial failure restoring BCD flags: {string.Join("; ", errors)}"),
                 targetBackupPath);
         }
 
         return new BcdEditRestoreResult(
             true,
             true,
-            "Restored testsigning/nointegritychecks/debug to OFF. Reboot required for changes to take effect.",
+            UiText.Pick("Açılış ayarları düzeltildi. Geçerli olması için bilgisayarı yeniden başlat.", "Restored testsigning/nointegritychecks/debug to OFF. Reboot required for changes to take effect."),
             targetBackupPath);
     }
 
@@ -556,7 +557,7 @@ public static class AntiCheatReadinessAuditor
         var targetBackupPath = string.IsNullOrWhiteSpace(backupPath) ? DefaultBcdBackupPath : backupPath;
 
         if (!File.Exists(targetBackupPath))
-            return new BcdEditRestoreResult(false, false, "No BCD backup file found.", targetBackupPath);
+            return new BcdEditRestoreResult(false, false, UiText.Pick("Geri alınacak bir açılış ayarı yedeği yok.", "No BCD backup file found."), targetBackupPath);
 
         BcdEditBackupRecord? backup;
         try
@@ -565,11 +566,11 @@ public static class AntiCheatReadinessAuditor
         }
         catch (Exception ex)
         {
-            return new BcdEditRestoreResult(false, false, $"Failed to read BCD backup: {ex.Message}", targetBackupPath);
+            return new BcdEditRestoreResult(false, false, UiText.Pick($"Açılış ayarı yedeği okunamadı: {ex.Message}", $"Failed to read BCD backup: {ex.Message}"), targetBackupPath);
         }
 
         if (backup is null)
-            return new BcdEditRestoreResult(false, false, "BCD backup file was empty or invalid.", targetBackupPath);
+            return new BcdEditRestoreResult(false, false, UiText.Pick("Açılış ayarı yedeği boş ya da bozuk.", "BCD backup file was empty or invalid."), targetBackupPath);
 
         var errors = new List<string>();
         RestoreSingleFlag(env, "testsigning", backup.TestSigningPrevious, errors);
@@ -577,9 +578,9 @@ public static class AntiCheatReadinessAuditor
         RestoreSingleFlag(env, "debug", backup.DebugPrevious, errors);
 
         if (errors.Count > 0)
-            return new BcdEditRestoreResult(false, false, $"Failed to restore BCD backup: {string.Join("; ", errors)}", targetBackupPath);
+            return new BcdEditRestoreResult(false, false, UiText.Pick($"Açılış ayarları geri alınamadı: {string.Join("; ", errors)}", $"Failed to restore BCD backup: {string.Join("; ", errors)}"), targetBackupPath);
 
-        return new BcdEditRestoreResult(true, true, "BCD configuration restored from JSON backup. Reboot required.", targetBackupPath);
+        return new BcdEditRestoreResult(true, true, UiText.Pick("Açılış ayarları eski haline döndü. Geçerli olması için bilgisayarı yeniden başlat.", "BCD configuration restored from JSON backup. Reboot required."), targetBackupPath);
     }
 
     public static bool IsMicrosoftSubject(string? subject)

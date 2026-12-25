@@ -436,7 +436,7 @@ public static partial class CheatRemnantCleaner
             }
             catch (Exception ex)
             {
-                return new ServiceRemovalResult(false, serviceName, $"sc delete failed ({deleteRes.StdErr.Trim()}); registry fallback failed: {ex.Message}", regPath);
+                return new ServiceRemovalResult(false, serviceName, UiText.Pick($"Hizmet silinemedi ({deleteRes.StdErr.Trim()}): {ex.Message}", $"sc delete failed ({deleteRes.StdErr.Trim()}); registry fallback failed: {ex.Message}"), regPath);
             }
         }
 

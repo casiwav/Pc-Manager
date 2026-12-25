@@ -510,12 +510,12 @@ internal sealed class PersistenceAndHijackCleaner
         }
         catch (Exception ex)
         {
-            return new PersistenceRestoreResult(false, cleaned, $"Failed to connect to root\\subscription: {ex.Message}", backupPath);
+            return new PersistenceRestoreResult(false, cleaned, UiText.Pick($"WMI kayıtlarına ulaşılamadı: {ex.Message}", $"Failed to connect to root\\subscription: {ex.Message}"), backupPath);
         }
 
         return errors.Count == 0
             ? new PersistenceRestoreResult(true, cleaned, UiText.Pick($"{cleaned} WMI kaydı silindi.", $"Removed {cleaned} WMI subscription object(s)."), backupPath)
-            : new PersistenceRestoreResult(cleaned > 0, cleaned, $"Removed {cleaned}/{entries.Count}. Errors: {string.Join("; ", errors)}", backupPath);
+            : new PersistenceRestoreResult(cleaned > 0, cleaned, UiText.Pick($"{entries.Count} kayıttan {cleaned} tanesi silindi. Hatalar: {string.Join("; ", errors)}", $"Removed {cleaned}/{entries.Count}. Errors: {string.Join("; ", errors)}"), backupPath);
     }
 
     internal IReadOnlyList<WinlogonHijackEntry> DetectWinlogonHijacks()
@@ -577,7 +577,7 @@ internal sealed class PersistenceAndHijackCleaner
                     subKey,
                     dlls?.Trim() ?? string.Empty,
                     loadFlag,
-                    "AppInit_DLLs injection vector is configured."));
+                    UiText.Pick("AppInit_DLLs ayarı, her programa bir DLL yüklüyor.", "AppInit_DLLs injection vector is configured.")));
             }
         }
 
@@ -604,7 +604,7 @@ internal sealed class PersistenceAndHijackCleaner
                             baseSubKey,
                             valueName,
                             val.Trim(),
-                            $"{browser} policy '{valueName}' is set and may enforce unwanted extensions, proxy, or startup URL."));
+                            UiText.Pick($"{browser} için '{valueName}' ilkesi ayarlı; istenmeyen bir uzantıyı, vekil sunucuyu ya da açılış sayfasını dayatıyor olabilir.", $"{browser} policy '{valueName}' is set and may enforce unwanted extensions, proxy, or startup URL.")));
                     }
                 }
 

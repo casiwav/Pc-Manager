@@ -468,14 +468,14 @@ internal sealed partial class PerformanceOptimizer
         {
             // The backup stays so the restore can be tried again.
             return new(false, notes.Count > 0
-                ? $"Only part of the baseline was restored ({string.Join(", ", notes)})."
-                : "Could not restore previous settings.");
+                ? UiText.Pick($"Eski ayarların yalnızca bir kısmı geri yüklendi ({string.Join(", ", notes)}).", $"Only part of the baseline was restored ({string.Join(", ", notes)}).")
+                : UiText.Pick("Eski ayarlar geri yüklenemedi.", "Could not restore previous settings."));
         }
 
         RetireBackup();
         return new(true, notes.Count > 0
-            ? $"Previous baseline restored ({string.Join(", ", notes)})."
-            : "Nothing had been changed, so there was nothing to restore.");
+            ? UiText.Pick($"Eski ayarlar geri yüklendi ({string.Join(", ", notes)}).", $"Previous baseline restored ({string.Join(", ", notes)}).")
+            : UiText.Pick("Değiştirilmiş bir ayar yoktu, geri yüklenecek bir şey de yok.", "Nothing had been changed, so there was nothing to restore."));
     }
 
     // Kept beside the backup for reference; the next change captures a fresh baseline.
