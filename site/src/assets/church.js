@@ -234,8 +234,9 @@ const PANES = [[.95, .97, 1], [.06, .73, .51], [.94, .27, .27], [.23, .51, .96],
 // The plates of the disk lean (relics.py): the line they turn round, and how far from it the screws of the hub reach
 const AXLES = { disk: [-.3946, -.2419, .8864, .28] };
 // where the camera stands at each stop: x, height, distance into the nave, turn, tilt
-const POSES = { hero: [0, 1.75, 2.5, 0, .125], app: [0, 2.1, 9, 0, .16], shield: [.25, 1.7, 16, .05, .06], disk: [-.25, 1.7, 24, -.05, .06], arrows: [.25, 1.7, 32, .05, .06], fan: [-.25, 1.7, 40, -.05, .06], rose: [.25, 1.8, 48, .04, .08],
-  zero: [0, 2.0, 55, 0, .10], hourglass: [-.2, 1.7, 60, -.04, .05], end: [0, 1.9, 63.5, 0, .4] };
+// Columns stand every 6 steps. A piece hangs about 4.6 in front of the camera, so stops at 4 more than a multiple of 6 put it in the middle between two columns.
+const POSES = { hero: [0, 1.75, 2.5, 0, .125], app: [0, 2.1, 9, 0, .16], shield: [.25, 1.7, 22, .05, .06], disk: [-.25, 1.7, 28, -.05, .06], arrows: [.25, 1.7, 34, .05, .06], fan: [-.25, 1.7, 40, -.05, .06], rose: [.25, 1.8, 46, .04, .08],
+  zero: [0, 2.0, 52, 0, .10], hourglass: [-.2, 1.7, 58, -.04, .05], end: [0, 1.9, 63.5, 0, .4] };
 
 function camera(pose, aspect) {
   const [x, y, d, yaw, pitch] = pose, fov = aspect > 1 ? .90 : 1.16, f = 1/Math.tan(fov/2), n = .08, r = 140, cy = Math.cos(yaw), sy = Math.sin(yaw), cp = Math.cos(pitch), sp = Math.sin(pitch), z = -d;
