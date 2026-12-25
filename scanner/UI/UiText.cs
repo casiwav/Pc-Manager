@@ -19,6 +19,9 @@ internal static class UiText
     private static readonly System.Globalization.NumberFormatInfo TurkishCounts =
         new() { NumberGroupSeparator = ".", NumberDecimalSeparator = "," };
 
+    /// <summary>Separators of the app's language, whatever language Windows uses.</summary>
+    internal static System.Globalization.NumberFormatInfo Numbers => IsEn ? EnglishCounts : TurkishCounts;
+
     /// <summary>A whole number grouped the way the app's language writes it, whatever language Windows uses.</summary>
-    internal static string Count(long value) => value.ToString("N0", IsEn ? EnglishCounts : TurkishCounts);
+    internal static string Count(long value) => value.ToString("N0", Numbers);
 }
