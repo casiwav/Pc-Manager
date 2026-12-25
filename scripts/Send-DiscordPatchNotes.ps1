@@ -32,35 +32,6 @@ $releasePageUrl = "$RepoUrl/releases/tag/$trimmedTag"
 $setupDownloadUrl = "$RepoUrl/releases/download/$trimmedTag/Fosheptic-Setup-$cleanVersion.exe"
 $shaUrl = "$RepoUrl/releases/download/$trimmedTag/SHA256SUMS.txt"
 
-function Get-ChangelogSection {
-    param([string]$TargetTag)
-
-    $repoRoot = Split-Path -Parent $PSScriptRoot
-    $changelogPath = Join-Path $repoRoot "CHANGELOG.md"
-    if (-not (Test-Path $changelogPath)) { return $null }
-
-    $lines = Get-Content -Path $changelogPath -Encoding UTF8
-    $escapedTag = [regex]::Escape($TargetTag)
-    $startIdx = -1
-    for ($i = 0; $i -lt $lines.Count; $i++) {
-        if ($lines[$i] -match "^\s*##\s*\[?$escapedTag\]?\b") {
-            $startIdx = $i + 1
-            break
-        }
-    }
-    if ($startIdx -lt 0) { return $null }
-
-    $sectionLines = New-Object System.Collections.Generic.List[string]
-    for ($j = $startIdx; $j -lt $lines.Count; $j++) {
-        if ($lines[$j] -match "^\s*##\s+") { break }
-        $sectionLines.Add($lines[$j])
-    }
-
-    $text = ($sectionLines -join "`n").Trim()
-    if ([string]::IsNullOrWhiteSpace($text)) { return $null }
-    return $text
-}
-
 function Get-AutoChangelogLines {
     param([string]$TargetTag)
 
@@ -101,7 +72,7 @@ function Format-PatchNotesBody {
         return $NotesOverride.Trim()
     }
 
-    $changelogSection = Get-ChangelogSection -TargetTag $Tag
+    $changelogSection = & (Join-Path $PSScriptRoot "Get-ReleaseNotes.ps1") -Tag $Tag
     if (-not [string]::IsNullOrWhiteSpace($changelogSection)) {
         return $changelogSection
     }
