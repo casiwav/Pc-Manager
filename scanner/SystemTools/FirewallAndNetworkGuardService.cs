@@ -14,7 +14,10 @@ internal sealed record FirewallRuleEntry(
     string Direction,
     string Action,
     string Program,
-    bool Enabled);
+    bool Enabled)
+{
+    public string DirectionText => Direction == "In" ? UiText.Pick("Gelen", "Incoming") : UiText.Pick("Giden", "Outgoing");
+}
 
 /// <summary>Raw values of an INetFwRule; numbers instead of netsh's translated labels.</summary>
 internal sealed record FirewallComRule(

@@ -191,8 +191,8 @@ public sealed class BootAndDiskBenchmarkService
         }
 
         var secText = bootDuration.HasValue
-            ? $"{(bootDuration.Value / 1000.0).ToString("0.0", CultureInfo.InvariantCulture)}s"
-            : "unknown";
+            ? ShellHelpers.FormatDuration(bootDuration.Value)
+            : UiText.Pick("bilinmiyor", "unknown");
         var summary = UiText.Pick($"Son açılış: {secText} (ana bölüm {mainPath ?? 0} ms, sonrası {postBoot ?? 0} ms); açılışı yavaşlatan öğe: {orderedSlowApps.Count}.", $"Last boot: {secText} (main path {mainPath ?? 0} ms, post-boot {postBoot ?? 0} ms); {orderedSlowApps.Count} slow startup item(s).");
 
         return new BootPerformanceReport(
