@@ -730,6 +730,7 @@ public partial class ScanWindow : Window
         TierOsBadge.Text = $"{UiText.Pick("Windows OS", "Windows OS")}: {_activeTriage.WindowsOsCount}";
         TierTrustedBadge.Text = $"{UiText.Pick("Güvenilir 3. Parti", "Trusted 3rd-Party")}: {_activeTriage.TrustedThirdPartyCount}";
         TierUnsignedBadge.Text = $"{UiText.Pick("İmzasız", "Unsigned")}: {_activeTriage.UnsignedSoftwareCount}";
+        TierNotCheckedBadge.Text = $"{UiText.Pick("Kontrol edilmedi", "Not checked")}: {_activeTriage.NotCheckedCount}";
         TierUtilityBadge.Text = $"{UiText.Pick("Sistem Aracı", "System Tool")}: {_activeTriage.SystemUtilityCount}";
         TierSuspiciousBadge.Text = $"{UiText.Pick("Şüpheli", "Suspicious")}: {_activeTriage.SuspiciousCount}";
 
@@ -996,13 +997,14 @@ public partial class ScanWindow : Window
 
         if (_activeTriage is null) return;
         var total = _activeTriage.WindowsOsCount + _activeTriage.TrustedThirdPartyCount +
-                    _activeTriage.UnsignedSoftwareCount + _activeTriage.SystemUtilityCount + _activeTriage.SuspiciousCount;
+                    _activeTriage.UnsignedSoftwareCount + _activeTriage.SystemUtilityCount + _activeTriage.SuspiciousCount + _activeTriage.NotCheckedCount;
         if (total <= 0)
         {
             ColTierOs.Width = new GridLength(1, GridUnitType.Star);
             ColTierTrusted.Width = new GridLength(0, GridUnitType.Star);
             ColTierUnsigned.Width = new GridLength(0, GridUnitType.Star);
             ColTierUtility.Width = new GridLength(0, GridUnitType.Star);
+            ColTierNotChecked.Width = new GridLength(0, GridUnitType.Star);
             ColTierSuspicious.Width = new GridLength(0, GridUnitType.Star);
         }
         else
@@ -1010,6 +1012,7 @@ public partial class ScanWindow : Window
             ColTierOs.Width = new GridLength(_activeTriage.WindowsOsCount, GridUnitType.Star);
             ColTierTrusted.Width = new GridLength(_activeTriage.TrustedThirdPartyCount, GridUnitType.Star);
             ColTierUnsigned.Width = new GridLength(_activeTriage.UnsignedSoftwareCount, GridUnitType.Star);
+            ColTierNotChecked.Width = new GridLength(_activeTriage.NotCheckedCount, GridUnitType.Star);
             ColTierUtility.Width = new GridLength(_activeTriage.SystemUtilityCount, GridUnitType.Star);
             ColTierSuspicious.Width = new GridLength(_activeTriage.SuspiciousCount, GridUnitType.Star);
         }

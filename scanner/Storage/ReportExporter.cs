@@ -127,6 +127,7 @@ internal static class ReportExporter
         sb.AppendLine($"<div class=\"kpi\"><div class=\"muted\">{(tr ? "Doğrulanmış OS" : "Verified Windows OS")}</div><div class=\"kpi-val\">{triage.WindowsOsCount}</div></div>");
         sb.AppendLine($"<div class=\"kpi\"><div class=\"muted\">{(tr ? "Güvenilir 3. Parti" : "Trusted 3rd-Party")}</div><div class=\"kpi-val\">{triage.TrustedThirdPartyCount}</div></div>");
         sb.AppendLine($"<div class=\"kpi\"><div class=\"muted\">{(tr ? "İmzasız / Araç" : "Unsigned / Utilities")}</div><div class=\"kpi-val\">{triage.UnsignedSoftwareCount + triage.SystemUtilityCount}</div></div>");
+        sb.AppendLine($"<div class=\"kpi\"><div class=\"muted\">{(tr ? "Kontrol Edilmedi" : "Not Checked")}</div><div class=\"kpi-val\">{triage.NotCheckedCount}</div></div>");
         sb.AppendLine($"<div class=\"kpi\"><div class=\"muted\">{(tr ? "Şüpheli / Anomali" : "Suspicious Findings")}</div><div class=\"kpi-val\">{triage.SuspiciousFindings.Count}</div></div>");
         sb.AppendLine($"<div class=\"kpi\"><div class=\"muted\">{(tr ? "Toplayıcılar" : "Collectors")}</div><div class=\"kpi-val\">{record.AssessedCollectors}/{record.TotalCollectors}</div></div>");
         sb.AppendLine("</div>");
@@ -212,7 +213,7 @@ internal static class ReportExporter
         sb.AppendLine($"- **{(tr ? "Tarih" : "Timestamp")}:** {record.CreatedAt.ToLocalTime():yyyy-MM-dd HH:mm:ss}");
         sb.AppendLine($"- **{(tr ? "Süre" : "Duration")}:** {Math.Round(record.DurationMs / 1000.0, 2).ToString(CultureInfo.InvariantCulture)}s");
         sb.AppendLine($"- **{(tr ? "Karar" : "Verdict")}:** **{ShellHelpers.LocalizeVerdictTitle(triage.VerdictLabel, tr)}** (`{triage.RiskScore}/100`)");
-        sb.AppendLine($"- **{(tr ? "Sınıflandırma" : "Classification Breakdown")}:** {triage.WindowsOsCount} OS | {triage.TrustedThirdPartyCount} {(tr ? "Güvenilir 3. Parti" : "Trusted 3rd-Party")} | {triage.UnsignedSoftwareCount} {(tr ? "İmzasız" : "Unsigned")} | {triage.SystemUtilityCount} {(tr ? "Araç" : "Utilities")} | {triage.SuspiciousCount} {(tr ? "Şüpheli" : "Suspicious")}");
+        sb.AppendLine($"- **{(tr ? "Sınıflandırma" : "Classification Breakdown")}:** {triage.WindowsOsCount} OS | {triage.TrustedThirdPartyCount} {(tr ? "Güvenilir 3. Parti" : "Trusted 3rd-Party")} | {triage.UnsignedSoftwareCount} {(tr ? "İmzasız" : "Unsigned")} | {triage.NotCheckedCount} {(tr ? "Kontrol edilmedi" : "Not checked")} | {triage.SystemUtilityCount} {(tr ? "Araç" : "Utilities")} | {triage.SuspiciousCount} {(tr ? "Şüpheli" : "Suspicious")}");
         sb.AppendLine($"- **{(tr ? "Özet" : "Summary")}:** {scrub(ShellHelpers.LocalizeVerdictSummary(triage.VerdictSummary, record.EvidenceCount, triage.SuspiciousCount, tr))}");
         sb.AppendLine();
 

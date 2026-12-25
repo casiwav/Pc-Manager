@@ -774,12 +774,14 @@
                                                             <ColumnDefinition x:Name="ColTierUnsigned" Width="0*" />
                                                             <ColumnDefinition x:Name="ColTierUtility" Width="0*" />
                                                             <ColumnDefinition x:Name="ColTierSuspicious" Width="0*" />
+                                                            <ColumnDefinition x:Name="ColTierNotChecked" Width="0*" />
                                                         </Grid.ColumnDefinitions>
                                                         <Border Grid.Column="0" Background="#737373" />
                                                         <Border Grid.Column="1" Background="#E4E4E7" />
                                                         <Border Grid.Column="2" Background="#FBBF24" />
                                                         <Border Grid.Column="3" Background="#D4D4D8" />
                                                         <Border Grid.Column="4" Background="#F87171" />
+                                                        <Border Grid.Column="5" Background="#2C2C30" />
                                                     </Grid>
                                                 </Border>
 
@@ -796,8 +798,11 @@
                                                     <Border Background="#161618" BorderBrush="#2C2C30" BorderThickness="1" CornerRadius="6" Padding="8,3" Margin="0,0,6,4">
                                                         <TextBlock x:Name="TierUtilityBadge" Text="System Tool: 0" FontSize="10.5" FontFamily="Consolas" Foreground="#E4E4E7" />
                                                     </Border>
-                                                    <Border Background="#2B1115" BorderBrush="#6B222A" BorderThickness="1" CornerRadius="6" Padding="8,3" Margin="0,0,0,4">
+                                                    <Border Background="#2B1115" BorderBrush="#6B222A" BorderThickness="1" CornerRadius="6" Padding="8,3" Margin="0,0,6,4">
                                                         <TextBlock x:Name="TierSuspiciousBadge" Text="Suspicious: 0" FontSize="10.5" FontFamily="Consolas" Foreground="#FCA5A5" />
+                                                    </Border>
+                                                    <Border Background="#141416" BorderBrush="#2C2C30" BorderThickness="1" CornerRadius="6" Padding="8,3" Margin="0,0,0,4">
+                                                        <TextBlock x:Name="TierNotCheckedBadge" Text="Not checked: 0" FontSize="10.5" FontFamily="Consolas" Foreground="#A3A3A3" />
                                                     </Border>
                                                 </WrapPanel>
                                             </StackPanel>

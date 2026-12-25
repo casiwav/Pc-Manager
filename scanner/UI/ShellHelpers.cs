@@ -306,6 +306,7 @@ internal static class ShellHelpers
             "windowsos" or "ossystem" or "os_system" or "windows" => (UiText.Pick("Windows / OS", "Verified Windows OS"), BrushOf("#141416"), BrushOf("#2C2C30"), BrushOf("#A3A3A3")),
             "trustedthirdparty" or "trustedvendor" or "trusted_vendor" or "trusted" => (UiText.Pick("Güvenilir 3. Parti", "Trusted 3rd-Party"), BrushOf("#161618"), BrushOf("#323236"), BrushOf("#F4F4F5")),
             "unsignedsoftware" or "unsigned_software" or "unsigned" => (UiText.Pick("İmzasız", "Unsigned"), BrushOf("#291E0A"), BrushOf("#614312"), BrushOf("#FCD34D")),
+            "notchecked" => (UiText.Pick("Kontrol edilmedi", "Not checked"), BrushOf("#141416"), BrushOf("#323236"), BrushOf("#A3A3A3")),
             "systemutility" or "system_utility" or "utility" => (UiText.Pick("Sistem Aracı", "System Tool"), BrushOf("#161618"), BrushOf("#2C2C30"), BrushOf("#E4E4E7")),
             "suspicious" or "anomalous" => (UiText.Pick("Şüpheli / Anomali", "Suspicious"), BrushOf("#2B1115"), BrushOf("#6B222A"), BrushOf("#FCA5A5")),
             _ => (UiText.Pick("Bilinmiyor", "Unknown"), BrushOf("#141416"), BrushOf("#323236"), BrushOf("#D4D4D4"))
