@@ -10,6 +10,10 @@ on:
         description: "Release version tag (e.g. v1.0.0)"
         required: true
         type: string
+      announce:
+        description: "Announce it on Discord too (a pushed tag always does)"
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -123,6 +127,7 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ steps.meta.outputs.tag }}
+          target_commitish: ${{ github.sha }}
           name: Fosheptic ${{ steps.meta.outputs.tag }}
           body_path: artifacts/release-page.md
           draft: false
@@ -133,6 +138,7 @@ jobs:
             installer/SETUP_README.md
 
       - name: Notify Discord Patch Notes
+        if: github.event_name == 'push' || inputs.announce
         shell: pwsh
         env:
           DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
