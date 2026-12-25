@@ -270,6 +270,7 @@ internal sealed partial record EvidenceAnalysis(
 
         AddModifiedBinaryIndicators(report.Evidence, modifiedBinaries, indicators);
         AddRecycledProgramIndicator(report.Evidence, recycledPrograms, indicators);
+        FoldRoutineNotices(report.Evidence, indicators);
 
         if (advanced)
         {
@@ -304,6 +305,35 @@ internal sealed partial record EvidenceAnalysis(
             summary = $"{indicators.Count} informational {(indicators.Count == 1 ? "notice was" : "notices were")} recorded (such as system utilities or unsigned user software); no confirmed tamper anomalies were found.";
         }
         return new(advanced ? "1.2" : "1.0", overall, title, summary, [.. indicators], coverage, assessed, total);
+    }
+
+    // Updates, setups and developer tools leave dozens of these at a time, and each says the same.
+    private static readonly Dictionary<string, (string Title, string Text)> RoutineNotices = new()
+    {
+        ["temp-executable-artifact"] = ("Programs in the temporary folder",
+            "{0} programs or modules are in the temporary folder, for example {1}. Setups and updates often unpack files there."),
+        ["usn-binary-deleted"] = ("Program files deleted or renamed",
+            "{0} program files were deleted or renamed, for example {1}. Updates and cleaning do this every day."),
+        ["dps-memory-trace"] = ("Programs Windows remembers running",
+            "Windows still remembers {0} programs that ran, for example {1}. This is normal and says nothing bad about them.")
+    };
+
+    private static void FoldRoutineNotices(Evidence[] evidence, List<EvidenceIndicator> indicators)
+    {
+        foreach (var (code, (title, text)) in RoutineNotices)
+        {
+            var same = indicators.Where(i => i.Code == code).ToList();
+            if (same.Count < 2) continue;
+            var records = same.SelectMany(i => i.EvidenceIndexes).ToArray();
+            var at = indicators.IndexOf(same[0]);
+            indicators.RemoveAll(i => i.Code == code);
+            indicators.Insert(at, same[0] with
+            {
+                Title = title,
+                Description = string.Format(System.Globalization.CultureInfo.InvariantCulture, text, records.Length, evidence[records[0]].Name),
+                EvidenceIndexes = records
+            });
+        }
     }
 
     // Emptying a folder can put dozens of programs in the Recycle Bin; one notice is enough.

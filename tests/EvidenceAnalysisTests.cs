@@ -27,6 +27,23 @@ public sealed class EvidenceAnalysisTests
         Assert.Contains(analysis.Indicators, i => i.Code != "unsigned-binary-review" && i.EvidenceIndexes.Contains(2));
     }
 
+    [Theory]
+    [InlineData("download-history", "executable-download", "temp-executable-artifact")]
+    [InlineData("windows-usn", "file-deleted", "usn-binary-deleted")]
+    [InlineData("windows-processes", "dps-memory-trace", "dps-memory-trace")]
+    public void Everyday_traces_are_one_note_per_kind(string source, string value, string code)
+    {
+        var files = Enumerable.Range(1, 40).Select(n => new Evidence(source, "collected", value) { Name = $"file{n}.exe", Provenance = "windows-temp-folder" });
+
+        var note = Assert.Single(EvidenceAnalysis.Create(Report([.. files])).Indicators, i => i.Code == code);
+
+        Assert.Equal(Enumerable.Range(0, 40), note.EvidenceIndexes);
+        Assert.Contains("40", note.Description);
+        Assert.Contains("file1.exe", note.Description);
+        Assert.NotEqual(note.Description, FindingText.ToTurkish(note.Description));
+        Assert.NotEqual(note.Title, FindingText.ToTurkish(note.Title));
+    }
+
     [Fact]
     public void ReviewIndicatorsAreLinkedToEvidenceAndRespectSeverity()
     {
