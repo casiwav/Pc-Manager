@@ -17,7 +17,7 @@ public partial class ScanWindow
     private readonly AppCacheCleaner _appCacheCleaner = new();
     private readonly PrivacyAndHostsManager _privacyManager = new();
     private readonly BaselineManager _baselineManager = new();
-    private readonly LocalAllowlistStore _allowlistStore = new();
+    internal LocalAllowlistStore AllowlistStore { get; set; } = new();
 
     private IReadOnlyList<LiveNetConnVm> _allLiveNet = [];
     private IReadOnlyList<KernelDriverVm> _allDrivers = [];
@@ -161,9 +161,16 @@ public partial class ScanWindow
 
     private void RefreshAllowlistGrid()
     {
-        var rules = _allowlistStore.LoadRules().Select(AllowlistRuleVm.From).ToList();
+        var rules = AllowlistStore.LoadRules().Select(AllowlistRuleVm.From).ToList();
         AllowlistGrid.ItemsSource = rules;
         AllowlistCountTitle.Say($"YEREL İZİN LİSTESİ ({rules.Count} KURAL)", $"LOCAL ALLOWLIST ({rules.Count} RULES)");
+    }
+
+    /// <summary>The scan on screen is judged again, so what was just allowed leaves the findings at once.</summary>
+    private void OnAllowlistChanged()
+    {
+        RefreshAllowlistGrid();
+        if (_activeRecord is not null) BindScanRecord(_activeRecord);
     }
 
     private void AddToAllowlist(string? sha256, string? path, string? note)
@@ -172,15 +179,15 @@ public partial class ScanWindow
         {
             if (!string.IsNullOrWhiteSpace(sha256) && sha256 != "—")
             {
-                _allowlistStore.AddRule(AllowlistRuleKind.Sha256, sha256.Trim(), note);
+                AllowlistStore.AddRule(AllowlistRuleKind.Sha256, sha256.Trim(), note);
             }
             else if (!string.IsNullOrWhiteSpace(path) && path != "—")
             {
-                _allowlistStore.AddRule(AllowlistRuleKind.PathPrefix, path.Trim(), note);
+                AllowlistStore.AddRule(AllowlistRuleKind.PathPrefix, path.Trim(), note);
             }
             else
             {
-                ShowToast(UiText.Pick("İzin listesine eklenecek hash veya dosya yolu yok.", "No SHA-256 or path available to allowlist."));
+                ShowToast(UiText.Pick("Bu kaydın bir dosyası yok, izin listesine eklenemez.", "This record has no file, so it cannot be put on the allowlist."));
                 return;
             }
         }
@@ -190,7 +197,7 @@ public partial class ScanWindow
             return;
         }
 
-        RefreshAllowlistGrid();
+        OnAllowlistChanged();
         ShowToast(UiText.Pick("Yerel izin listesine eklendi.", "Added to local allowlist."));
     }
 
@@ -224,7 +231,7 @@ public partial class ScanWindow
     private void UpdateInspectorAllowlistButton()
     {
         if (_lastInspection is null) return;
-        var allowed = _allowlistStore.IsAllowed(_lastInspection.Sha256, _lastInspection.Signer, _lastInspection.FullPath);
+        var allowed = AllowlistStore.IsAllowed(_lastInspection.Sha256, _lastInspection.Signer, _lastInspection.FullPath);
         BtnInspAllowlist.Content = allowed
             ? UiText.Pick("İzin Listesinde ✓", "Allowlisted ✓")
             : UiText.Pick("İzin Listesine Ekle", "Allowlist This File");
@@ -237,9 +244,9 @@ public partial class ScanWindow
             ShowToast(UiText.Pick("Kaldırmak için bir kural seçin.", "Select an allowlist rule to remove."));
             return;
         }
-        if (_allowlistStore.RemoveRule(rule.Id))
+        if (AllowlistStore.RemoveRule(rule.Id))
         {
-            RefreshAllowlistGrid();
+            OnAllowlistChanged();
             ShowToast(UiText.Pick("Kural izin listesinden kaldırıldı.", "Rule removed from allowlist."));
         }
     }
@@ -317,12 +324,7 @@ public partial class ScanWindow
         IEnumerable<LiveNetConnVm> pool = _allLiveNet;
         if (!string.IsNullOrWhiteSpace(q))
         {
-            pool = pool.Where(c =>
-                c.ProcessName.Contains(q, StringComparison.OrdinalIgnoreCase) ||
-                c.LocalEndpoint.Contains(q, StringComparison.OrdinalIgnoreCase) ||
-                c.RemoteEndpoint.Contains(q, StringComparison.OrdinalIgnoreCase) ||
-                c.State.Contains(q, StringComparison.OrdinalIgnoreCase) ||
-                c.Protocol.Contains(q, StringComparison.OrdinalIgnoreCase));
+            pool = pool.Where(c => SmartTriage.ContainsWords(q, c.ProcessName, c.LocalEndpoint, c.RemoteEndpoint, c.State, c.Protocol));
         }
         var list = pool.ToList();
         LiveNetGrid.ItemsSource = list;
@@ -367,11 +369,7 @@ public partial class ScanWindow
         IEnumerable<KernelDriverVm> pool = _allDrivers;
         if (!string.IsNullOrWhiteSpace(q))
         {
-            pool = pool.Where(d =>
-                d.DriverName.Contains(q, StringComparison.OrdinalIgnoreCase) ||
-                d.Signer.Contains(q, StringComparison.OrdinalIgnoreCase) ||
-                d.NormalizedPath.Contains(q, StringComparison.OrdinalIgnoreCase) ||
-                d.StatusLabel.Contains(q, StringComparison.OrdinalIgnoreCase));
+            pool = pool.Where(d => SmartTriage.ContainsWords(q, d.DriverName, d.Signer, d.NormalizedPath, d.StatusLabel));
         }
         var list = pool.ToList();
         DriversGrid.ItemsSource = list;
@@ -445,10 +443,7 @@ public partial class ScanWindow
         IEnumerable<ProcessTreeRowVm> pool = _allProcTree;
         if (!string.IsNullOrWhiteSpace(q))
         {
-            pool = pool.Where(p =>
-                p.IndentedName.Contains(q, StringComparison.OrdinalIgnoreCase) ||
-                p.ExecutablePath.Contains(q, StringComparison.OrdinalIgnoreCase) ||
-                p.Pid.ToString(CultureInfo.InvariantCulture).Contains(q, StringComparison.OrdinalIgnoreCase));
+            pool = pool.Where(p => SmartTriage.ContainsWords(q, p.IndentedName, p.ExecutablePath, p.Pid.ToString(CultureInfo.InvariantCulture)));
         }
         var list = pool.ToList();
         ProcTreeGrid.ItemsSource = list;

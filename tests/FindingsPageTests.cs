@@ -94,6 +94,36 @@ public sealed class FindingsPageTests
         });
     }
 
+    [Fact]
+    public void An_allowed_file_leaves_the_findings_at_once_and_comes_back_when_the_rule_goes()
+    {
+        WpfHost.Run(() =>
+        {
+            var folder = Directory.CreateTempSubdirectory("fosheptic-test-");
+            var window = new ScanWindow { AllowlistStore = new LocalAllowlistStore(Path.Combine(folder.FullName, "allowlist.json")) };
+            try
+            {
+                Show(window, Record(new Evidence("user-files", "collected", "executable")
+                {
+                    Name = "my-tool.exe", FullPath = @"C:\Users\someone\AppData\Local\Temp\my-tool.exe", Signature = "unsigned", LocationClass = "temporary"
+                }));
+                var findings = (DataGrid)window.FindName("FindingsGrid")!;
+                findings.SelectedItem = Assert.Single(findings.Items.Cast<FindingRowVm>());
+
+                void Call(string handler) => typeof(ScanWindow).GetMethod(handler, BindingFlags.Instance | BindingFlags.NonPublic)!
+                    .Invoke(window, [window, new System.Windows.RoutedEventArgs()]);
+                Call("OnAllowlistSelectedFindingClick");
+                Assert.Empty(findings.Items);
+
+                var rules = (DataGrid)window.FindName("AllowlistGrid")!;
+                rules.SelectedItem = Assert.Single(rules.Items.Cast<AllowlistRuleVm>());
+                Call("OnRemoveAllowlistRuleClick");
+                Assert.Single(findings.Items);
+            }
+            finally { window.Close(); folder.Delete(recursive: true); }
+        });
+    }
+
     private static void Show(ScanWindow window, StoredScanRecord record) =>
         typeof(ScanWindow).GetMethod("BindScanRecord", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(window, [record]);
 }

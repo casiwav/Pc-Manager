@@ -619,6 +619,13 @@ internal static partial class SmartTriage
         return MultiWhitespaceRegex().Replace(sb.ToString(), " ").Trim();
     }
 
+    /// <summary>True when every word of the query is in one of the texts, whatever the case and Turkish letters.</summary>
+    internal static bool ContainsWords(string query, params string?[] texts)
+    {
+        var all = string.Join('\n', texts.Select(NormalizeSearchText));
+        return NormalizeSearchText(query).Split(' ', StringSplitOptions.RemoveEmptyEntries).All(w => all.Contains(w, StringComparison.Ordinal));
+    }
+
     internal static SearchMatchResult? FuzzyMatch(string? haystackRaw, string? queryRaw, bool fuzzy = true)
     {
         var qStr = (queryRaw ?? string.Empty).Trim();
@@ -1552,7 +1559,8 @@ internal static partial class SmartTriage
         bool fuzzy = true,
         bool hideOsNoise = false,
         bool deduplicate = false,
-        bool onlyWithPath = false)
+        bool onlyWithPath = false,
+        Func<EvidenceRow, string>? shown = null)
     {
         IEnumerable<EvidenceRow> pool = triage.AllRows;
         if (!string.IsNullOrWhiteSpace(sourceFilter) && !string.Equals(sourceFilter, "ALL", StringComparison.OrdinalIgnoreCase))
@@ -1574,7 +1582,7 @@ internal static partial class SmartTriage
                     r.ClassificationLabel, r.ClassificationReason, r.Publisher,
                     r.Item.Value, r.ValueLabel, r.Item.RelatedName,
                     r.Item.LocationClass, r.ProvenanceLabel, r.SignatureLabel,
-                    r.Extension, r.Item.Sha256);
+                    r.Extension, r.Item.Sha256, r.Item.FullPath, shown?.Invoke(r));
                 var m = FuzzyMatch(blob, searchQuery, fuzzy);
                 if (m is not null) matched.Add((r, m.Score));
             }
@@ -1602,7 +1610,8 @@ internal static partial class SmartTriage
         bool fuzzy = true,
         bool hideOsNoise = false,
         bool deduplicate = false,
-        bool onlyWithPath = false)
+        bool onlyWithPath = false,
+        Func<TriageFindingItem, string>? shown = null)
     {
         IEnumerable<TriageFindingItem> pool = items;
         if (!string.IsNullOrWhiteSpace(extensionFilter) && !string.Equals(extensionFilter, "ALL", StringComparison.OrdinalIgnoreCase))
@@ -1620,7 +1629,7 @@ internal static partial class SmartTriage
                 var blob = string.Join(' ',
                     f.Title, f.WhyDangerous, f.ActionHint, f.DetailNote,
                     f.ClassificationLabel, f.ClassificationReason, f.Publisher,
-                    f.Path, f.SourceId, f.SourceLabel, f.Subcategory, f.Extension);
+                    f.Path, f.SourceId, f.SourceLabel, f.Subcategory, f.Extension, shown?.Invoke(f));
                 var m = FuzzyMatch(blob, searchQuery, fuzzy);
                 if (m is not null) matched.Add((f, m.Score));
             }

@@ -662,7 +662,7 @@ public partial class ScanWindow : Window
     private void BindScanRecord(StoredScanRecord record)
     {
         _activeRecord = record;
-        _activeTriage = SmartTriage.Evaluate(record.Report, record.Analysis);
+        _activeTriage = SmartTriage.Evaluate(record.Report, record.Analysis, AllowlistStore.LoadRules());
         _activeUsb = UsbForensics.Analyze(record.Report);
 
         OverviewEmptyStateCard.Visibility = Visibility.Collapsed;
@@ -1056,7 +1056,8 @@ public partial class ScanWindow : Window
             fuzzy: true,
             hideOsNoise: FindingsHideOsToggle.IsChecked == true,
             deduplicate: FindingsDedupToggle.IsChecked == true,
-            onlyWithPath: FindingsOnlyPathToggle.IsChecked == true);
+            onlyWithPath: FindingsOnlyPathToggle.IsChecked == true,
+            shown: FindingRowVm.ShownText);
 
         var indicators = FindingRowVm.IndicatorsOf(_activeTriage);
         var vms = filtered.Select(FindingRowVm.From).Concat(indicators.Where(ShowsIndicator)).ToList();
@@ -1206,7 +1207,8 @@ public partial class ScanWindow : Window
             fuzzy: true,
             hideOsNoise: EvidenceHideOsToggle.IsChecked == true,
             deduplicate: EvidenceDedupToggle.IsChecked == true,
-            onlyWithPath: EvidenceOnlyPathToggle.IsChecked == true);
+            onlyWithPath: EvidenceOnlyPathToggle.IsChecked == true,
+            shown: EvidenceRowVm.ShownText);
 
         var vms = filtered.Select(EvidenceRowVm.From).ToList();
         EvidenceGrid.ItemsSource = vms;

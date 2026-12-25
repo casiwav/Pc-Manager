@@ -147,6 +147,7 @@ internal static class UiLocalizer
         ("Reload HOSTS", "HOSTS Yenile"),
         ("Site to block, for example example.com", "Engellenecek site, örneğin ornek.com"),
         ("Block Site", "Siteyi Engelle"),
+        ("Search by name or publisher...", "Ada ya da yayıncıya göre ara..."),
         ("Remove Line", "Satırı Sil"),
         ("Save HOSTS (Auto-Backup)", "HOSTS Kaydet (Oto-Yedek)"),
         ("APP-AWARE CACHE CLEANER (BROWSERS & APPS)", "UYGULAMA ÖNBELLEK TEMİZLEYİCİ (TARAYICI & UYGULAMALAR)"),
