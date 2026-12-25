@@ -3,8 +3,9 @@
   Installs Fosheptic on a throwaway machine, opens every page, closes it and removes it again.
 
 .DESCRIPTION
-  Unit tests never open the real window. This does: it runs the installer, waits for the window, walks through all
-  pages with UI Automation, saves a picture of each one, and fails if the app dies, hangs or writes to its error log.
+  Unit tests never open the real window. This does: it runs the installer, waits for the window, runs a real scan, walks
+  through all pages in both languages with UI Automation, saves a picture of each one, applies the safe tweaks and puts
+  them back. It fails if the app dies, hangs, writes to its error log or leaves a setting changed.
   It changes the machine it runs on, so it refuses to start outside GitHub Actions.
 #>
 param(
@@ -48,6 +49,69 @@ function Select-Tab($Tab) {
     $Tab.GetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern).Select()
 }
 
+function Find-Button($Window, [string] $Id) {
+    $isIt = New-Object System.Windows.Automation.PropertyCondition ([System.Windows.Automation.AutomationElement]::AutomationIdProperty), $Id
+    $Window.FindFirst("Descendants", $isIt)
+}
+
+function Push-Button($Window, [string] $Id) {
+    $button = Find-Button $Window $Id
+    if (-not $button) { throw "The button '$Id' is not on the page." }
+    $button.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
+}
+
+function Wait-Button($Window, [string] $Id, [int] $Seconds) {
+    for ($i = 0; $i -lt $Seconds * 2; $i++) {
+        $button = Find-Button $Window $Id
+        if ($button -and $button.Current.IsEnabled -and -not $button.Current.IsOffscreen) { return }
+        Start-Sleep -Milliseconds 500
+    }
+    throw "'$Id' was not ready after $Seconds seconds."
+}
+
+# The settings the safe tweaks change, as text.
+function Get-Settings {
+    $keys = "HKLM:\SYSTEM\CurrentControlSet\Control\PriorityControl",
+        "HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Multimedia\SystemProfile",
+        "HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Multimedia\SystemProfile\Tasks\Games",
+        "HKLM:\SYSTEM\CurrentControlSet\Control\FileSystem", "HKLM:\SYSTEM\CurrentControlSet\Control\Session Manager\Memory Management",
+        "HKLM:\SYSTEM\CurrentControlSet\Control\GraphicsDrivers", "HKCU:\System\GameConfigStore", "HKCU:\Control Panel\Mouse",
+        "HKCU:\Control Panel\Desktop", "HKCU:\Control Panel\Desktop\WindowMetrics", "HKLM:\SOFTWARE\Microsoft\Windows\Dwm",
+        "HKLM:\SOFTWARE\Policies\Microsoft\Windows\Psched", "HKLM:\SYSTEM\CurrentControlSet\Control\Power",
+        "HKLM:\SYSTEM\CurrentControlSet\Control\Power\PowerThrottling", "HKLM:\SYSTEM\CurrentControlSet\Services\SysMain",
+        "HKLM:\SYSTEM\CurrentControlSet\Services\DiagTrack", "HKLM:\SYSTEM\CurrentControlSet\Services\dmwappushservice",
+        "HKCU:\Software\Microsoft\Windows\CurrentVersion\GameDVR"
+    foreach ($key in $keys) {
+        $item = Get-Item $key -ErrorAction SilentlyContinue
+        if ($item) { foreach ($name in $item.GetValueNames() | Sort-Object) { "$key\$name = $($item.GetValue($name))" } }
+    }
+    (& powercfg.exe /getactivescheme) -join ""
+}
+
+function Open-Pages($Window, [string] $Language) {
+    $number = 1
+    foreach ($hub in "NavOverview", "NavSecurityHub", "NavCleanHub", "NavUpdatesHub", "NavSystemHub", "NavThemeStudio") {
+        $main = Get-Tabs $Window $hub | Select-Object -First 1
+        if (-not $main) { throw "'$hub' is not in the menu." }
+        Select-Tab $main
+        Start-Sleep -Milliseconds 800
+        Assert-Alive $hub
+        $tabs = @(Get-Tabs $Window "Sub" | ForEach-Object { $_.Current.AutomationId } | Where-Object { $_ -match "^Sub(Sec|Clean|Upd|Sys)" })
+        if (-not $tabs) { Save-Picture ("{0}-{1:00}-{2}" -f $Language, $number++, $hub) }
+        foreach ($id in $tabs) {
+            $tab = Get-Tabs $Window $id | Select-Object -First 1
+            if (-not $tab) { continue }
+            Select-Tab $tab
+            Start-Sleep -Milliseconds 1000
+            Assert-Alive $id
+            Save-Picture ("{0}-{1:00}-{2}" -f $Language, $number++, $id)
+        }
+    }
+    $number--
+    Write-Host "Opened $number pages ($Language)."
+    if ($number -lt 25) { throw "Only $number pages were found; there should be about 30." }
+}
+
 function Assert-Alive([string] $Where) {
     $process = Get-Process FOSHEPTIC -ErrorAction SilentlyContinue
     if (-not $process) { throw "The app closed by itself on '$Where'." }
@@ -67,32 +131,46 @@ try {
     Assert-Alive "start"
     Save-Picture "00-start"
 
-    $number = 1
-    $pages = 0
-    foreach ($hub in "NavOverview", "NavSecurityHub", "NavCleanHub", "NavUpdatesHub", "NavSystemHub", "NavThemeStudio") {
-        $main = Get-Tabs $window $hub | Select-Object -First 1
-        if (-not $main) { throw "'$hub' is not in the menu." }
-        Select-Tab $main
-        Start-Sleep -Milliseconds 1500
-        Assert-Alive $hub
-        Save-Picture ("{0:00}-{1}" -f $number++, $hub)
-        $pages++
-        foreach ($id in @(Get-Tabs $window "Sub" | ForEach-Object { $_.Current.AutomationId } | Where-Object { $_ -match "^Sub(Sec|Clean|Upd|Sys)" })) {
-            $tab = Get-Tabs $window $id | Select-Object -First 1
-            if (-not $tab) { continue }
-            Select-Tab $tab
-            Start-Sleep -Milliseconds 1200
-            Assert-Alive $id
-            Save-Picture ("{0:00}-{1}" -f $number++, $id)
-            $pages++
-        }
-    }
-    Write-Host "Opened $pages pages."
-    if ($pages -lt 25) { throw "Only $pages pages were found; there should be about 30." }
+    Write-Host "Scanning"
+    Push-Button $window "RescanButton"
+    Wait-Button $window "BtnRescanConfirm" 10
+    Push-Button $window "BtnRescanConfirm"
+    Start-Sleep -Seconds 3
+    Wait-Button $window "RescanButton" 120
+    Assert-Alive "scan"
+
+    Open-Pages $window "en"
+    Push-Button $window "LangToggleButton"
+    Start-Sleep -Seconds 2
+    Open-Pages $window "tr"
+
+    Write-Host "Applying the safe tweaks"
+    $before = Get-Settings
+    Select-Tab (Get-Tabs $window "NavCleanHub" | Select-Object -First 1)
+    Start-Sleep -Milliseconds 800
+    Select-Tab (Get-Tabs $window "SubCleanTweaks" | Select-Object -First 1)
+    Wait-Button $window "BtnTweakSafePreset" 30
+    Push-Button $window "BtnTweakSafePreset"
+    Start-Sleep -Seconds 2
+    Wait-Button $window "BtnTweakSafePreset" 90
+    Assert-Alive "safe tweaks"
+    Save-Picture "tweaks-applied"
+    $applied = Get-Settings
+    if (-not (Compare-Object $before $applied)) { throw "The safe tweaks changed nothing." }
 
     & $app --exit | Out-Null
     for ($i = 0; $i -lt 40 -and (Get-Process FOSHEPTIC -ErrorAction SilentlyContinue); $i++) { Start-Sleep -Milliseconds 500 }
     if (Get-Process FOSHEPTIC -ErrorAction SilentlyContinue) { throw "The app did not close with --exit." }
+
+    $count = (Start-Process $app -ArgumentList "--undo-count" -PassThru -Wait).ExitCode
+    Write-Host "$count setting(s) can be put back."
+    if ($count -lt 1 -or $count -gt 200) { throw "The app does not know what it changed (code $count)." }
+    $undone = (Start-Process $app -ArgumentList "--undo-settings" -PassThru -Wait).ExitCode
+    if ($undone -ne 0) { throw "Putting the settings back ended with code $undone." }
+    $left = Compare-Object $before (Get-Settings)
+    if ($left) { $left | Format-Table -AutoSize -Wrap | Out-String | Write-Host; throw "Some settings did not go back." }
+    $count = (Start-Process $app -ArgumentList "--undo-count" -PassThru -Wait).ExitCode
+    if ($count -ne 0) { throw "$count setting(s) are still listed after everything was put back." }
 
     if (Test-Path $crashLog) { throw "The app wrote to its error log." }
 
@@ -100,9 +178,12 @@ try {
     if (-not $remove.WaitForExit(120000)) { throw "The uninstaller did not finish." }
     Start-Sleep -Seconds 3
     if (Test-Path $app) { throw "The uninstaller left the app behind." }
-    $task = & schtasks.exe /Query /TN FoshepticAutoStart 2>&1
-    if ($LASTEXITCODE -eq 0) { throw "The uninstaller left the autostart task behind: $task" }
-    Write-Host "Installed, opened, closed and removed without a problem."
+    if (Get-ScheduledTask -TaskName FoshepticAutoStart -ErrorAction SilentlyContinue) { throw "The uninstaller left the autostart task behind." }
+    Write-Host "Installed, scanned, opened, changed, put back, closed and removed without a problem."
+}
+catch {
+    Save-Picture "failed"
+    throw
 }
 finally {
     if (Test-Path $crashLog) {

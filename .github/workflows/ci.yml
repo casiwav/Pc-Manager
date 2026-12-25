@@ -44,9 +44,9 @@ jobs:
         run: ./scripts/Build-Release.ps1 -Version "99.0.0" -SkipTests -RequireInstaller
 
       # 99.0.0, so the app does not find a newer version of itself while it is being tested.
-      - name: Install, open every page, close and remove
+      - name: Install, scan, open every page, undo and remove
         shell: powershell
-        timeout-minutes: 8
+        timeout-minutes: 12
         run: ./scripts/Test-InstalledApp.ps1 -Setup (Get-ChildItem artifacts/release/Fosheptic-Setup-*.exe).FullName -Pictures smoke
 
       - name: Keep the pictures
