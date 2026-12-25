@@ -24,12 +24,17 @@ public sealed class SpokenTextTests
                 dns.Say("5 DNS sağlayıcı test edildi.", "Benchmarked 5 DNS provider(s).");
                 games.Say("Eski", "Old");
                 games.Text = @"C:\Windows";
+                // The usual order: "looking..." first, then the result a service put together
+                var updates = (TextBlock)window.FindName("SmartCareSummaryText")!;
+                updates.Say("Bakılıyor...", "Looking...");
+                updates.Text = UiText.Pick("21 uygulama bulundu.", "Found 21 apps.");
                 Assert.Equal("Benchmarked 5 DNS provider(s).", dns.Text);
 
                 UiText.Lang = "tr";
                 window.ApplyLanguage();
                 Assert.Equal("5 DNS sağlayıcı test edildi.", dns.Text);
                 Assert.Equal(@"C:\Windows", games.Text);
+                Assert.Equal("21 uygulama bulundu.", updates.Text);
             }
             finally { UiText.Lang = before; window.Close(); }
         });
