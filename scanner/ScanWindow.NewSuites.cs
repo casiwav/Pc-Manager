@@ -611,6 +611,7 @@ public partial class ScanWindow
 
     private void ShowFileKinds(LargeFileCategory selected)
     {
+        StorageCategoryCombo.SelectedItem = null; // an equal item would keep showing its old text
         StorageCategoryCombo.ItemsSource = FileKindChoice.All;
         StorageCategoryCombo.SelectedItem = new FileKindChoice(selected);
     }
@@ -1089,6 +1090,7 @@ public partial class ScanWindow
 
     private void ShowPowerPlans(PowerPlanPreset selected)
     {
+        GamePowerPlanCombo.SelectedItem = null; // an equal item would keep showing its old text
         GamePowerPlanCombo.ItemsSource = PowerPlanChoice.All;
         GamePowerPlanCombo.SelectedItem = new PowerPlanChoice(selected);
     }

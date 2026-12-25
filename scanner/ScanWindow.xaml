@@ -2047,7 +2047,7 @@
                                 <ColumnDefinition Width="Auto" />
                             </Grid.ColumnDefinitions>
                             <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
-                                <TextBox x:Name="StartupSearchBox" Style="{StaticResource DarkTextBox}" Width="260" Height="32"
+                                <TextBox x:Name="StartupSearchBox" Style="{StaticResource DarkTextBox}" Width="200" Height="32"
                                          Tag="Search startup apps or commands..." TextChanged="OnStartupSearchChanged" Margin="0,0,10,0" />
                                 <TextBlock x:Name="StartupCountLabel" Text="0 entries" FontSize="11.5" Foreground="#A3A3A3" VerticalAlignment="Center" />
                             </StackPanel>
