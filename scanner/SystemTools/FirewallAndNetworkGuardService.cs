@@ -67,10 +67,9 @@ internal sealed partial class FirewallAndNetworkGuardService
         "ntoskrnl.exe"
     };
 
-    internal static readonly IReadOnlyList<GamePingTarget> DefaultGameTargets =
+    /// <summary>Shown next to the game regions, to tell a slow connection from a far server.</summary>
+    internal static readonly IReadOnlyList<GamePingTarget> InternetTargets =
     [
-        new("Valorant / Riot", "162.249.72.1"),
-        new("Valve / CS2", "146.66.152.1"),
         new("Cloudflare", "1.1.1.1"),
         new("Google", "8.8.8.8"),
         new("Quad9", "9.9.9.9")
@@ -385,7 +384,7 @@ internal sealed partial class FirewallAndNetworkGuardService
         int timeoutMs = 1500,
         CancellationToken cancellationToken = default)
     {
-        var targets = targetsOverride ?? DefaultGameTargets;
+        var targets = targetsOverride ?? [.. await SteamRegions.FindNearestAsync(5, cancellationToken).ConfigureAwait(false), .. InternetTargets];
         var count = Math.Clamp(pingsPerTarget, 1, 10);
         var results = new GamePingResult[targets.Count];
 

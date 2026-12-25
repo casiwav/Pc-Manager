@@ -42,7 +42,7 @@ This is the complete list. Only the update check runs without a click, and it ca
 | **GitHub update check** | At app start (on by default; can be turned off in the update window) and on **Check for Updates** | One HTTPS request to the GitHub Releases API for `casiwav/Pc-Manager` |
 | **Update download** | User clicks **Download & Verify** | `SHA256SUMS.txt` and the installer from this repository's GitHub release, SHA-256 verified before it can run |
 | **DNS latency benchmark** | User runs the DNS benchmark | DNS queries for `one.one.one.one` to Cloudflare, Google, Quad9, AdGuard and OpenDNS resolvers |
-| **Game server ping** | User runs the game ping test | ICMP ping to `162.249.72.1` (Riot), `146.66.152.1` (Valve), `1.1.1.1`, `8.8.8.8` and `9.9.9.9` |
+| **Game server ping** | User runs the game ping test | The public Counter-Strike 2 region list from `api.steampowered.com`, one ICMP ping to each region, then to the five closest and to `1.1.1.1`, `8.8.8.8` and `9.9.9.9` |
 | **LAN device name lookup** | User scans LAN devices | Reverse DNS lookups for the addresses in the local ARP table, sent to your configured DNS server |
 | **Winget check and upgrade** | User checks for or installs app upgrades | `winget.exe` contacts its package sources and downloads installers from publishers |
 | **Defender signature update** | User clicks **Update Defender Signatures** | Windows Defender (`MpCmdRun.exe -SignatureUpdate`) |
