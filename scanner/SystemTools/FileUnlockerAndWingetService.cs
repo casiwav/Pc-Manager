@@ -26,6 +26,9 @@ internal sealed record WingetUpgradeEntry(
     string AvailableVersion,
     string Source);
 
+/// <param name="Problem">Why the list could not be read; null when the list is complete, even if it is empty.</param>
+internal sealed record WingetCheckResult(IReadOnlyList<WingetUpgradeEntry> Apps, string? Problem);
+
 internal sealed record WingetUpgradeResult(
     bool Success,
     string AppId,
@@ -184,21 +187,24 @@ internal sealed class FileUnlockerAndWingetService
         }
     }
 
-    internal async Task<IReadOnlyList<WingetUpgradeEntry>> CheckOutdatedAppsAsync(CancellationToken cancellationToken = default)
+    internal async Task<WingetCheckResult> CheckOutdatedAppsAsync(CancellationToken cancellationToken = default)
     {
         if (!OperatingSystem.IsWindows())
-            return [];
+            return new([], "Winget is supported on Windows only.");
 
-        var (exitCode, stdout, _) = await RunWingetAsync(
+        var (exitCode, stdout, stderr) = await RunWingetAsync(
             ["upgrade", "--accept-source-agreements", "--disable-interactivity"],
             cancellationToken).ConfigureAwait(false);
+        return ReadCheck(exitCode, stdout, stderr);
+    }
 
-        if (string.IsNullOrWhiteSpace(stdout))
-            return [];
-
-        // winget returns 0 on success; even with non-zero source warnings stdout can contain the table.
-        _ = exitCode;
-        return ParseWingetUpgradeOutput(stdout);
+    /// <summary>A table counts even when winget also reports a source it could not reach.</summary>
+    internal static WingetCheckResult ReadCheck(int exitCode, string stdout, string stderr)
+    {
+        var apps = ParseWingetUpgradeOutput(stdout);
+        return apps.Count > 0 || exitCode is 0 or NoPackagesFound or NoApplicableUpdate
+            ? new(apps, null)
+            : new([], ExplainFailure(exitCode, stdout, stderr));
     }
 
     internal async Task<WingetUpgradeResult> UpgradeAppAsync(string appId, CancellationToken cancellationToken = default)
@@ -210,21 +216,56 @@ internal sealed class FileUnlockerAndWingetService
             return new WingetUpgradeResult(false, appId, -1, "Winget is supported on Windows only.");
 
         var trimmedId = appId.Trim();
-        var (exitCode, stdout, stderr) = await RunWingetAsync(
-            ["upgrade", "--id", trimmedId, "--silent", "--accept-package-agreements", "--accept-source-agreements"],
-            cancellationToken).ConfigureAwait(false);
+        var (exitCode, stdout, stderr) = await RunWingetAsync(UpgradeArguments(trimmedId), cancellationToken).ConfigureAwait(false);
 
-        if (exitCode == 0)
-            return new WingetUpgradeResult(true, trimmedId, 0, $"Upgraded '{trimmedId}' successfully.");
+        // "Restart to finish" means that the new version is in place.
+        return exitCode switch
+        {
+            0 => new(true, trimmedId, 0, UiText.Pick("güncellendi", "updated")),
+            RestartToFinish => new(true, trimmedId, exitCode, UiText.Pick("güncellendi, bitmesi için bilgisayarı yeniden başlat", "updated, restart the PC to finish")),
+            _ => new(false, trimmedId, exitCode, ExplainFailure(exitCode, stdout, stderr))
+        };
+    }
 
-        var detail = !string.IsNullOrWhiteSpace(stderr) ? stderr.Trim() : stdout.Trim();
-        return new WingetUpgradeResult(
-            false,
-            trimmedId,
-            exitCode,
-            string.IsNullOrWhiteSpace(detail)
-                ? $"winget exited with code {exitCode}."
-                : detail);
+    /// <summary>
+    /// The whole id must match, or winget may pick another program whose id contains it. In a narrow table winget
+    /// cuts long ids and ends them with "…"; there the readable part is all there is.
+    /// </summary>
+    internal static string[] UpgradeArguments(string id)
+    {
+        string[] rest = ["--silent", "--accept-package-agreements", "--accept-source-agreements", "--disable-interactivity"];
+        return id.EndsWith('…')
+            ? ["upgrade", "--id", id.TrimEnd('…'), .. rest]
+            : ["upgrade", "--id", id, "--exact", .. rest];
+    }
+
+    private const int NoPackagesFound = unchecked((int)0x8A150014);
+    private const int NoApplicableUpdate = unchecked((int)0x8A15002B);
+    private const int RestartToFinish = unchecked((int)0x8A150109);
+
+    /// <summary>The codes and their meaning come from `winget error`.</summary>
+    internal static string ExplainFailure(int exitCode, string stdout, string stderr)
+    {
+        var known = unchecked((uint)exitCode) switch
+        {
+            0x8A150011 => UiText.Pick("indirilen dosya beklenenle aynı değil, kurulmadı", "the downloaded file is not the expected one, so it was not installed"),
+            0x8A150014 => UiText.Pick("paket bulunamadı", "the package was not found"),
+            0x8A15002B => UiText.Pick("uygun güncelleme yok", "there is no update for it"),
+            0x8A150101 or 0x8A150103 or 0x8A150111 => UiText.Pick("program açık; kapatıp yeniden dene", "the program is open; close it and try again"),
+            0x8A150102 => UiText.Pick("başka bir kurulum sürüyor; bitince yeniden dene", "another installation is running; try again when it ends"),
+            0x8A150105 => UiText.Pick("diskte yer yok", "the disk is full"),
+            0x8A150107 => UiText.Pick("internet bağlantısı yok", "there is no internet connection"),
+            0x8A15010A => UiText.Pick("önce bilgisayarı yeniden başlat", "restart the PC first"),
+            0x8A15010C => UiText.Pick("kurulum iptal edildi", "the installation was cancelled"),
+            0x8A15010F => UiText.Pick("kurum ilkesi engelliyor", "a policy of your organisation blocks it"),
+            _ => null
+        };
+        if (known is not null) return known;
+
+        // Without a known code, winget's own last line says most; the lines above it are progress bars.
+        var detail = (string.IsNullOrWhiteSpace(stderr) ? stdout : stderr)
+            .Split('\n', '\r').Select(static l => l.Trim()).LastOrDefault(static l => l.Any(char.IsLetter));
+        return detail ?? UiText.Pick($"winget {exitCode} koduyla durdu", $"winget stopped with code {exitCode}");
     }
 
     /// <summary>
@@ -358,11 +399,19 @@ internal sealed class FileUnlockerAndWingetService
             : Path.Combine(localAppData, "Microsoft", "WindowsApps", "winget.exe");
 
         if (string.IsNullOrWhiteSpace(wingetPath) || !File.Exists(wingetPath))
-            return (-1, string.Empty, "winget.exe not found in WindowsApps.");
+            return (-1, string.Empty, UiText.Pick("Bu bilgisayarda winget yok. Microsoft Store'dan \"Uygulama Yükleyicisi\"ni kurabilirsin.", "winget is not on this PC. You can get \"App Installer\" from the Microsoft Store."));
+
+        using var alias = WingetAlias.Open(wingetPath);
+        if (alias is null)
+        {
+            return (-1, string.Empty, UiText.Pick(
+                "winget dosyası Microsoft'un kısayolu değil; güvenlik için çalıştırılmadı.",
+                "The winget file is not Microsoft's link, so it was not run."));
+        }
 
         var psi = new ProcessStartInfo
         {
-            FileName = wingetPath,
+            FileName = alias.Path,
             UseShellExecute = false,
             RedirectStandardOutput = true,
             RedirectStandardError = true,
