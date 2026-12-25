@@ -914,31 +914,25 @@
                         </Grid.RowDefinitions>
 
                         <StackPanel Grid.Row="0" Margin="0,0,0,8">
-                            <Grid Margin="0,0,0,8">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="*" />
-                                    <ColumnDefinition Width="Auto" />
-                                </Grid.ColumnDefinitions>
-                                <TextBox x:Name="FindingsSearchBox" Grid.Column="0" Style="{StaticResource DarkTextBox}"
-                                         MinWidth="150" Height="28" Padding="9,3" FontSize="12"
-                                         Tag="Search findings, paths, or sources..." TextChanged="OnFindingsFilterChanged" Margin="0,0,8,0" />
-                                <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                            <WrapPanel Margin="0,0,0,3">
+                                <TextBox x:Name="FindingsSearchBox" Style="{StaticResource DarkTextBox}"
+                                         Width="260" Height="28" Padding="9,3" FontSize="12"
+                                         Tag="Search findings, paths, or sources..." TextChanged="OnFindingsFilterChanged" Margin="0,0,8,5" />
                                     <Button Content="Inspect File" Style="{StaticResource CompactToolbarPrimaryButton}"
-                                            Click="OnInspectSelectedFindingClick" Margin="0,0,5,0" />
+                                            Click="OnInspectSelectedFindingClick" Margin="0,0,5,5" />
                                     <Button Content="Open Folder" Style="{StaticResource CompactToolbarButton}"
-                                            Click="OnOpenSelectedFindingFolderClick" Margin="0,0,5,0" />
+                                            Click="OnOpenSelectedFindingFolderClick" Margin="0,0,5,5" />
                                     <Button Content="Copy" Style="{StaticResource CompactToolbarButton}"
-                                            Click="OnCopySelectedFindingPathClick" Margin="0,0,5,0" ToolTip="Copy Path" />
+                                            Click="OnCopySelectedFindingPathClick" Margin="0,0,5,5" ToolTip="Copy Path" />
                                     <Button Content="Summary" Style="{StaticResource CompactToolbarButton}"
-                                            Click="OnCopySummaryReportClick" Margin="0,0,5,0" ToolTip="Copy Summary" />
+                                            Click="OnCopySummaryReportClick" Margin="0,0,5,5" ToolTip="Copy Summary" />
                                     <Button Content="Allowlist" Style="{StaticResource CompactToolbarButton}"
-                                            Click="OnAllowlistSelectedFindingClick" Margin="0,0,5,0" ToolTip="Add selected file/hash to local allowlist" />
+                                            Click="OnAllowlistSelectedFindingClick" Margin="0,0,5,5" ToolTip="Add selected file/hash to local allowlist" />
                                     <Button x:Name="BtnFindingRecycle" Content="Recycle" Style="{StaticResource CompactToolbarDangerButton}"
-                                            Click="OnRecycleSelectedFindingClick" Margin="0,0,5,0" IsEnabled="False" ToolTip="Move to Recycle Bin" />
+                                            Click="OnRecycleSelectedFindingClick" Margin="0,0,5,5" IsEnabled="False" ToolTip="Move to Recycle Bin" />
                                     <Button x:Name="BtnFindingCleanTrace" Content="Clean Trace / Log" Style="{StaticResource CompactToolbarButton}"
-                                            Click="OnCleanTraceSelectedFindingClick" IsEnabled="False" />
-                                </StackPanel>
-                            </Grid>
+                                            Click="OnCleanTraceSelectedFindingClick" Margin="0,0,0,5" IsEnabled="False" />
+                            </WrapPanel>
                             <WrapPanel Margin="0,0,0,2">
                                 <ToggleButton x:Name="FindingsHideOsToggle" Content="Hide System Files"
                                               Style="{StaticResource FilterChipToggle}" IsChecked="True"
@@ -1001,7 +995,7 @@
                                     <StackPanel Grid.Column="0" Margin="0,0,16,0">
                                         <WrapPanel VerticalAlignment="Center">
                                             <TextBlock x:Name="FindingDetailTitle" Text="Click any row above to inspect full details."
-                                                       FontSize="13.5" FontWeight="SemiBold" Foreground="#EDEDED" Margin="0,0,8,0" />
+                                                       FontSize="13.5" FontWeight="SemiBold" Foreground="#EDEDED" Margin="0,0,8,0" TextWrapping="Wrap" />
                                             <Border x:Name="FindingDetailClassPill" CornerRadius="5" Padding="6,2" Visibility="Collapsed"
                                                     Background="#141416" BorderBrush="#323236" BorderThickness="1">
                                                 <TextBlock x:Name="FindingDetailClassText" Text="" FontSize="10" FontWeight="Bold" Foreground="#D4D4D4" />
