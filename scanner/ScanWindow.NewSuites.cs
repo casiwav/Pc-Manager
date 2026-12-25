@@ -1385,7 +1385,7 @@ public partial class ScanWindow
             UpdateVersionSummaryText.Say(
                 $"Mevcut: v{current.ToString(3)}  ->  Yeni: {_latestRelease.TagName}",
                 $"Current: v{current.ToString(3)}  ->  Latest: {_latestRelease.TagName}");
-            UpdateReleaseNotesBox.Text = _latestRelease.Body ?? string.Empty;
+            UpdateReleaseNotesBox.Say(ReleaseNotes.ForReader(_latestRelease.Body, turkish: true), ReleaseNotes.ForReader(_latestRelease.Body, turkish: false));
             BtnUpdateDownload.IsEnabled = true;
         }
         else
@@ -1446,7 +1446,7 @@ public partial class ScanWindow
             UpdateVersionSummaryText.Say(
                 $"Mevcut: v{res.CurrentVersion}  ->  Yeni: {_latestRelease.TagName}",
                 $"Current: v{res.CurrentVersion}  ->  Latest: {_latestRelease.TagName}");
-            UpdateReleaseNotesBox.Text = _latestRelease.Body ?? string.Empty;
+            UpdateReleaseNotesBox.Say(ReleaseNotes.ForReader(_latestRelease.Body, turkish: true), ReleaseNotes.ForReader(_latestRelease.Body, turkish: false));
             UpdateStatusText.Say(
                 $"Yeni sürüm bulundu: {_latestRelease.TagName}. İndirmek için 'İndir ve Doğrula' düğmesine basın.",
                 $"Update available: {_latestRelease.TagName}. Click 'Download & Verify' to fetch and verify SHA-256.");

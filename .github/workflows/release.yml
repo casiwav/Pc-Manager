@@ -108,12 +108,23 @@ jobs:
           if (-not (Test-Path "artifacts/release/SHA256SUMS.txt")) { throw "Missing SHA256SUMS.txt" }
           Get-Content "artifacts/release/SHA256SUMS.txt"
 
+      - name: Write the release page
+        shell: pwsh
+        run: |
+          $tag = "${{ steps.meta.outputs.tag }}"
+          $setup = Get-Content installer/SETUP_README.md -Raw -Encoding utf8
+          $notes = ./scripts/Get-ReleaseNotes.ps1 -Tag $tag
+          $page = if ($notes) {
+            "$notes`n`n[All changes / Bütün değişiklikler](${{ github.server_url }}/${{ github.repository }}/blob/$tag/CHANGELOG.md)`n`n<details>`n<summary>Setup, checksums and privacy / Kurulum, doğrulama ve gizlilik</summary>`n`n$setup`n</details>"
+          } else { $setup }
+          Set-Content -Path artifacts/release-page.md -Value $page -Encoding utf8
+
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ steps.meta.outputs.tag }}
           name: Fosheptic ${{ steps.meta.outputs.tag }}
-          body_path: installer/SETUP_README.md
+          body_path: artifacts/release-page.md
           draft: false
           make_latest: true
           files: |
