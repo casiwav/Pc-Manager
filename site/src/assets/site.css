@@ -125,6 +125,7 @@ footer a{color:var(--silver)}
   .notes article{grid-template-columns:minmax(0,1fr)}
   footer{grid-template-columns:minmax(0,1fr)}footer img{width:180px}
 }
+@media(max-height:780px) and (min-aspect-ratio:4/5){.wordmark{width:min(56vw,calc(37svh*2.33))}.hero-in{padding-top:max(64px,8svh)}.cta{margin-top:18px}.meta{margin-top:12px}}
 @media(max-aspect-ratio:4/5){
   [data-metal=lake]{background-image:url(/assets/metal/tall.webp)}
   .hero{height:auto;padding-bottom:120vw}
