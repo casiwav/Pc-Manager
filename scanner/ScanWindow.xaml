@@ -3231,6 +3231,7 @@
                                         <Button x:Name="BtnSelectAllLeftovers" Content="Select All" Style="{StaticResource GhostButton}" Margin="0,0,0,6" Click="OnSelectAllLeftoversClick" />
                                     </WrapPanel>
                                     <TextBlock x:Name="UninstallerStatusText" FontSize="11.5" Foreground="#D4D4D4" TextWrapping="Wrap" Margin="0,0,0,6" />
+                                    <TextBox x:Name="InstalledAppsSearchBox" Style="{StaticResource DarkTextBox}" Height="30" Margin="0,0,0,8" Visibility="Collapsed" Tag="Search by name or publisher..." TextChanged="OnInstalledAppsSearchChanged" />
                                     <DataGrid x:Name="InstalledAppsGrid" Style="{StaticResource DarkDataGrid}" AutoGenerateColumns="False" IsReadOnly="True" MaxHeight="320" Margin="0,0,0,8">
                                         <DataGrid.Columns>
                                             <DataGridTextColumn Header="NAME" Binding="{Binding DisplayName}" Width="220" />

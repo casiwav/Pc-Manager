@@ -407,17 +407,17 @@ public partial class ScanWindow
             foreach (var row in selected)
             {
                 if (string.IsNullOrWhiteSpace(row.FullPath) || row.FullPath == "—") continue;
-                _allowlistStore.AddRule(AllowlistRuleKind.PathPrefix, row.FullPath, $"Diff: {row.Name}");
+                AllowlistStore.AddRule(AllowlistRuleKind.PathPrefix, row.FullPath, $"Diff: {row.Name}");
                 added++;
             }
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            RefreshAllowlistGrid();
+            OnAllowlistChanged();
             ShowToast(ex.Message);
             return;
         }
-        RefreshAllowlistGrid();
+        OnAllowlistChanged();
         ShowToast(UiText.Pick($"{added} öğe izin listesine eklendi.", $"Added {added} item(s) to allowlist."));
     }
 
@@ -855,9 +855,7 @@ public partial class ScanWindow
         IEnumerable<StartupEntry> pool = _allStartupEntries;
         if (!string.IsNullOrWhiteSpace(q))
         {
-            pool = pool.Where(e =>
-                e.Name.Contains(q, StringComparison.OrdinalIgnoreCase) ||
-                e.Command.Contains(q, StringComparison.OrdinalIgnoreCase));
+            pool = pool.Where(e => SmartTriage.ContainsWords(q, e.Name, e.Command));
         }
 
         var vms = pool.Select(StartupEntryVm.From).ToList();
