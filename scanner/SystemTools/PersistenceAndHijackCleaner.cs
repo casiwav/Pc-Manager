@@ -415,14 +415,31 @@ internal sealed class PersistenceAndHijackCleaner
         }
     }
 
+    /// <summary>
+    /// Every Windows comes with one subscription that writes service errors to the event log. All of it has to match, so
+    /// that nothing else can hide behind the well-known name.
+    /// </summary>
+    private static bool IsBuiltInScmSubscription(string className, string name, string detail)
+    {
+        const string consumer = "NTEventLogEventConsumer.Name=\"SCM Event Log Consumer\"", filter = "__EventFilter.Name=\\\"SCM Event Log Filter\\\"";
+        return className switch
+        {
+            "__EventFilter" => name.Equals("SCM Event Log Filter", StringComparison.OrdinalIgnoreCase) &&
+                               detail.Trim().Equals("select * from MSFT_SCMEventLogEvent", StringComparison.OrdinalIgnoreCase),
+            "__FilterToConsumerBinding" => detail.EndsWith(consumer, StringComparison.OrdinalIgnoreCase) &&
+                                           name.Contains(filter, StringComparison.OrdinalIgnoreCase),
+            "CommandLineEventConsumer" or "ActiveScriptEventConsumer" => false,
+            _ => name.Equals("SCM Event Log Consumer", StringComparison.OrdinalIgnoreCase)
+        };
+    }
+
     internal static WmiSubscriptionEntry ClassifyWmiSubscription(
         string className,
         string name,
         string relativePath,
         string detail)
     {
-        // Built-in Windows SCM event consumer is benign
-        if (name.Equals("SCM Event Log Consumer", StringComparison.OrdinalIgnoreCase) ||
+        if (IsBuiltInScmSubscription(className, name, detail) ||
             name.Equals("BVTFilter", StringComparison.OrdinalIgnoreCase) && detail.Length == 0)
         {
             return new WmiSubscriptionEntry(className, name, relativePath, detail, false, "Built-in Windows WMI subscription.");
@@ -453,11 +470,13 @@ internal sealed class PersistenceAndHijackCleaner
             relativePath,
             detail,
             true,
-            $"Non-standard WMI {className} persistence entry.");
+            UiText.Pick("Windows ile gelmeyen kalıcı WMI kaydı.", "A permanent WMI entry that does not come with Windows."));
     }
 
     internal PersistenceRestoreResult CleanWmiSubscriptions(IReadOnlyList<WmiSubscriptionEntry> entries)
     {
+        // Classified again here, so that a part of Windows is never deleted, whoever asks.
+        entries = entries.Where(e => ClassifyWmiSubscription(e.ClassName, e.Name, e.RelativePath, e.Detail).IsSuspicious).ToList();
         if (entries.Count == 0)
             return new PersistenceRestoreResult(true, 0, UiText.Pick("Temizlenecek WMI kaydı yok.", "No WMI subscriptions to clean."), null);
 

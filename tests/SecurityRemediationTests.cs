@@ -267,6 +267,17 @@ public sealed class SecurityRemediationTests
 
             // WMI classification check
             Assert.False(PersistenceAndHijackCleaner.ClassifyWmiSubscription("__EventConsumer", "SCM Event Log Consumer", "", "").IsSuspicious);
+            Assert.False(PersistenceAndHijackCleaner.ClassifyWmiSubscription("__EventFilter", "SCM Event Log Filter", "", "select * from MSFT_SCMEventLogEvent").IsSuspicious);
+            Assert.False(PersistenceAndHijackCleaner.ClassifyWmiSubscription("__FilterToConsumerBinding",
+                @"__FilterToConsumerBinding.Consumer=""NTEventLogEventConsumer.Name=\""SCM Event Log Consumer\"""",Filter=""__EventFilter.Name=\""SCM Event Log Filter\""""", "",
+                "NTEventLogEventConsumer.Name=\"SCM Event Log Consumer\"").IsSuspicious);
+            var builtIn = new WmiSubscriptionEntry("__EventFilter", "SCM Event Log Filter", "__EventFilter.Name=\"does-not-exist\"", "select * from MSFT_SCMEventLogEvent", true, "");
+            var untouched = new PersistenceAndHijackCleaner().CleanWmiSubscriptions([builtIn]);
+            Assert.True(untouched.Success);
+            Assert.Null(untouched.BackupPath);
+            // The well-known name does not cover anything else.
+            Assert.True(PersistenceAndHijackCleaner.ClassifyWmiSubscription("__EventFilter", "SCM Event Log Filter", "", "SELECT * FROM __InstanceCreationEvent WITHIN 5").IsSuspicious);
+            Assert.True(PersistenceAndHijackCleaner.ClassifyWmiSubscription("CommandLineEventConsumer", "SCM Event Log Consumer", "", "C:\\x.exe").IsSuspicious);
             Assert.True(PersistenceAndHijackCleaner.ClassifyWmiSubscription("CommandLineEventConsumer", "Updater", "", "powershell.exe -enc AAAA").IsSuspicious);
         }
         finally
