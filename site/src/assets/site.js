@@ -10,13 +10,13 @@
     const where = y => { let i = 0; while (i < at.length - 2 && y > at[i + 1]) i++; return i + Math.min(1, Math.max(0, (y - at[i])/Math.max(1, at[i + 1] - at[i]))); };
     const follow = () => { const y = scrollY; if (y !== last) tell({ at: where(last = y), y }); };
     const measure = () => {
-      const vh = innerHeight, end = document.documentElement.scrollHeight - vh, tops = parts.map(p => p.getBoundingClientRect().top + scrollY);
-      at = parts.map((p, i) => i ? Math.min(end, tops[i] + (p.offsetHeight - vh)/2) : 0);
+      const vh = innerHeight, end = document.documentElement.scrollHeight - vh, tops = parts.map(p => p.getBoundingClientRect().top + scrollY), still = p => { const q = p.querySelector('.pin'); return !!q && getComputedStyle(q).position === 'sticky'; };
+      at = parts.map((p, i) => i === parts.length - 1 && still(p) ? end : i ? Math.min(end, tops[i] + (p.offsetHeight - vh)/2) : 0);   // the last picture is complete exactly where the page ends
       const stops = parts.map((p, i) => {                 // boxes as they lie on the screen while the camera stands at the section
-        const pin = p.querySelector('.pin'), held = pin && getComputedStyle(pin).position === 'sticky', from = held ? pin.getBoundingClientRect().top : at[i] - scrollY;
+        const pin = p.querySelector('.pin'), held = still(p), from = held ? pin.getBoundingClientRect().top : at[i] - scrollY;
         const box = (q, slid) => { const e = p.querySelector(q); if (!e || !e.offsetWidth) return; const b = e.getBoundingClientRect(), s = slid && p.querySelector(slid); return { x: b.left, y: b.top - from - (s ? new DOMMatrix(getComputedStyle(s).transform).m42 : 0), w: b.width, h: b.height }; };
         const screen = box('[data-screen] img', '.say'); if (screen) screen.url = p.querySelector('[data-screen]').dataset.screen;
-        return { name: p.dataset.stop, top: at[i], hold: held ? (p.offsetHeight - vh)/2 : 0, spot: box('.spot'), text: box('.words') ?? box('.say', '.say'), screen };
+        return { name: p.dataset.stop, top: at[i], hold: held ? (p.offsetHeight - vh)/(i === parts.length - 1 ? 1 : 2) : 0, spot: box('.spot'), text: box('.words') ?? box('.say', '.say'), screen };
       });
       tell({ size: { w: church.clientWidth, h: church.clientHeight, dpr: Math.min(devicePixelRatio || 1, 2), stops, at: where(last = scrollY), y: scrollY } });
     };

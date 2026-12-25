@@ -93,6 +93,8 @@ def main():
                    "title": c["title_" + key], "description": c["desc_" + key], "page": key, "notes": notes}
             ctx["hubs"] = [{**h, "points": "".join(f"<li>{inline(p)}</li>" for p in h["points"]),
                             "crop": [{}] if h["shot"] != "theme" else [], "swatches": [{}] if h["shot"] == "theme" else []} for h in c["hubs"]]
+            ctx["footer"] = render((SRC / "footer.html").read_text("utf-8"), ctx)
+            ctx["outside"] = [] if key == "home" else [{}]        # the home page carries it inside its last section
             body = render((SRC / file).read_text("utf-8"), ctx)
             out = stamped(render(layout, {**ctx, "body": body}))
             target = DIST / base.strip("/") / path / "index.html"
