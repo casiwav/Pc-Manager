@@ -1,9 +1,12 @@
 (() => {
   // The church: one canvas behind the whole page, drawn by a worker (church.js), so scrolling never waits for it. The scroll
-  // position tells it at which section the camera stands. Without WebGL, with reduced motion or with data saving, a still picture stays.
+  // position tells it at which section the camera stands. Until it is ready the page is dark, with the name; then the light comes up.
+  // Without WebGL, with reduced motion or with data saving, a still picture takes its place (body.still).
   const calm = matchMedia('(prefers-reduced-motion: reduce)'), button = document.querySelector('.motion'), church = document.querySelector('.church');
   const able = church && 'OffscreenCanvas' in window && 'transferControlToOffscreen' in HTMLCanvasElement.prototype;
   let playing = !calm.matches && !navigator.connection?.saveData, worker = null, failed = false;
+  const fallback = () => { if (!document.body.classList.contains('standing')) document.body.classList.add('still'); };
+  if (!able || !playing) fallback();
   const tell = (message, move) => worker?.postMessage(message, move);
   if (able) {
     const parts = [...document.querySelectorAll('[data-stop]')]; let at = [], last = -1, later = 0;
@@ -21,10 +24,11 @@
       tell({ size: { w: church.clientWidth, h: church.clientHeight, dpr: Math.min(devicePixelRatio || 1, 2), stops, at: where(last = scrollY), y: scrollY } });
     };
     const run = () => {
+      if (!playing) fallback();
       if (playing && !worker && !failed) {
         const canvas = document.createElement('canvas'), { engine, ...files } = church.dataset; church.append(canvas); const view = canvas.transferControlToOffscreen(); worker = new Worker(engine);
-        worker.onmessage = ({ data }) => { church.classList.toggle('on', data === 'on'); document.body.classList.toggle('standing', data === 'on'); if (data === 'off') { failed = true; worker.terminate(); worker = null; canvas.remove(); if (button) button.hidden = true; } };
-        worker.onerror = () => worker?.onmessage({ data: 'off' });
+        worker.onmessage = ({ data }) => { church.classList.toggle('on', data === 'on'); document.body.classList.toggle('standing', data === 'on'); if (data === 'off') { fallback(); failed = true; worker.terminate(); worker = null; canvas.remove(); if (button) button.hidden = true; } };
+        setTimeout(fallback, 12000); worker.onerror = () => worker?.onmessage({ data: 'off' });
         tell({ canvas: view, files }, [view]); measure();
         const again = () => { clearTimeout(later); later = setTimeout(measure, 120); };
         new ResizeObserver(again).observe(church); new ResizeObserver(again).observe(document.body); document.fonts?.ready.then(again); addEventListener('load', again); document.addEventListener('load', e => { if (e.target.closest?.('.shard')) again(); }, true);
@@ -32,7 +36,7 @@
       }
       tell({ run: playing && !document.hidden });
     };
-    if (document.readyState === 'complete') run(); else addEventListener('load', run);
+    requestAnimationFrame(() => setTimeout(run));          // right after the first picture of the page
     // The pointer is read once per picture
     let point = null, asked = 0;
     const over = () => { asked = 0; tell({ pointer: point }); }, touch = e => { point = [e.clientX, e.clientY]; asked ||= requestAnimationFrame(over); }, leave = () => tell({ leave: true });

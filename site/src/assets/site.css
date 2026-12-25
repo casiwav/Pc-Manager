@@ -31,12 +31,17 @@ code{font:.92em/1.5 "Cascadia Mono",Consolas,ui-monospace,monospace;overflow-wra
 
 /* The church (church.js) stands still behind everything; the page moves through it */
 .church{position:fixed;inset:0;height:100lvh;z-index:-2;background:#050607 url(/assets/church/nave.webp) 50%/cover no-repeat}
-.church canvas{display:block;width:100%;height:100%;opacity:0;transition:opacity .9s}
+/* While the live picture gets ready: darkness and the name, never the still picture. site.js sets .still where nothing will be drawn */
+@media(scripting:enabled) and (prefers-reduced-motion:no-preference){
+  body:not(.still) .church{background:radial-gradient(70% 60% at 50% 32%,#14171b,#050607)}
+  body:not(.still):not(.standing) :is(.chapter .spot img,.zero .spot){visibility:hidden}
+}
+.church canvas{display:block;width:100%;height:100%;opacity:0;transition:opacity 1.6s cubic-bezier(.4,0,.3,1)}
 .church.on canvas{opacity:1}
 .hero,.zero,.app,.install{position:relative;isolation:isolate}
 .standing .hero .spot,.standing .zero .spot,.standing .shard img{opacity:0}
 .standing .chapter .spot img{display:none}
-.spot{transition:opacity .6s}
+.spot{transition:opacity .6s}.hero .spot{transition:opacity .8s .8s}
 .zero .spot{background:url(/assets/church/zero.webp) 50%/contain no-repeat;aspect-ratio:1000/760}
 
 /* Hero */
@@ -83,7 +88,7 @@ code{font:.92em/1.5 "Cascadia Mono",Consolas,ui-monospace,monospace;overflow-wra
 .words,.say{position:relative}
 body:not(.standing) :is(.words,.say)::before{content:"";position:absolute;z-index:-1;inset:-22% -30%;background:radial-gradient(closest-side,#000d 45%,#0009 68%,#0000);pointer-events:none}
 /* One hidden drawing of the app window while the page loads, so the browser has its effects ready before anyone scrolls */
-.rehearsal{position:fixed;inset:0;z-index:3;overflow:hidden;opacity:.01;pointer-events:none}
+.rehearsal{position:fixed;inset:0;z-index:3;overflow:hidden;opacity:.002;pointer-events:none}
 .rehearsal .app{padding-top:80px}.rehearsal .window{animation:none;will-change:transform;transform:rotateX(12deg) scale(.95)}
 .shield .say,.arrows .say,.rose .say{justify-self:end}
 .name{font:500 21px/1 var(--din);color:var(--silver);margin-bottom:14px}
