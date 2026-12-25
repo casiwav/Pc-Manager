@@ -696,8 +696,8 @@
                                                 <Border Background="#0E0E12" BorderBrush="#26262C" BorderThickness="1" CornerRadius="8" Padding="10,8">
                                                     <StackPanel>
                                                         <TextBlock x:Name="LblKpiDuration" Text="DURATION" FontSize="9.5" FontWeight="SemiBold" Foreground="#A3A3A3" TextWrapping="Wrap" />
-                                                        <TextBlock x:Name="KpiDuration" Text="0.0s" FontSize="19" FontWeight="Bold" FontFamily="Consolas" Foreground="#EDEDED" Margin="0,3,0,1" />
-                                                        <TextBlock x:Name="KpiMachineName" Text="—" FontSize="10" Foreground="#737373" TextWrapping="Wrap" />
+                                                        <Viewbox StretchDirection="DownOnly" Stretch="Uniform" HorizontalAlignment="Left" Height="22" Margin="0,3,0,1"><TextBlock x:Name="KpiDuration" Text="0.0s" FontSize="19" FontWeight="Bold" FontFamily="Consolas" Foreground="#EDEDED" /></Viewbox>
+                                                        <TextBlock x:Name="KpiMachineName" Text="—" FontSize="10" Foreground="#737373" TextTrimming="CharacterEllipsis" />
                                                     </StackPanel>
                                                 </Border>
                                             </UniformGrid>

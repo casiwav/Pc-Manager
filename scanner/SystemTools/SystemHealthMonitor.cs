@@ -1,3 +1,4 @@
+using Fosheptic.Scanner.UI;
 using System.Diagnostics;
 using System.IO;
 using System.Runtime.InteropServices;
@@ -714,19 +715,18 @@ internal static class SystemHealthMonitor
     {
         var parts = new List<string>(4);
         if (diskActivePct.HasValue)
-            parts.Add($"Disk {diskActivePct.Value.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture)}%");
+            parts.Add(UiText.Write($"Disk {diskActivePct.Value:0.#}%"));
         if (diskReadMBps.HasValue || diskWriteMBps.HasValue)
         {
-            var r = (diskReadMBps ?? 0).ToString("0.0", System.Globalization.CultureInfo.InvariantCulture);
-            var w = (diskWriteMBps ?? 0).ToString("0.0", System.Globalization.CultureInfo.InvariantCulture);
-            parts.Add($"R {r} / W {w} MB/s");
+            var (r, w) = (diskReadMBps ?? 0, diskWriteMBps ?? 0);
+            parts.Add(UiText.Write($"{UiText.Pick("Okuma", "R")} {r:0.0} / {UiText.Pick("Yazma", "W")} {w:0.0} MB/s"));
         }
         if (diskTempC.HasValue)
-            parts.Add($"NVMe {diskTempC.Value.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture)}°C");
+            parts.Add(UiText.Write($"NVMe {diskTempC.Value:0.#}°C"));
         if (cpuTempC.HasValue)
-            parts.Add($"CPU {cpuTempC.Value.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture)}°C");
+            parts.Add(UiText.Write($"CPU {cpuTempC.Value:0.#}°C"));
 
-        return parts.Count > 0 ? string.Join(" · ", parts) : "Disk & Thermal telemetry idle";
+        return parts.Count > 0 ? UiText.Join(" · ", parts) : UiText.Pick("Disk ve sıcaklık verisi yok", "No disk or temperature data");
     }
 
     internal static double ComputeSystemTimesCpuPercent(ulong idleDelta, ulong kernelDelta, ulong userDelta)

@@ -67,7 +67,7 @@ public partial class ScanWindow
         var alert = _thermalMonitor.RecordReading(cpuTempC, gpuTempC);
         if (alert is null) return;
         var message = UiText.Pick(
-            $"{alert.SensorName} sıcaklığı {alert.TemperatureC.ToString("0.0", UiText.Numbers)} °C değerine ulaştı (eşik {alert.ThresholdC.ToString("0", CultureInfo.InvariantCulture)} °C).",
+            UiText.Write($"{alert.SensorName} sıcaklığı {alert.TemperatureC:0.0} °C değerine ulaştı (eşik {alert.ThresholdC.ToString("0", CultureInfo.InvariantCulture)} °C)."),
             alert.Message);
         if (IsVisible && WindowState != WindowState.Minimized)
             ShowToast(message);
@@ -688,8 +688,8 @@ public partial class ScanWindow
     private static GamePingRowVm ToRow(GamePingResult p) => new(
         p.TargetName,
         p.Host,
-        p.AvgMs.HasValue ? $"{p.AvgMs.Value.ToString("0.0", UiText.Numbers)} ms" : "—",
-        p.JitterMs.HasValue ? $"{p.JitterMs.Value.ToString("0.0", UiText.Numbers)} ms" : "—",
+        p.AvgMs.HasValue ? UiText.Write($"{p.AvgMs.Value:0.0} ms") : "—",
+        p.JitterMs.HasValue ? UiText.Write($"{p.JitterMs.Value:0.0} ms") : "—",
         // Many servers never answer a ping. That says nothing about the connection, so it is not shown as loss.
         p.AvgMs.HasValue ? $"{p.PacketLossPercent:0}%" : UiText.Pick("Yanıt vermiyor", "No answer"));
 
@@ -738,7 +738,7 @@ public partial class ScanWindow
         {
             var res = await _bootDiskService.RunDiskSpeedBenchmarkAsync(root, 256, progress);
             DiskBenchResultText.Text = string.IsNullOrWhiteSpace(res.Error)
-                ? string.Create(UiText.Numbers, $"{res.DriveRoot} · {UiText.Pick("Yazma", "Write")}: {res.WriteMBps:0.0} MB/s · {UiText.Pick("Okuma", "Read")}: {res.ReadMBps:0.0} MB/s ({res.SizeMb} MB, {res.ElapsedSeconds:0.00} {UiText.Pick("sn", "s")})")
+                ? UiText.Write($"{res.DriveRoot} · {UiText.Pick("Yazma", "Write")}: {res.WriteMBps:0.0} MB/s · {UiText.Pick("Okuma", "Read")}: {res.ReadMBps:0.0} MB/s ({res.SizeMb} MB, {res.ElapsedSeconds:0.00} {UiText.Pick("sn", "s")})")
                 : res.Error;
         }
         finally
