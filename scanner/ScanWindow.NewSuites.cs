@@ -795,7 +795,7 @@ public partial class ScanWindow
     {
         var cfg = _settings.Load();
         RepairStatusText.Text = UiText.Pick("Klasörler ölçülüyor...", "Measuring folders...");
-        _lastDeepCleanTargets = await Task.Run(() => _deepRepair.PreviewTargets(includeMissing: false));
+        _lastDeepCleanTargets = [.. (await Task.Run(() => _deepRepair.PreviewTargets(includeMissing: false))).Where(t => t.FileCount > 0 || t.SizeBytes > 0)];
         DeepCleanTargetsGrid.ItemsSource = _lastDeepCleanTargets.Select(t =>
         {
             var isProtected = CacheExclusionPolicy.IsExcluded(t.Id, t.Name, t.Category, t.Path, cfg.ProtectGameShaderCaches, cfg.ExcludedCacheEntries);

@@ -119,13 +119,26 @@ function Open-Pages($Window, [string] $Language) {
         Start-Sleep -Milliseconds 800
         Assert-Alive $hub
         $tabs = @(Get-Tabs $Window "Sub" | ForEach-Object { $_.Current.AutomationId } | Where-Object { $_ -match "^Sub(Sec|Clean|Upd|Sys)" })
-        if (-not $tabs) { Save-Picture ("{0}-{1:00}-{2}" -f $Language, $number++, $hub) }
+        if (-not $tabs) {
+            if ($Language -eq "en") { Use-Tools $Window }
+            Save-Picture ("{0}-{1:00}-{2}" -f $Language, $number++, $hub)
+        }
         foreach ($id in $tabs) {
             $tab = Get-Tabs $Window $id | Select-Object -First 1
             if (-not $tab) { continue }
             Select-Tab $tab
             Start-Sleep -Milliseconds 1000
-            if ($Language -eq "en") { Use-Tools $Window }
+            if ($Language -eq "en") {
+                Use-Tools $Window
+                if ($id -eq "SubSecDeepInspect") {
+                    foreach ($inner in "SubDriversBtn", "SubMemBtn", "SubProcBtn") {
+                        Select-Tab (Get-Tabs $Window $inner | Select-Object -First 1)
+                        Start-Sleep -Milliseconds 800
+                        Use-Tools $Window
+                        Save-Picture "en-$inner"
+                    }
+                }
+            }
             Assert-Alive $id
             Save-Picture ("{0}-{1:00}-{2}" -f $Language, $number++, $id)
         }
@@ -150,6 +163,7 @@ try {
 
     $window = Find-Window 60
     if (-not $window) { Save-Picture "no-window"; throw "The window never opened." }
+    [System.Windows.Forms.Cursor]::Position = New-Object System.Drawing.Point 0, 0 # no tooltips in the pictures
     Start-Sleep -Seconds 12
     Assert-Alive "start"
     Save-Picture "00-start"
