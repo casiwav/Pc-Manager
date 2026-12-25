@@ -37,7 +37,7 @@ void main() {
   vec3 p = a.xyz*fit.w + fit.xyz, n = b.xyz; mat = floor(b.w*127. + .5); uv = kind < 2 ? vec2(c.x, 1. - c.y) : c; shade = a.w; side = 1.; bay = 0.;
   if (kind == 0) { side = float(1 - 2*(gl_InstanceID & 1)); bay = float(gl_InstanceID >> 1); p.x *= side; n.x *= side; p.z -= bay*${BAY}.; }
   else if (kind == 1) p.z -= ${END}.;
-  else { vec3 x = axle.xyz; if (mat == 3. || dot(p, x) > .2 && length(cross(x, p)) < axle.w) { float s = sin(turn), k = cos(turn); p = p*k + cross(x, p)*s + x*dot(x, p)*(1. - k); n = n*k + cross(x, n)*s + x*dot(x, n)*(1. - k); } p = (model*vec4(p, 1.)).xyz; n = mat3(model)*n; }
+  else { vec3 x = axle.xyz; if (mat == 3. || abs(dot(p, x)) > .2 && length(cross(x, p)) < axle.w) { float s = sin(turn), k = cos(turn); p = p*k + cross(x, p)*s + x*dot(x, p)*(1. - k); n = n*k + cross(x, n)*s + x*dot(x, n)*(1. - k); } p = (model*vec4(p, 1.)).xyz; n = mat3(model)*n; }
   P = p; N = n; p.y *= flip; gl_Position = vp*vec4(p, 1.);
 }`;
 
