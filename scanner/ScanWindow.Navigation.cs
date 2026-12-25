@@ -56,5 +56,37 @@ public partial class ScanWindow
         {
             _syncingNavigation = false;
         }
+        ShowPagesForView();
+    }
+
+    private bool _simpleView;
+
+    /// <summary>Pages that read raw data or change deep settings. The simple view leaves them out.</summary>
+    private RadioButton[] ExpertPages =>
+    [
+        SubSecEvidence, SubSecUsb, SubSecIntegrity, SubSecDeepInspect, SubSecIntel,
+        SubCleanTweaks, SubSysNetDiag, SubSysDiff
+    ];
+
+    /// <summary>The page that is open keeps its tab, also when search or a button led to an expert page.</summary>
+    private void ShowPagesForView()
+    {
+        foreach (var page in ExpertPages)
+            page.Visibility = _simpleView && page.IsChecked != true ? Visibility.Collapsed : Visibility.Visible;
+    }
+
+    internal void SetSimpleView(bool simple)
+    {
+        _simpleView = simple;
+        ChkSimpleView.IsChecked = simple;
+        ShowPagesForView();
+    }
+
+    private void OnSimpleViewChanged(object sender, RoutedEventArgs args)
+    {
+        var chosen = ChkSimpleView.IsChecked == true;
+        if (chosen == _simpleView) return;
+        _settings.Update(s => s with { SimpleView = chosen });
+        SetSimpleView(chosen);
     }
 }

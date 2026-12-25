@@ -13,6 +13,7 @@
 - **Shareable reports**: HTML reports can be saved with names and paths hidden, and the command line gains `--export-html`, `--export-md` and `--save-baseline`.
 - **Turkish everywhere**: scan findings, tool results and the installer now speak Turkish too.
 - **Easier with a keyboard or screen reader**: the control you are on now has a visible frame, and every button, field and table has a name.
+- **Simple view**: tick it at the bottom of the menu to hide the tabs meant for experts. Nothing is switched off, and Ctrl+K still opens every page.
 - **Tidier pages**: empty tables, and the buttons that act on them, stay hidden until there is a result, long paths end in "…" and show in full on hover, and yellow only appears where something needs attention.
 - **Fewer rights for others**: web pages, and the uninstallers of programs that are installed only for your account, now open with your own rights instead of this app's administrator rights. Before winget runs, its file is checked to be Microsoft's own.
 - **App updates say what happened**: you see which app is being updated, and for each one that failed the reason in plain words. A failed check no longer looks like "0 updates".
@@ -30,6 +31,7 @@
 - **Paylaşılabilir raporlar**: HTML raporu adlar ve yollar gizlenerek kaydedilebiliyor; komut satırına `--export-html`, `--export-md` ve `--save-baseline` eklendi.
 - **Her yerde Türkçe**: tarama bulguları, araç sonuçları ve kurulum programı da artık Türkçe.
 - **Klavye ve ekran okuyucuyla daha kolay**: üzerinde olduğun düğme artık görünür bir çerçeveyle belli oluyor; her düğmenin, alanın ve tablonun bir adı var.
+- **Sade görünüm**: menünün altındaki kutuyu işaretleyince uzmanlara yönelik sekmeler gizleniyor. Hiçbir şey kapanmıyor; Ctrl+K ile her sayfa yine açılıyor.
 - **Daha derli toplu sayfalar**: boş tablolar ve onlara ait düğmeler sonuç gelene kadar gizleniyor, uzun yollar "…" ile bitip üzerine gelince tam görünüyor, sarı renk yalnızca dikkat isteyen yerde çıkıyor.
 - **Başkalarına daha az yetki**: web sayfaları ve yalnızca senin hesabına kurulu programların kaldırıcıları artık bu uygulamanın yönetici yetkisiyle değil, senin kendi yetkinle açılıyor. winget çalıştırılmadan önce dosyasının gerçekten Microsoft'a ait olduğu denetleniyor.
 - **Uygulama güncellemeleri ne olduğunu söylüyor**: sıradaki uygulamayı ve güncellenemeyenlerin nedenini anlaşılır sözlerle görüyorsun. Başarısız bir denetim artık "0 güncelleme" gibi görünmüyor.
