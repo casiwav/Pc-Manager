@@ -75,7 +75,8 @@ internal sealed class OrphanedAppScanner
         "Low",
         "Cache",
         "Logs",
-        "Drivers"
+        "Drivers",
+        "ssh"
     };
 
     private readonly IReadOnlyList<(string RootCategory, string RootPath)>? _rootsOverride;

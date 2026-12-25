@@ -913,7 +913,6 @@ internal sealed record QuarantineRowVm(
 internal sealed record AntiCheatTargetRowVm(
     string TargetName,
     string ReadyLabel,
-    int Score,
     string Summary,
     Brush StatusBg,
     Brush StatusBorder,
