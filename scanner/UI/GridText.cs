@@ -34,7 +34,9 @@ internal static class GridText
                 // The column that takes the remaining space would shrink to nothing in a small window; the table scrolls instead.
                 foreach (var column in grid.Columns)
                 {
-                    if (column.Width.IsStar && column.MinWidth < 120) column.MinWidth = 120;
+                    // The others would be squeezed for its sake, so they keep most of their own width.
+                    var least = column.Width.IsStar ? 120 : column.Width.IsAbsolute ? column.Width.Value * (column.Width.Value <= 100 ? 1 : 0.75) : 0;
+                    if (column.MinWidth < least) column.MinWidth = least;
                 }
 
                 foreach (var column in grid.Columns.OfType<DataGridTextColumn>())

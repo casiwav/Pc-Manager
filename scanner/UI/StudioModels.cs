@@ -624,7 +624,7 @@ internal sealed record LiveNetConnVm(
             string.IsNullOrWhiteSpace(c.State) ? "—" : c.State,
             c.Pid,
             string.IsNullOrWhiteSpace(c.ProcessName) ? $"PID {c.Pid}" : c.ProcessName,
-            string.IsNullOrWhiteSpace(c.ClassificationLabel) ? cls.Label : c.ClassificationLabel,
+            cls.Label,
             cls.Bg, cls.Border, cls.Fg,
             c.ExecutablePath ?? string.Empty,
             ShellHelpers.LocalizeSignature(SmartTriage.SignatureLabel(c.SignatureStatus)),
@@ -649,10 +649,10 @@ internal sealed record KernelDriverVm(
     public static KernelDriverVm From(KernelDriverEntry d)
     {
         var vis = d.IsKnownVulnerableByovd
-            ? ShellHelpers.GetSeverityVisual("critical") with { Label = "BYOVD RISK" }
+            ? ShellHelpers.GetSeverityVisual("critical") with { Label = UiText.Pick("RİSKLİ SÜRÜCÜ", "BYOVD RISK") }
             : d.IsUnsignedOrUntrusted
                 ? ShellHelpers.GetSeverityVisual("medium") with { Label = UiText.Pick("İMZASIZ", "UNSIGNED") }
-                : ShellHelpers.GetCollectorStatusVisual("ok") with { Label = d.IsWindowsSigned ? "WINDOWS" : "SIGNED" };
+                : ShellHelpers.GetCollectorStatusVisual("ok") with { Label = d.IsWindowsSigned ? "WINDOWS" : UiText.Pick("İMZALI", "SIGNED") };
 
         return new KernelDriverVm(
             vis.Label, vis.Bg, vis.Border, vis.Fg,
@@ -693,7 +693,13 @@ internal sealed record MemoryAnomalyVm(
             m.AddressHex,
             ShellHelpers.FormatBytes(m.RegionSizeBytes),
             m.Protection,
-            m.Summary,
+            m.AnomalyKind == "private-rwx-region"
+                ? UiText.Pick(
+                    "Program, hem yazılabilir hem çalıştırılabilir büyük bir bellek alanı kullanıyor. Oyun katmanları ve bazı korumalar da bunu yapar.",
+                    "The program uses a large memory area that is writable and executable. Game overlays and some protections do this too.")
+                : UiText.Pick(
+                    "Bellekte, diskte dosyası olmayan gizli bir program parçası var. Programı tanımıyorsanız kapatıp dosyasını inceleyin.",
+                    m.Summary),
             m.ExecutablePath ?? string.Empty);
     }
 }
@@ -719,7 +725,7 @@ internal sealed record ProcessTreeRowVm(
                 indent + node.Name,
                 node.Pid,
                 node.ParentPid,
-                string.IsNullOrWhiteSpace(node.ClassificationLabel) ? cls.Label : node.ClassificationLabel,
+                cls.Label,
                 cls.Bg, cls.Border, cls.Fg,
                 node.ExecutablePath ?? string.Empty));
             foreach (var child in node.Children)
