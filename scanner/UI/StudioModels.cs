@@ -57,6 +57,10 @@ internal sealed record FindingRowVm(
     /// <summary>The untranslated title. Trace cleaning and the allowlist use it as a key.</summary>
     public string RawTitle { get; init; } = string.Empty;
 
+    /// <summary>What the table shows in the app's language, so a search finds what the user reads.</summary>
+    public static string ShownText(TriageFindingItem f) =>
+        $"{ShellHelpers.GetClassificationVisual(f.Classification.ToString()).Label} {FindingText.Localize(f.Title)} {FindingText.Localize(f.WhyDangerous)} {ShellHelpers.GetSeverityVisual(f.Severity).Label}";
+
     public static FindingRowVm From(TriageFindingItem f)
     {
         var sev = ShellHelpers.GetSeverityVisual(f.Severity);
@@ -172,6 +176,9 @@ internal sealed record EvidenceRowVm(
     string ObservedAtText)
 {
     public bool HasPath => !string.IsNullOrWhiteSpace(FullPath);
+
+    public static string ShownText(EvidenceRow r) =>
+        $"{ShellHelpers.GetClassificationVisual(r.Classification.ToString()).Label} {ShellHelpers.LocalizeSource(string.IsNullOrWhiteSpace(r.SourceTitle) ? r.SourceLabel : r.SourceTitle)}";
 
     public static EvidenceRowVm From(EvidenceRow r)
     {

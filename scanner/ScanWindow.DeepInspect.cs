@@ -324,12 +324,7 @@ public partial class ScanWindow
         IEnumerable<LiveNetConnVm> pool = _allLiveNet;
         if (!string.IsNullOrWhiteSpace(q))
         {
-            pool = pool.Where(c =>
-                c.ProcessName.Contains(q, StringComparison.OrdinalIgnoreCase) ||
-                c.LocalEndpoint.Contains(q, StringComparison.OrdinalIgnoreCase) ||
-                c.RemoteEndpoint.Contains(q, StringComparison.OrdinalIgnoreCase) ||
-                c.State.Contains(q, StringComparison.OrdinalIgnoreCase) ||
-                c.Protocol.Contains(q, StringComparison.OrdinalIgnoreCase));
+            pool = pool.Where(c => SmartTriage.ContainsWords(q, c.ProcessName, c.LocalEndpoint, c.RemoteEndpoint, c.State, c.Protocol));
         }
         var list = pool.ToList();
         LiveNetGrid.ItemsSource = list;
@@ -374,11 +369,7 @@ public partial class ScanWindow
         IEnumerable<KernelDriverVm> pool = _allDrivers;
         if (!string.IsNullOrWhiteSpace(q))
         {
-            pool = pool.Where(d =>
-                d.DriverName.Contains(q, StringComparison.OrdinalIgnoreCase) ||
-                d.Signer.Contains(q, StringComparison.OrdinalIgnoreCase) ||
-                d.NormalizedPath.Contains(q, StringComparison.OrdinalIgnoreCase) ||
-                d.StatusLabel.Contains(q, StringComparison.OrdinalIgnoreCase));
+            pool = pool.Where(d => SmartTriage.ContainsWords(q, d.DriverName, d.Signer, d.NormalizedPath, d.StatusLabel));
         }
         var list = pool.ToList();
         DriversGrid.ItemsSource = list;
@@ -452,10 +443,7 @@ public partial class ScanWindow
         IEnumerable<ProcessTreeRowVm> pool = _allProcTree;
         if (!string.IsNullOrWhiteSpace(q))
         {
-            pool = pool.Where(p =>
-                p.IndentedName.Contains(q, StringComparison.OrdinalIgnoreCase) ||
-                p.ExecutablePath.Contains(q, StringComparison.OrdinalIgnoreCase) ||
-                p.Pid.ToString(CultureInfo.InvariantCulture).Contains(q, StringComparison.OrdinalIgnoreCase));
+            pool = pool.Where(p => SmartTriage.ContainsWords(q, p.IndentedName, p.ExecutablePath, p.Pid.ToString(CultureInfo.InvariantCulture)));
         }
         var list = pool.ToList();
         ProcTreeGrid.ItemsSource = list;
