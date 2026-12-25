@@ -279,6 +279,12 @@ internal static class ShellHelpers
         _ => label
     };
 
+    /// <summary>A process whose file could not be read was not checked, which is not the same as "unsigned".</summary>
+    internal static (string Label, Brush Bg, Brush Border, Brush Fg) ProcessVisual(Analysis.FileClassification classification, string? path) =>
+        string.IsNullOrWhiteSpace(path) && classification == Analysis.FileClassification.UnsignedSoftware
+            ? GetSeverityVisual("info") with { Label = UiText.Pick("Okunamadı", "Not readable") }
+            : GetClassificationVisual(classification.ToString());
+
     public static (string Label, Brush Bg, Brush Border, Brush Fg) GetSeverityVisual(string? severity)
     {
         var s = (severity ?? string.Empty).Trim().ToLowerInvariant();

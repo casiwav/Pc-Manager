@@ -49,7 +49,7 @@ internal static class ProcessTreeAndLockAnalyzer
                     var pid = unchecked((int)entry.th32ProcessID);
                     var ppid = unchecked((int)entry.th32ParentProcessID);
                     var name = string.IsNullOrWhiteSpace(entry.szExeFile) ? $"PID {pid}" : entry.szExeFile.Trim();
-                    var exePath = TryGetProcessExecutablePath(pid);
+                    var exePath = ProcessPath.Of(pid) ?? "";
                     rawEntries.Add((pid, ppid, name, exePath));
                 }
                 while (Process32NextW(snapshot, ref entry));
@@ -104,7 +104,7 @@ internal static class ProcessTreeAndLockAnalyzer
         ProcessNode BuildNode(int pid)
         {
             var info = byPid[pid];
-            var cls = classify(info.ExecutablePath);
+            var cls = ProcessPath.IsKernelPart(info.Pid, info.Name) ? FileClassification.WindowsOS : classify(info.ExecutablePath);
             var childNodes = new List<ProcessNode>();
             if (built.Add(pid) && childrenByParent.TryGetValue(pid, out var childPids))
             {
@@ -173,7 +173,7 @@ internal static class ProcessTreeAndLockAnalyzer
             {
                 var info = infos[i];
                 var pid = info.Process.dwProcessId;
-                var exePath = TryGetProcessExecutablePath(pid);
+                var exePath = ProcessPath.Of(pid) ?? "";
                 results.Add(new FileLockingProcess(
                     pid,
                     info.strAppName?.Trim() ?? "",
@@ -220,20 +220,6 @@ internal static class ProcessTreeAndLockAnalyzer
 
         cache[exePath] = cls;
         return cls;
-    }
-
-    private static string TryGetProcessExecutablePath(int pid)
-    {
-        if (pid <= 4) return "";
-        try
-        {
-            using var proc = Process.GetProcessById(pid);
-            return proc.MainModule?.FileName ?? "";
-        }
-        catch (Exception ex) when (ex is ArgumentException or Win32Exception or InvalidOperationException or UnauthorizedAccessException)
-        {
-            return "";
-        }
     }
 
     private static string MapRmAppType(uint appType) => appType switch

@@ -218,14 +218,7 @@ internal static class NetworkConnectionMapper
         {
             using var proc = Process.GetProcessById(pid);
             name = proc.ProcessName;
-            try
-            {
-                exePath = proc.MainModule?.FileName ?? "";
-            }
-            catch (Exception ex) when (ex is Win32Exception or InvalidOperationException or UnauthorizedAccessException)
-            {
-                // Protected/system processes often deny MainModule inspection without elevation.
-            }
+            exePath = ProcessPath.Of(pid) ?? "";
         }
         catch (Exception ex) when (ex is ArgumentException or Win32Exception or InvalidOperationException)
         {

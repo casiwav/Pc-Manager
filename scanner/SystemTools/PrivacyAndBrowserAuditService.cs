@@ -537,7 +537,7 @@ internal sealed partial class PrivacyAndBrowserAuditService
 
             try
             {
-                var exe = proc.MainModule?.FileName;
+                var exe = Analysis.ProcessPath.Of(pid);
                 if (!string.IsNullOrWhiteSpace(exe))
                     paths.Add(exe.Replace('/', '\\'));
             }
