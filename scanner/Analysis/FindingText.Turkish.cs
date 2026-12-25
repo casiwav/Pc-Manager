@@ -7,6 +7,7 @@ internal static partial class FindingText
         // Indicator titles
         ["Untrusted digital signature chain"] = "Güvenilmeyen dijital imza zinciri",
         ["Unsigned user-space binary"] = "İmzasız program dosyası",
+        ["Unsigned files in the temporary folder"] = "Geçici klasörde imzasız dosyalar",
         ["Protection feature reported disabled"] = "Koruma özelliği kapalı görünüyor",
         ["File signature digest mismatch"] = "Dosya imzası içeriğiyle uyuşmuyor",
         ["Faulting module matched scanned user-space file"] = "Çökmeye yol açan modül taranan bir dosyayla eşleşti",

@@ -26,25 +26,35 @@ internal sealed partial class QuickScan
     /// </summary>
     internal static async Task CheckLeftSignatures(List<Evidence> evidence, Func<string, (string Status, string? Signer)> check, TimeSpan budget, CancellationToken token)
     {
+        // Checking a file reads all of it, so the small ones go first: that gives the most answers in the time there is.
         var open = evidence
             .Select((item, index) => (Item: item, Index: index))
             .Where(e => NeedsSignature(e.Item))
             .GroupBy(e => e.Item.FullPath!, StringComparer.OrdinalIgnoreCase)
+            .Select(g => (Path: g.Key, Records: g.ToArray(), File: new FileInfo(g.Key)))
+            .Where(g => g.File.Exists)
+            .OrderBy(g => g.File.Length)
             .ToArray();
         if (open.Length == 0) return;
 
         var clock = Stopwatch.StartNew();
-        var answers = new (string Status, string? Signer)?[open.Length];
-        await Parallel.ForAsync(0, open.Length, new ParallelOptions { MaxDegreeOfParallelism = 4, CancellationToken = token }, (i, _) =>
+        var answers = new Answer?[open.Length];
+        var work = Parallel.ForAsync(0, open.Length, new ParallelOptions { MaxDegreeOfParallelism = 4, CancellationToken = token }, (i, _) => new ValueTask(Task.Run(() =>
         {
-            if (clock.Elapsed < budget && File.Exists(open[i].Key)) answers[i] = check(open[i].Key);
-            return ValueTask.CompletedTask;
-        });
+            if (clock.Elapsed >= budget) return;
+            var (status, signer) = check(open[i].Path);
+            Volatile.Write(ref answers[i], new Answer(status, signer));
+        }, CancellationToken.None)));
+
+        // One very large file must not hold up the scan; its check ends by itself and the answer is not used.
+        if (await Task.WhenAny(work, Task.Delay(budget, token)) == work) await work;
+        else _ = work.ContinueWith(t => _ = t.Exception, CancellationToken.None, TaskContinuationOptions.OnlyOnFaulted, TaskScheduler.Default);
+        token.ThrowIfCancellationRequested();
 
         for (var i = 0; i < open.Length; i++)
         {
-            if (answers[i] is not { } answer || answer.Status == "unavailable") continue;
-            foreach (var (item, index) in open[i])
+            if (Volatile.Read(ref answers[i]) is not { } answer || answer.Status == "unavailable") continue;
+            foreach (var (item, index) in open[i].Records)
             {
                 // What a history source wrote down as the publisher is a claim; the signer is the proof and replaces it.
                 evidence[index] = item with
@@ -55,6 +65,8 @@ internal sealed partial class QuickScan
             }
         }
     }
+
+    private sealed record Answer(string Status, string? Signer);
 
     private static bool NeedsSignature(Evidence item) =>
         item.Signature is null && FileLists.Contains(item.Source) &&

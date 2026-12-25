@@ -56,6 +56,22 @@ public sealed class LeftSignaturesTests
     }
 
     [Fact]
+    public async Task One_slow_file_does_not_hold_up_the_scan()
+    {
+        using var release = new ManualResetEventSlim();
+        List<Evidence> evidence = [Item("shimcache-history", Environment.ProcessPath)];
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        try
+        {
+            await QuickScan.CheckLeftSignatures(evidence, _ => { release.Wait(TimeSpan.FromSeconds(30)); return ("unsigned", null); },
+                TimeSpan.FromMilliseconds(200), TestContext.Current.CancellationToken);
+            Assert.True(clock.Elapsed < TimeSpan.FromSeconds(10));
+            Assert.Null(evidence[0].Signature);
+        }
+        finally { release.Set(); }
+    }
+
+    [Fact]
     public void A_record_without_a_signature_is_not_called_unsigned()
     {
         var now = DateTimeOffset.UtcNow;

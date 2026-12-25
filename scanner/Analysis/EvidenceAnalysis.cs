@@ -43,6 +43,8 @@ internal sealed partial record EvidenceAnalysis(
         var indicators = new List<EvidenceIndicator>();
         var modifiedBinaries = new List<int>();
         var recycledPrograms = new List<int>();
+        var unsignedInTemp = new List<int>();
+        var unsignedNotice = -1;
 
         for (var i = 0; i < report.Evidence.Length; i++)
         {
@@ -54,8 +56,21 @@ internal sealed partial record EvidenceAnalysis(
                 (e.Name?.EndsWith(".asi", StringComparison.OrdinalIgnoreCase) == true ||
                  string.Equals(e.LocationClass, "temporary", StringComparison.OrdinalIgnoreCase)))
             {
-                indicators.Add(new("unsigned-binary-review", "notice", "Unsigned user-space binary",
-                    $"{e.Name} has no Authenticode signature and resides in {e.LocationClass ?? "user space"}. Unsigned tools are informational unless paired with behavioral anomalies.", e.Source, [i]));
+                // Setups and build tools fill the temporary folder; one line for all of them is enough.
+                var inTemp = string.Equals(e.LocationClass, "temporary", StringComparison.OrdinalIgnoreCase);
+                if (inTemp) unsignedInTemp.Add(i);
+                if (inTemp && unsignedInTemp.Count > 1)
+                {
+                    indicators[unsignedNotice] = new("unsigned-binary-review", "notice", "Unsigned files in the temporary folder",
+                        $"{unsignedInTemp.Count} programs or scripts in the temporary folder have no signature, for example {report.Evidence[unsignedInTemp[0]].Name}. Setups and developer tools leave such files behind.",
+                        e.Source, [.. unsignedInTemp]);
+                }
+                else
+                {
+                    if (inTemp) unsignedNotice = indicators.Count;
+                    indicators.Add(new("unsigned-binary-review", "notice", "Unsigned user-space binary",
+                        $"{e.Name} has no Authenticode signature and resides in {e.LocationClass ?? "user space"}. Unsigned tools are informational unless paired with behavioral anomalies.", e.Source, [i]));
+                }
             }
             else if (IsUserFileSource(e.Source) && e.Coverage == "collected" && e.Signature == "untrusted-offline")
             {

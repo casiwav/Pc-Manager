@@ -93,6 +93,8 @@ internal static partial class FindingText
             "{1} çevrimdışı imza doğrulamasından geçemedi. Yayıncısına ve konumuna bakın."),
         P(@"(.*) has no Authenticode signature and resides in .*\. Unsigned tools are informational unless paired with behavioral anomalies\.",
             "{1} imzasız. Tek başına imzasız olmak bir tehlike göstermez; şüpheli davranışla birlikteyse inceleyin."),
+        P(@"(\d+) programs or scripts in the temporary folder have no signature, for example (.*)\. Setups and developer tools leave such files behind\.",
+            "Geçici klasörde {1} imzasız program veya betik var, örneğin {2}. Kurulumlar ve geliştirme araçları böyle dosyalar bırakır."),
         P(@"(.*) reported disabled during scan; another security suite may be managing protection\.",
             "{1} tarama sırasında kapalı göründü; korumayı başka bir güvenlik yazılımı yönetiyor olabilir."),
         P(@"(.*): offline Authenticode verification reported a hash mismatch between the binary on disk and its embedded signature\.",
