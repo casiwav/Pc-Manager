@@ -1,0 +1,183 @@
+<!doctype html><meta charset="utf-8"><title>Liquid metal films</title>
+<body style="margin:0;background:#222"><canvas id="c"></canvas>
+<script>
+// Renders the site's liquid metal offline, frame by frame. render.py drives it; nothing here is served to visitors.
+// Every motion is a whole number of turns over T = 0..1, so the films loop without a seam.
+const common = `#version 300 es
+precision highp float; precision highp int;
+uniform vec2 R; uniform float T, seed, frames; uniform int scene; uniform sampler2D shape;
+out vec4 o;
+const float TAU = 6.2831853;
+float t;
+uint st;
+float rnd(){ st = st*747796405u + 2891336453u; uint w = ((st >> ((st >> 28u) + 4u)) ^ st)*277803737u; return float((w >> 22u) ^ w)/4294967295.; }
+float smin(float a, float b, float k){ float h = max(k - abs(a-b), 0.)/k; return min(a,b) - h*h*h*k/6.; }
+float turn(float n, float ph){ return sin(TAU*(n*t + ph)); }
+float hash1(float n){ return fract(sin(n*127.1)*43758.5453); }
+
+// ---------- scene 0: a lake of mercury with columns of drops rising at both sides
+float lake(vec3 p){
+  float near = smoothstep(-5., 2.5, p.z);
+  float w = .05*sin(p.x*1.1 + p.z*.6 + TAU*t) + .035*sin(-p.x*1.8 + p.z*1.2 + TAU*t + 1.7)*near
+          + .016*sin(p.x*3.1 + p.z*2.3 - TAU*2.*t + .6)*near*near;
+  return (p.y - w)*.86;
+}
+float column(vec3 p, float side, float wide){
+  float d = 1e9;
+  vec3 b = vec3(side*wide, 0., 0.);
+  for (int i = 0; i < 6; i++) {
+    float k = float(i), ph = fract(k/6. + t + (side > 0. ? .08 : 0.));
+    float s = hash1(k + side*3.);
+    float y = -.55 + ph*4.6;
+    float r = mix(.52, .20, smoothstep(.0, .85, ph))*(.72 + .5*s) * smoothstep(1., .82, ph) + .001;
+    vec3 c = b + vec3(.34*sin(TAU*(ph*1. + s)) - side*.10*ph, y, .4*cos(TAU*(ph + s*2.)) - .1);
+    vec3 q = p - c; q.y *= .8 + .16*sin(TAU*(ph*2. + s));
+    d = smin(d, length(q) - r, .42);
+  }
+  // the root that keeps feeding it
+  vec3 q = p - b - vec3(.12*turn(1., side*.2), 0., 0.);
+  float high = max(q.y, 0.), tip = 1.05 + .22*turn(1., side*.3 + .2);
+  float neck = length(vec3(q.xz*vec2(1., .9), max(q.y - tip, 0.))) - (.10 + .60*exp(-high*2.0) + .025*sin(q.y*5. - TAU*t));
+  d = smin(d, neck*.7, .5);
+  return d;
+}
+float map0(vec3 p){
+  float a = R.x/R.y, wide = a > 1. ? 2.45 : 1.12, z = a > 1. ? 0. : -1.6;
+  float d = lake(p);
+  if (p.y < 5.) { d = smin(d, column(p - vec3(0.,0.,z), -1., wide), .55); d = smin(d, column(p - vec3(0.,0.,z), 1., wide*1.03), .55); }
+  // loose beads near the front
+  for (int i = 0; i < 5; i++) {
+    float k = float(i), s = hash1(k*7. + 2.), ph = fract(t + k/5.);
+    float up = 1. - pow(abs(ph*2. - 1.), 2.);
+    vec3 c = vec3((k - 2.)*.62*wide*.8 + .1*turn(1., s), -.22 + up*(.20 + .34*s), .7 + .5*s);
+    d = smin(d, length(p - c) - (.055 + .055*s), .20);
+  }
+  return d;
+}
+
+// ---------- scene 1: letters of liquid metal. shape holds a signed distance in height units, .5 = edge
+float glyph(vec2 p){
+  vec2 uv = p/vec2(R.x/R.y, 1.)*.5 + .5;
+  return (texture(shape, uv).r - .5)*1.0;
+}
+float map1(vec3 p){
+  vec2 q = p.xy;
+  q += .020*vec2(sin(q.y*3.1 + TAU*t), sin(q.x*2.7 - TAU*t + 1.));
+  float f = glyph(q);                                   // > 0 inside
+  float z = abs(p.z);
+  float r = .15 + .020*sin(p.x*4. + p.y*3. + TAU*t) + .014*sin(p.x*7. - p.y*5. - TAU*2.*t);
+  // a round tube cross-section that swells towards the middle of each stroke
+  vec2 w = vec2(max(r - f, 0.), z);
+  float d = f < -.2 ? -f*.8 : length(w) - r;
+  // beads that drip off and are taken up again
+  for (int i = 0; i < 4; i++) {
+    float k = float(i), s = hash1(k*5. + 1.), ph = fract(t + k/4.);
+    float up = sin(ph*3.14159);
+    vec3 c = vec3(vec4(-.80, -.62, .30, .78)[i], -.60 - .26*up*(.6 + s*.4), .02);
+    d = smin(d, length(p - c) - (.035 + .03*s + .012*up), .16);
+  }
+  return d*.8;
+}
+float map(vec3 p){ return scene == 0 ? map0(p) : map1(p); }
+
+vec3 normal(vec3 p, float e){
+  vec2 k = vec2(1., -1.);
+  return normalize(k.xyy*map(p+k.xyy*e) + k.yyx*map(p+k.yyx*e) + k.yxy*map(p+k.yxy*e) + k.xxx*map(p+k.xxx*e));
+}
+
+// Dark studio: long soft boxes give chrome its flowing white lines
+float box(vec3 r, vec3 n, vec3 u, vec2 s, float soft){
+  float k = dot(r, n); if (k <= .02) return 0.;
+  vec3 v = cross(n, u); vec2 q = abs(vec2(dot(r, u), dot(r, v))/k) - s;
+  return smoothstep(soft, 0., max(q.x, q.y));
+}
+vec3 studio(vec3 r){
+  float sky = mix(.035, .42, smoothstep(.02, .85, r.y)), ground = mix(.20, .02, smoothstep(0., -.5, r.y)) + .10*smoothstep(-.6, -1., r.y);
+  float c = mix(ground, sky, smoothstep(-.03, .03, r.y)) * (scene == 0 ? .8 : 1.25);
+  c += 2.6*box(r, normalize(vec3(-.55,.75,.35)), normalize(vec3(.8,.6,0.)), vec2(.95,.20), .16);
+  c += 1.7*box(r, normalize(vec3(.80,.42,.30)), vec3(0.,1.,0.), vec2(.85,.13), .12);
+  c += 1.2*box(r, normalize(vec3(.12,.30,-1.)), vec3(1.,0.,0.), vec2(1.7,.07), .10);
+  c += .9*box(r, normalize(vec3(-.95,.10,.15)), vec3(0.,1.,0.), vec2(.7,.10), .10);
+  c += .75*box(r, normalize(vec3(.25,.62,.74)), normalize(vec3(1.,-.25,0.)), vec2(.62,.11), .22);
+  vec3 cool = vec3(.90,.955,1.), warm = vec3(1.,.985,.965);
+  return c*mix(cool, warm, smoothstep(-.6, .8, r.x));
+}
+
+float march(vec3 ro, vec3 rd, float far){
+  float s = .0;
+  for (int i = 0; i < 190; i++) {
+    float d = map(ro + rd*s);
+    if (d < .0006*(1. + s*.6)) return s;
+    s += d*.82; if (s > far) break;
+  }
+  return -1.;
+}
+
+void main(){
+  st = uint(gl_FragCoord.x)*1973u + uint(gl_FragCoord.y)*9277u + uint(seed*26699.) + 1u; rnd(); rnd();
+  t = fract(T + (rnd() - .5)*.55/frames);
+  vec2 uv = (2.*(gl_FragCoord.xy - .5 + vec2(rnd(), rnd())) - R)/R.y;
+  vec3 ro, rd;
+  if (scene == 0) { ro = vec3(0., .62, 5.4); float a = R.x/R.y; rd = normalize(vec3(uv.x, uv.y*1. + (a > 1. ? .66 : .72), -2.55)); }
+  else { ro = vec3(uv, 3.); rd = normalize(vec3(uv*.10, -1.)); ro.xy *= .92; }
+  vec3 col = vec3(0.), thr = vec3(1.);
+  for (int b = 0; b < 4; b++) {
+    float s = march(ro, rd, b == 0 ? 16. : 9.);
+    if (s < 0.) { if (b > 0) col += thr*studio(rd); break; }
+    vec3 p = ro + rd*s, n = normal(p, .0016 + .0006*s);
+    float cosi = max(dot(n, -rd), 0.);
+    thr *= mix(vec3(.86,.89,.92), vec3(1.), pow(1. - cosi, 5.))*.96;
+    if (scene == 0) thr *= exp(-max(length(p.xz - vec2(0., 5.4)) - 4.2, 0.)*.34);
+    rd = normalize(reflect(rd, n) + (vec3(rnd(), rnd(), rnd()) - .5)*(b == 0 ? .05 : .16));
+    ro = p + n*.004;
+  }
+  o = vec4(min(col, 6.), 1.);
+}`;
+const show = `#version 300 es
+precision highp float; uniform sampler2D acc; uniform vec2 R; uniform float seed; uniform int scene; out vec4 o;
+float h(vec2 p){ p = fract(p*vec2(123.34,456.21)); p += dot(p, p+45.32); return fract(p.x*p.y); }
+void main(){
+  vec4 a = texelFetch(acc, ivec2(gl_FragCoord.xy), 0); vec3 c = a.rgb/a.a;
+  // a little light spills around the brightest edges
+  vec3 g = vec3(0.); for (int i = 0; i < 110; i++) { float k = float(i), an = k*2.39996, r = sqrt(k + .5)*min(R.x, R.y)*.0032; vec4 s = texture(acc, (gl_FragCoord.xy + r*vec2(cos(an), sin(an)))/R); g += max(s.rgb/s.a - .8, 0.); }
+  c += g/110.*.22;
+  c = c*(2.51*c + .03)/(c*(2.43*c + .59) + .14);
+  c = pow(clamp(c, 0., 1.), vec3(1./2.2)); c = max(c - .012, 0.)*1.012;
+  o = vec4(c + (h(gl_FragCoord.xy + seed) - .5)/255., 1.);
+}`;
+const cv = document.getElementById('c'), gl = cv.getContext('webgl2', { preserveDrawingBuffer: true, antialias: false });
+gl.getExtension('EXT_color_buffer_float'); gl.getExtension('OES_texture_float_linear'); gl.getExtension('EXT_float_blend');
+const prog = fs => { const p = gl.createProgram(); for (const [k, s] of [[gl.VERTEX_SHADER, '#version 300 es\nin vec2 p;void main(){gl_Position=vec4(p,0.,1.);}'], [gl.FRAGMENT_SHADER, fs]]) { const x = gl.createShader(k); gl.shaderSource(x, s); gl.compileShader(x); if (!gl.getShaderParameter(x, gl.COMPILE_STATUS)) throw Error(gl.getShaderInfoLog(x)); gl.attachShader(p, x); } gl.bindAttribLocation(p, 0, 'p'); gl.linkProgram(p); return p; };
+const A = prog(common), B = prog(show); gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW); gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+const tex = (f, w, h, fmt, type, data) => { const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t); gl.texImage2D(gl.TEXTURE_2D, 0, f, w, h, 0, fmt, type, data); for (const [k, v] of [[gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE], [gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR]]) gl.texParameteri(gl.TEXTURE_2D, k, v); return t; };
+let acc, fbo, shape, W, H;
+// Exact distance to the outline of a text, from a brute-force jump over a small bitmap
+function letters(text, w, h) {
+  const c = new OffscreenCanvas(w, h), x = c.getContext('2d'); x.fillStyle = '#fff'; x.textAlign = 'center'; x.textBaseline = 'alphabetic';
+  x.font = `700 ${h * .98}px Bahnschrift`; x.letterSpacing = `${-h * .012}px`; x.wordSpacing = `${-h * .10}px`; x.fillText(text, w / 2, h * .80);
+  const px = x.getImageData(0, 0, w, h).data, ins = i => px[i * 4 + 3] > 127;
+  const edt = flag => { const INF = 1e12, f = new Float64Array(w * h); for (let i = 0; i < w * h; i++) f[i] = flag(i) ? 0 : INF;
+    const one = (n, get, set) => { const v = new Int32Array(n), z = new Float64Array(n + 1), g = new Float64Array(n); for (let q = 0; q < n; q++) g[q] = get(q); let k = 0; v[0] = 0; z[0] = -INF; z[1] = INF; for (let q = 1; q < n; q++) { let s; do { s = ((g[q] + q * q) - (g[v[k]] + v[k] * v[k])) / (2 * q - 2 * v[k]); } while (s <= z[k] && --k > -1); k++; v[k] = q; z[k] = s; z[k + 1] = INF; } k = 0; for (let q = 0; q < n; q++) { while (z[k + 1] < q) k++; set(q, (q - v[k]) ** 2 + g[v[k]]); } };
+    for (let X = 0; X < w; X++) one(h, q => f[q * w + X], (q, v) => f[q * w + X] = v); for (let Y = 0; Y < h; Y++) one(w, q => f[Y * w + q], (q, v) => f[Y * w + q] = v); return f; };
+  const a = edt(i => !ins(i)), b = edt(ins), d = new Float32Array(w * h); for (let y = 0; y < h; y++) for (let X = 0; X < w; X++) { const i = y * w + X; d[(h - 1 - y) * w + X] = (Math.sqrt(a[i]) - Math.sqrt(b[i])) * 2 / h + .5; }
+  // round the corners off, as surface tension would
+  const blur = (src, r) => { const out = new Float32Array(src.length), tmp = new Float32Array(src.length); for (let y = 0; y < h; y++) for (let X = 0; X < w; X++) { let s = 0; for (let k = -r; k <= r; k++) s += src[y * w + Math.min(w - 1, Math.max(0, X + k))]; tmp[y * w + X] = s / (2 * r + 1); } for (let y = 0; y < h; y++) for (let X = 0; X < w; X++) { let s = 0; for (let k = -r; k <= r; k++) s += tmp[Math.min(h - 1, Math.max(0, y + k)) * w + X]; out[y * w + X] = s / (2 * r + 1); } return out; };
+  return blur(blur(d, Math.round(h * .014)), Math.round(h * .014));
+}
+let S;
+window.setup = async (w, h, scene, frames, text) => {
+  W = cv.width = w; H = cv.height = h; S = scene; window.N = frames;
+  acc = tex(gl.RGBA32F, w, h, gl.RGBA, gl.FLOAT, null); fbo = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, fbo); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, acc, 0);
+  if (text) { await document.fonts.ready; const k = h > 600 ? .5 : 1, a = Math.round(w * k), b = Math.round(h * k); shape = tex(gl.R32F, a, b, gl.RED, gl.FLOAT, letters(text, a, b)); }
+  return gl.getError();
+};
+window.frame = async (i, spp, type = 'image/jpeg') => {
+  gl.bindFramebuffer(gl.FRAMEBUFFER, fbo); gl.viewport(0, 0, W, H); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT); gl.useProgram(A); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE); gl.enable(gl.SCISSOR_TEST);
+  const u = (p, n) => gl.getUniformLocation(p, n); gl.uniform2f(u(A, 'R'), W, H); gl.uniform1f(u(A, 'T'), i / N); gl.uniform1f(u(A, 'frames'), N); gl.uniform1i(u(A, 'scene'), S); gl.uniform1i(u(A, 'shape'), 0);
+  gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, shape || null);
+  const tile = 540, px = new Uint8Array(4);
+  for (let s = 0; s < spp; s++) { gl.uniform1f(u(A, 'seed'), s + 1 + (i % 7) * .013); for (let y = 0; y < H; y += tile) for (let x = 0; x < W; x += tile) { gl.scissor(x, y, tile, tile); gl.drawArrays(gl.TRIANGLES, 0, 3); } if (s % 4 == 3) { gl.finish(); } }
+  gl.disable(gl.BLEND); gl.disable(gl.SCISSOR_TEST); gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.useProgram(B); gl.bindTexture(gl.TEXTURE_2D, acc); gl.uniform1i(u(B, 'acc'), 0); gl.uniform2f(u(B, 'R'), W, H); gl.uniform1f(u(B, 'seed'), i); gl.drawArrays(gl.TRIANGLES, 0, 3); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
+  const b = await new Promise(r => cv.toBlob(r, type, .97)); const f = new Uint8Array(await b.arrayBuffer()); let str = ''; for (let k = 0; k < f.length; k += 32768) str += String.fromCharCode(...f.subarray(k, k + 32768)); return btoa(str);
+};
+</script>

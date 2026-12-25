@@ -21,12 +21,18 @@ def inline(text):
     return re.sub(r"\[([^\]]+)\]\((https://[^)\s]+)\)", r'<a href="\2">\1</a>', text)
 
 
-def changelog():
-    """Yields (version, date, {lang: [items]}) from the repository's CHANGELOG.md."""
+def number(version):
+    return tuple(map(int, version.split(".")))
+
+
+def changelog(released):
+    """Yields (version, date, {lang: [items]}) from CHANGELOG.md, without versions nobody can download yet."""
     text = (ROOT.parent / "CHANGELOG.md").read_text("utf-8")
     for block in re.split(r"^## ", text, flags=re.M)[1:]:
         head, body = block.split("\n", 1)
         version = re.search(r"v?(\d+(?:\.\d+)+)", head).group(1)
+        if number(version) > number(released): continue
+        body = body.split("\n### Details", 1)[0]  # the full list stays on GitHub
         date = re.search(r"\d{4}-\d\d-\d\d", head)
         items, lang = {"en": [], "tr": []}, "en"
         for line in body.splitlines():
@@ -76,7 +82,7 @@ def main():
         for path, file in pages.items():
             c = {**content["shared"], **content[lang]}
             key = path.strip("/") or "home"
-            notes = [{"version": v, "date": d or "", "items": "".join(f"<li>{inline(i)}</li>" for i in it[lang])} for v, d, it in changelog()]
+            notes = [{"version": v, "date": d or "", "items": "".join(f"<li>{inline(i)}</li>" for i in it[lang])} for v, d, it in changelog(release["version"])]
             ctx = {**c, **release, "size_mb": round(release["size"] / 1e6), "lang": lang, "other": other,
                    "base": base, "alt": LANGS[other] + path, "origin": ORIGIN, "url": ORIGIN + base + path,
                    "url_en": ORIGIN + "/" + path, "url_tr": ORIGIN + "/tr/" + path,
