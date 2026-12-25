@@ -65,7 +65,7 @@ public partial class ScanWindow
         var snap = _baselineManager.LoadSnapshot();
         if (snap is null)
         {
-            BaselineStatusText.Text = UiText.Pick(
+            BaselineStatusText.Say(
                 "Altın Baz (Golden Baseline): Henüz ayarlanmadı. Temiz bir tarama seçip 'Altın Baz Olarak Kaydet' düğmesine basın.",
                 "Golden Baseline: Not set yet. Select a clean scan and click 'Set as Golden Baseline'.");
             BaselineStatusText.Foreground = (Brush)FindResource("TextSecondaryBrush");
@@ -73,7 +73,7 @@ public partial class ScanWindow
             return;
         }
 
-        BaselineStatusText.Text = UiText.Pick(
+        BaselineStatusText.Say(
             $"Altın Baz kayıtlı ({ShellHelpers.FormatTimestamp(snap.SavedAt)} · {snap.MachineName}) — 'Compare with Baseline' ile mevcut taramayı kıyaslayın.",
             $"Golden Baseline saved ({ShellHelpers.FormatTimestamp(snap.SavedAt)} · {snap.MachineName}) — click 'Compare with Baseline' to diff against the active scan.");
         BaselineStatusText.Foreground = (Brush)FindResource("StatusCleanFg");
@@ -114,7 +114,7 @@ public partial class ScanWindow
             return;
         }
 
-        BaselineStatusText.Text = UiText.Pick(
+        BaselineStatusText.Say(
             $"Baz Farkı: +{diff.AddedItems.Count} eklenen · -{diff.RemovedItems.Count} kaldırılan · {diff.ChangedItems.Count} değişen · Yeni Şüpheli: {diff.NewSuspiciousCount} · Yeni Başlangıç/Sürücü: {diff.NewStartupOrDriverCount}",
             $"Baseline Diff: +{diff.AddedItems.Count} added · -{diff.RemovedItems.Count} removed · {diff.ChangedItems.Count} changed · New Suspicious: {diff.NewSuspiciousCount} · New Startup/Driver: {diff.NewStartupOrDriverCount}");
         BaselineStatusText.Foreground = diff.NewSuspiciousCount > 0
@@ -160,7 +160,7 @@ public partial class ScanWindow
     {
         var rules = _allowlistStore.LoadRules().Select(AllowlistRuleVm.From).ToList();
         AllowlistGrid.ItemsSource = rules;
-        AllowlistCountTitle.Text = UiText.Pick($"YEREL İZİN LİSTESİ ({rules.Count} KURAL)", $"LOCAL ALLOWLIST ({rules.Count} RULES)");
+        AllowlistCountTitle.Say($"YEREL İZİN LİSTESİ ({rules.Count} KURAL)", $"LOCAL ALLOWLIST ({rules.Count} RULES)");
     }
 
     private void AddToAllowlist(string? sha256, string? path, string? note)
@@ -250,7 +250,7 @@ public partial class ScanWindow
         UpdateInspectorAllowlistButton();
         if (result.PeProfile is not { IsValidPe: true } pe)
         {
-            InspPeProfileSummary.Text = UiText.Pick("Geçerli PE ikili dosyası değil veya profil üretilemedi.", "Not a valid PE binary or no PE profile available.");
+            InspPeProfileSummary.Say("Geçerli PE ikili dosyası değil veya profil üretilemedi.", "Not a valid PE binary or no PE profile available.");
             InspPeRiskyImports.Text = string.Empty;
             return;
         }
@@ -270,7 +270,7 @@ public partial class ScanWindow
         }
         else
         {
-            InspPeRiskyImports.Text = UiText.Pick("Yüksek riskli API kombinasyonu saptanmadı.", "No high-risk Win32 API import combinations detected.");
+            InspPeRiskyImports.Say("Yüksek riskli API kombinasyonu saptanmadı.", "No high-risk Win32 API import combinations detected.");
             InspPeRiskyImports.Foreground = (Brush)FindResource("StatusCleanFg");
         }
     }
@@ -301,11 +301,11 @@ public partial class ScanWindow
     private async Task RefreshLiveNetAsync()
     {
         _deepNetLoaded = true;
-        DeepInspectStatusText.Text = UiText.Pick("Canlı TCP/UDP bağlantıları okunuyor...", "Reading live TCP/UDP tables...");
+        DeepInspectStatusText.Say("Canlı TCP/UDP bağlantıları okunuyor...", "Reading live TCP/UDP tables...");
         var entries = await Task.Run(() => NetworkConnectionMapper.GetLiveConnections());
         _allLiveNet = entries.Select(LiveNetConnVm.From).ToList();
         ApplyLiveNetFilter();
-        DeepInspectStatusText.Text = UiText.Pick($"Son yenileme: {ShellHelpers.FormatTimestamp(DateTimeOffset.Now)}", $"Updated: {ShellHelpers.FormatTimestamp(DateTimeOffset.Now)}");
+        DeepInspectStatusText.Say($"Son yenileme: {ShellHelpers.FormatTimestamp(DateTimeOffset.Now)}", $"Updated: {ShellHelpers.FormatTimestamp(DateTimeOffset.Now)}");
     }
 
     private void ApplyLiveNetFilter()
@@ -351,11 +351,11 @@ public partial class ScanWindow
     private async Task RefreshDriversAsync()
     {
         _deepDriversLoaded = true;
-        DeepInspectStatusText.Text = UiText.Pick("Çekirdek sürücüleri denetleniyor...", "Auditing loaded kernel drivers...");
+        DeepInspectStatusText.Say("Çekirdek sürücüleri denetleniyor...", "Auditing loaded kernel drivers...");
         var drivers = await Task.Run(() => KernelDriverAuditor.AuditLoadedDrivers());
         _allDrivers = drivers.Select(KernelDriverVm.From).ToList();
         ApplyDriverFilter();
-        DeepInspectStatusText.Text = UiText.Pick($"Son denetim: {ShellHelpers.FormatTimestamp(DateTimeOffset.Now)}", $"Audited: {ShellHelpers.FormatTimestamp(DateTimeOffset.Now)}");
+        DeepInspectStatusText.Say($"Son denetim: {ShellHelpers.FormatTimestamp(DateTimeOffset.Now)}", $"Audited: {ShellHelpers.FormatTimestamp(DateTimeOffset.Now)}");
     }
 
     private void ApplyDriverFilter()
@@ -400,7 +400,7 @@ public partial class ScanWindow
     private async void OnRunMemoryScanClick(object sender, RoutedEventArgs args)
     {
         BtnRunMemScan.IsEnabled = false;
-        MemScanStatusText.Text = UiText.Pick("Kullanıcı modu süreçleri taranıyor (salt-okunur)...", "Scanning user-mode processes (read-only)...");
+        MemScanStatusText.Say("Kullanıcı modu süreçleri taranıyor (salt-okunur)...", "Scanning user-mode processes (read-only)...");
         try
         {
             var findings = await Task.Run(() => MemoryAnomalyScanner.ScanRunningProcesses());
@@ -408,14 +408,14 @@ public partial class ScanWindow
             MemoryGrid.ItemsSource = vms;
             if (vms.Count == 0)
             {
-                MemScanStatusText.Text = UiText.Pick(
+                MemScanStatusText.Say(
                     "Bellek anomalisi saptanmadı (özel RWX veya desteksiz PE başlığı bulunmadı).",
                     "No memory anomalies detected (no private RWX or unbacked reflective PE headers found).");
                 MemScanStatusText.Foreground = (Brush)FindResource("StatusCleanFg");
             }
             else
             {
-                MemScanStatusText.Text = UiText.Pick(
+                MemScanStatusText.Say(
                     $"{vms.Count} bellek anomalisi bulundu — ayrıntıları aşağıda inceleyin.",
                     $"{vms.Count} memory anomaly finding(s) detected — review details below.");
                 MemScanStatusText.Foreground = (Brush)FindResource("StatusWarnFg");
@@ -505,7 +505,7 @@ public partial class ScanWindow
         AppCacheGrid.ItemsSource = _appCacheItems;
         var total = targets.Sum(t => t.SizeBytes);
         var files = targets.Sum(t => t.FileCount);
-        AppCacheSummaryText.Text = UiText.Pick(
+        AppCacheSummaryText.Say(
             $"Bulunan uygulama önbelleği: {ShellHelpers.FormatBytes(total)} ({files} dosya) · Çerezler ve parolalar korunur.",
             $"Found app caches: {ShellHelpers.FormatBytes(total)} ({files} files) · Cookies & passwords are never touched.");
     }
