@@ -33,6 +33,7 @@ internal static class ListActions
         ["BtnApplySelectedDns"] = "DnsBenchmarkGrid",
         ["BtnGuardBlockSelected"] = "GuardResultsGrid",
         ["BtnFirewallUnblock"] = "FirewallRulesGrid",
+        ["BtnHostsRemove"] = "HostsGrid",
         ["BtnRemoveExtension"] = "ExtensionsGrid",
         ["BtnSelectAllExtensions"] = "ExtensionsGrid",
         ["BtnLaunchUninstaller"] = "InstalledAppsGrid",

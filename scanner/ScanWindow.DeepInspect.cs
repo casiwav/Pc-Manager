@@ -24,7 +24,10 @@ public partial class ScanWindow
     private IReadOnlyList<ProcessTreeRowVm> _allProcTree = [];
     private List<SelectableAppCacheVm> _appCacheItems = [];
     private List<OrphanRowVm> _orphanItems = [];
-    private List<EditableHostsRowVm> _hostsItems = [];
+    private System.Collections.ObjectModel.ObservableCollection<EditableHostsRowVm> _hostsItems = [];
+
+    /// <summary>Windows' own sample lines: not shown, but kept when the file is saved.</summary>
+    private List<HostsEntry> _hostsSamples = [];
     private bool _deepNetLoaded;
     private bool _deepDriversLoaded;
     private bool _deepProcLoaded;
@@ -616,14 +619,67 @@ public partial class ScanWindow
     private async Task RefreshPrivacyAndHostsAsync()
     {
         _privacyLoaded = true;
+        await RefreshPrivacyAsync();
+        await RefreshHostsAsync();
+    }
+
+    private async Task RefreshPrivacyAsync()
+    {
         var status = await Task.Run(() => _privacyManager.GetPrivacyStatus());
         PrivacyTelemetryState.Text = status.TelemetryDisabled == true ? UiText.Pick("Kapalı (Gizli)", "Disabled (Private)") : UiText.Pick("Varsayılan (Açık)", "Default (Enabled)");
         PrivacyAdIdState.Text = status.AdvertisingIdDisabled == true ? UiText.Pick("Kapalı (Gizli)", "Disabled (Private)") : UiText.Pick("Varsayılan (Açık)", "Default (Enabled)");
         PrivacyDiagTrackState.Text = status.DiagTrackDisabled == true ? UiText.Pick("Devre Dışı", "Disabled") : UiText.Pick("Etkin / Varsayılan", "Enabled / Default");
+    }
 
-        var entries = await Task.Run(() => _privacyManager.ReadHostsEntries());
-        _hostsItems = entries.Select(EditableHostsRowVm.From).ToList();
+    /// <summary>Reads the file again. Lines that were edited here and not saved are lost, so only do this when asked to.</summary>
+    private async Task RefreshHostsAsync()
+    {
+        ShowHosts(await Task.Run(() => _privacyManager.ReadHostsEntries()));
+    }
+
+    internal void ShowHosts(IReadOnlyList<HostsEntry> entries)
+    {
+        _hostsSamples = entries.Where(PrivacyAndHostsManager.IsWindowsSample).ToList();
+        _hostsItems = new(entries.Except(_hostsSamples).Select(EditableHostsRowVm.From));
         HostsGrid.ItemsSource = _hostsItems;
+        HostsStatusText.Say(
+            _hostsItems.Count == 0 ? "HOSTS dosyasında kural yok." : "",
+            _hostsItems.Count == 0 ? "There are no rules in the HOSTS file." : "");
+    }
+
+    private void OnHostsBlockClick(object sender, RoutedEventArgs args)
+    {
+        if (PrivacyAndHostsManager.HostFromInput(TxtHostsSite.Text) is not { } host)
+        {
+            HostsStatusText.Say("Bir site adresi yazın, örneğin ornek.com.", "Type the address of a site, for example example.com.");
+            return;
+        }
+
+        // example.com and www.example.com are two names to HOSTS.
+        var names = host.StartsWith("www.", StringComparison.Ordinal) ? [host[4..], host] : new[] { host, "www." + host };
+        var added = names.Where(n => !_hostsItems.Any(i => i.IsEnabled && string.Equals(i.Hostname.Trim(), n, StringComparison.OrdinalIgnoreCase))).ToList();
+        if (added.Count == 0)
+        {
+            HostsStatusText.Say($"{host} için zaten bir kural var.", $"There already is a rule for {host}.");
+            return;
+        }
+
+        foreach (var name in added) _hostsItems.Add(new() { IsEnabled = true, IpAddress = "0.0.0.0", Hostname = name });
+        TxtHostsSite.Clear();
+        HostsStatusText.Say($"{host} listeye eklendi. Geçerli olması için HOSTS dosyasını kaydedin.", $"{host} is in the list. Save HOSTS for it to take effect.");
+    }
+
+    private void OnHostsRemoveClick(object sender, RoutedEventArgs args)
+    {
+        if (HostsGrid.SelectedItem is not EditableHostsRowVm row)
+        {
+            HostsStatusText.Say("Önce listeden bir satır seçin.", "Choose a line in the list first.");
+            return;
+        }
+
+        HostsGrid.CancelEdit(System.Windows.Controls.DataGridEditingUnit.Row);
+        _hostsItems.Remove(row);
+        HostsStatusText.Say($"{row.Hostname} listeden çıkarıldı. Geçerli olması için HOSTS dosyasını kaydedin.", $"{row.Hostname} is out of the list. Save HOSTS for it to take effect.");
     }
 
     private async void OnToggleTelemetryClick(object sender, RoutedEventArgs args)
@@ -632,7 +688,7 @@ public partial class ScanWindow
         if (busy is null) return;
         var cur = await Task.Run(() => _privacyManager.GetPrivacyStatus());
         var res = await Task.Run(() => _privacyManager.DisableWindowsTelemetry(!(cur.TelemetryDisabled == true)));
-        await RefreshPrivacyAndHostsAsync();
+        await RefreshPrivacyAsync();
         await RefreshPerformanceAsync();
         ShowToast(res.Message);
     }
@@ -643,7 +699,7 @@ public partial class ScanWindow
         if (busy is null) return;
         var cur = await Task.Run(() => _privacyManager.GetPrivacyStatus());
         var res = await Task.Run(() => _privacyManager.DisableAdvertisingId(!(cur.AdvertisingIdDisabled == true)));
-        await RefreshPrivacyAndHostsAsync();
+        await RefreshPrivacyAsync();
         await RefreshPerformanceAsync();
         ShowToast(res.Message);
     }
@@ -654,7 +710,7 @@ public partial class ScanWindow
         if (busy is null) return;
         var cur = await Task.Run(() => _privacyManager.GetPrivacyStatus());
         var res = await Task.Run(() => _privacyManager.DisableDiagTrackService(!(cur.DiagTrackDisabled == true)));
-        await RefreshPrivacyAndHostsAsync();
+        await RefreshPrivacyAsync();
         await RefreshPerformanceAsync();
         ShowToast(res.Message);
     }
@@ -664,20 +720,21 @@ public partial class ScanWindow
         using var busy = BusyButton.Hold(sender);
         if (busy is null) return;
         var res = await Task.Run(() => _privacyManager.RestorePrivacyDefaults());
-        await RefreshPrivacyAndHostsAsync();
+        await RefreshPrivacyAsync();
         await RefreshPerformanceAsync();
         ShowToast(res.Message);
     }
 
-    private void OnReloadHostsClick(object sender, RoutedEventArgs args) => _ = RefreshPrivacyAndHostsAsync();
+    private void OnReloadHostsClick(object sender, RoutedEventArgs args) => _ = RefreshHostsAsync();
 
     private async void OnSaveHostsClick(object sender, RoutedEventArgs args)
     {
         using var busy = BusyButton.Hold(sender);
         if (busy is null) return;
-        var payload = _hostsItems.Select(x => x.ToEntry()).ToList();
+        HostsGrid.CommitEdit(System.Windows.Controls.DataGridEditingUnit.Row, exitEditingMode: true);
+        var payload = _hostsItems.Select(x => x.ToEntry()).Concat(_hostsSamples).ToList();
         var res = await Task.Run(() => _privacyManager.SaveHostsWithBackup(payload));
         ShowToast(res.Message);
-        if (res.Success) await RefreshPrivacyAndHostsAsync();
+        if (res.Success) await RefreshHostsAsync();
     }
 }

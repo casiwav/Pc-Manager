@@ -50,6 +50,7 @@
 - **Words instead of codes**: "High performance", "Yes" and "Windows 11 Pro 26H2" instead of "HighPerformance", "True" and "Microsoft Windows NT 10.0". Sizes use a decimal comma in Turkish.
 - **"Needs review" now shows what**: the home page could ask you to check something while Findings was empty and the title bar said "Clean". Hints are listed in Findings now, and all three say the same.
 - **Switching language changes everything**: lists that were already open, the signature guide and the file type list stayed in the old language.
+- **Block a site**: the HOSTS table can take new lines and drop old ones now. It no longer lists Windows' own sample lines as rules that are off, and switching the language no longer throws away lines you had not saved.
 - **Results follow the language**: what a tool wrote on the page changes with the language button too.
 - **Fewer notes, a clearer number**: unsigned files in the temporary folder are one note instead of one each, and the home page counts what needs checking instead of every note.
 - **"Unsigned" means checked**: everything without a signature on record was called "Unsigned", even Steam or a USB device. The scan now reads the signature of programs in the history lists when they are still there, and the rest says "Not checked". On a test PC 432 "unsigned" records became 35.
@@ -86,6 +87,7 @@
 - **Kod yerine kelime**: "HighPerformance", "True" ve "Microsoft Windows NT 10.0" yerine "Yüksek performans", "Evet" ve "Windows 11 Pro 26H2". Boyutlar Türkçede virgülle yazılıyor.
 - **"İnceleme gerekli" artık neyi olduğunu gösteriyor**: ana sayfa bir şeyi kontrol etmeni isterken Bulgular boş kalabiliyor, üst çubuk da "Temiz" diyebiliyordu. İpuçları artık Bulgular'da listeleniyor ve üçü de aynı şeyi söylüyor.
 - **Dil değişince her şey değişiyor**: açık listeler, imza kılavuzu ve dosya türü listesi eski dilde kalıyordu.
+- **Site engelleme**: HOSTS tablosuna artık satır eklenip silinebiliyor. Windows'un kendi örnek satırları kapalı kural gibi görünmüyor ve dil değiştirmek kaydetmediğin satırları silmiyor.
 - **Sonuç yazıları dile uyuyor**: bir aracın sayfaya yazdığı sonuç da dil düğmesiyle birlikte değişiyor.
 - **Daha az not, daha açık sayı**: geçici klasördeki imzasız dosyalar tek tek değil, tek bir notta gösteriliyor; ana sayfa da her notu değil, kontrol edilmesi gerekenleri sayıyor.
 - **"İmzasız" artık kontrol edilmiş demek**: imza bilgisi olmayan her şeye, Steam'e ya da bir USB aygıtına bile "İmzasız" deniyordu. Tarama artık geçmiş listelerindeki programların imzasını, dosya hâlâ yerindeyse okuyor; geri kalanı "Kontrol edilmedi" diyor. Bir deneme bilgisayarında 432 "imzasız" kayıt 35'e indi.
