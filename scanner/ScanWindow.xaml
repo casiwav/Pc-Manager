@@ -1939,7 +1939,7 @@
                                         </Grid.ColumnDefinitions>
                                         <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,16,0">
                                             <TextBlock Text="ORPHANED APP &amp; UNINSTALL LEFTOVER SCANNER" FontSize="11.5" FontWeight="SemiBold" Foreground="#A3A3A3" />
-                                            <TextBlock x:Name="OrphanSummaryText" Text="Safe preview of leftover AppData/ProgramData folders. Deletion moves items to the Windows Recycle Bin (never permanent-delete; OS/vendor folders strictly protected)." FontSize="11" Foreground="#A3A3A3" TextWrapping="Wrap" Margin="0,2,0,0" />
+                                            <TextBlock x:Name="OrphanSummaryText" Text="Folders that match no installed program, Store app or game and have not changed for 90 days. A program that needs no installation can still own one, so look before you delete. Nothing is erased for good; it goes to the Recycle Bin." FontSize="11" Foreground="#A3A3A3" TextWrapping="Wrap" Margin="0,2,0,0" />
                                         </StackPanel>
                                         <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
                                             <Button Content="Scan Leftovers" Style="{StaticResource GhostButton}" Height="30" Margin="0,0,6,0" Click="OnScanOrphansClick" />
@@ -2731,20 +2731,19 @@
                             <!-- 1. System Integrity Readiness Checklist -->
                             <Border Style="{StaticResource GlassCard}" Margin="0,0,0,12" Padding="16,14">
                                 <StackPanel>
-                                    <TextBlock Text="SYSTEM INTEGRITY READINESS CHECKLIST (VANGUARD, FACEIT, EAC, BATTLEYE)" FontSize="11" FontWeight="SemiBold" Foreground="#A3A3A3" Margin="0,0,0,8" />
+                                    <TextBlock Text="ARE MY GAMES&apos; ANTI-CHEATS HAPPY WITH THIS PC?" FontSize="11" FontWeight="SemiBold" Foreground="#A3A3A3" Margin="0,0,0,8" />
                                     <WrapPanel Margin="0,0,0,10">
-                                        <Button x:Name="BtnAcRunAudit" Content="Run Readiness Audit" Style="{StaticResource PrimaryButton}" Height="30" Margin="0,0,8,6" Click="OnAcRunAuditClick" />
-                                        <Button x:Name="BtnAcSafeRestoreBcd" Content="Safe Restore BCD (1-Click)" Style="{StaticResource GhostButton}" Height="30" Margin="0,0,8,6" Click="OnAcSafeRestoreBcdClick" />
-                                        <Button x:Name="BtnAcRestoreBcdBackup" Content="Restore BCD Backup" Style="{StaticResource GhostButton}" Height="30" Margin="0,0,0,6" Click="OnAcRestoreBcdBackupClick" />
+                                        <Button x:Name="BtnAcRunAudit" Content="Check This PC" Style="{StaticResource PrimaryButton}" Height="30" Margin="0,0,8,6" Click="OnAcRunAuditClick" />
+                                        <Button x:Name="BtnAcSafeRestoreBcd" Content="Reset Boot Settings" Style="{StaticResource GhostButton}" Height="30" Margin="0,0,8,6" Click="OnAcSafeRestoreBcdClick" />
+                                        <Button x:Name="BtnAcRestoreBcdBackup" Content="Undo Boot Settings" Style="{StaticResource GhostButton}" Height="30" Margin="0,0,0,6" Click="OnAcRestoreBcdBackupClick" />
                                     </WrapPanel>
-                                    <TextBlock x:Name="AcPostureSummaryText" Text="Click Run Readiness Audit to inspect Secure Boot, TPM 2.0, HVCI, VBS, DMA, bcdedit, and Root Certificates." FontSize="11.5" Foreground="#D4D4D4" TextWrapping="Wrap" Margin="0,0,0,8" />
+                                    <TextBlock x:Name="AcPostureSummaryText" Text="Looks at Secure Boot, TPM 2.0, memory integrity, DMA protection and the Windows boot settings, and says what each anti-cheat still needs." FontSize="11.5" Foreground="#D4D4D4" TextWrapping="Wrap" Margin="0,0,0,8" />
                                     <DataGrid x:Name="AcChecklistsGrid" Style="{StaticResource DarkDataGrid}" AutoGenerateColumns="False" IsReadOnly="True" MaxHeight="320">
                                         <DataGrid.Columns>
-                                            <DataGridTextColumn Header="GAME / AC" Binding="{Binding TargetName}" Width="140" />
+                                            <DataGridTextColumn Header="GAME" Binding="{Binding TargetName}" Width="210" />
                                             <DataGridTextColumn Header="STATE" Binding="{Binding ReadyLabel}" Width="100" />
-                                            <DataGridTextColumn Header="SCORE" Binding="{Binding Score}" Width="70" />
-                                            <DataGridTextColumn Header="SUMMARY" Binding="{Binding Summary}" Width="240" />
-                                            <DataGridTextColumn Header="DETAIL" Binding="{Binding ChecksSummary}" Width="*" />
+                                            <DataGridTextColumn Header="STILL NEEDED" Binding="{Binding Summary}" Width="*" />
+                                            <DataGridTextColumn Header="ASKED OF SOME ACCOUNTS" Binding="{Binding ChecksSummary}" Width="270" />
                                         </DataGrid.Columns>
                                     </DataGrid>
                                 </StackPanel>
@@ -3338,7 +3337,7 @@
                                     <DataGrid x:Name="GamePingGrid" Style="{StaticResource DarkDataGrid}" AutoGenerateColumns="False" IsReadOnly="True" MaxHeight="320" Margin="0,0,0,8">
                                         <DataGrid.Columns>
                                             <DataGridTextColumn Header="TARGET" Binding="{Binding TargetName}" Width="230" />
-                                            <DataGridTextColumn Header="HOST" Binding="{Binding Host}" Width="130" />
+                                            <DataGridTextColumn Header="SERVER ADDRESS" Binding="{Binding Host}" Width="140" />
                                             <DataGridTextColumn Header="AVG LATENCY" Binding="{Binding AvgMsText}" Width="105" />
                                             <DataGridTextColumn Header="JITTER" Binding="{Binding JitterMsText}" Width="90" />
                                             <DataGridTextColumn Header="LOSS" Binding="{Binding LossText}" Width="*" />

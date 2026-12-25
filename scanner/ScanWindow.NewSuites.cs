@@ -432,24 +432,27 @@ public partial class ScanWindow
         AcPostureSummaryText.Text = UiText.Pick("Anti-Cheat uyumluluk denetimi çalışıyor...", "Running Anti-Cheat readiness audit...");
         var report = await Task.Run(() => AntiCheatReadinessAuditor.RunFullAudit());
         var s = report.Snapshot;
-        AcPostureSummaryText.Text = UiText.Pick(
-            $"Genel Skor: {report.OverallScore}/100 | Secure Boot: {s.SecureBootEnabled} | TPM 2.0: {s.Tpm20Ready} | HVCI: {s.HvciRunning} | VBS: {s.VbsRunning} | DMA: {s.KernelDmaProtectionEnabled} | BCD TestSigning: {s.BcdEdit.TestSigningEnabled}, Debug: {s.BcdEdit.DebugEnabled} | Şüpheli Kök Sertifika: {s.SuspiciousRootCertificates.Count}/{s.TotalRootCertificatesAudited}",
-            $"Overall Score: {report.OverallScore}/100 | Secure Boot: {s.SecureBootEnabled} | TPM 2.0: {s.Tpm20Ready} | HVCI: {s.HvciRunning} | VBS: {s.VbsRunning} | DMA: {s.KernelDmaProtectionEnabled} | BCD TestSigning: {s.BcdEdit.TestSigningEnabled}, Debug: {s.BcdEdit.DebugEnabled} | Suspicious Root Certs: {s.SuspiciousRootCertificates.Count}/{s.TotalRootCertificatesAudited}");
+        AcPostureSummaryText.Text = AntiCheatText.Describe(s);
 
-        var rows = report.Checklists.Select(c =>
+        AcChecklistsGrid.ItemsSource = AntiCheatRows(report);
+    }
+
+    internal static List<AntiCheatTargetRowVm> AntiCheatRows(AntiCheatReadinessReport report) =>
+        report.Checklists.Select(c =>
         {
             var vis = c.IsReady
                 ? ShellHelpers.GetCollectorStatusVisual("ok") with { Label = UiText.Pick("HAZIR", "READY") }
                 : ShellHelpers.GetCollectorStatusVisual("warn") with { Label = UiText.Pick("EKSİK", "NOT READY") };
-            var checksStr = string.Join(" · ", c.Checks.Select(ch => $"{ch.Title}: {ch.Status}"));
-            return new AntiCheatTargetRowVm(c.TargetName, vis.Label, c.Score, c.Summary, vis.Bg, vis.Border, vis.Fg, checksStr);
+            return new AntiCheatTargetRowVm(AntiCheatText.Game(c.TargetName), vis.Label, AntiCheatText.Missing(c), vis.Bg, vis.Border, vis.Fg, AntiCheatText.Optional(c));
         }).ToList();
-
-        AcChecklistsGrid.ItemsSource = rows;
-    }
 
     private void OnAcSafeRestoreBcdClick(object sender, RoutedEventArgs args)
     {
+        if (!ConfirmChange(
+                UiText.Pick("Windows'un açılış ayarlarında test imzası, hata ayıklama ve imzasız sürücü izni kapatılacak. Eski değerler yedeklenir; değişiklik yeniden başlatınca geçerli olur. Kendi yazdığın bir sürücüyü test ediyorsan onaylama.",
+                    "Test signing, debugging and unsigned drivers will be turned off in the Windows boot settings. The old values are backed up and the change takes effect after a restart. Do not go on if you are testing a driver of your own."),
+                UiText.Pick("Açılış ayarları", "Boot settings")))
+            return;
         var res = AntiCheatReadinessAuditor.RestoreSafeBootConfig();
         AcPostureSummaryText.Text = res.Message;
         ShowToast(res.Message);
@@ -1220,7 +1223,18 @@ public partial class ScanWindow
         var (hw, drivers) = await Task.Run(() => (_bsodHw.GetHardwareIdentity(), _bsodHw.GetThirdPartyDrivers()));
         ThirdPartyDriversGrid.ItemsSource = drivers.Select(d => new ThirdPartyDriverRowVm(
             d.PublishedName, d.OriginalName, d.ProviderName, d.ClassName, d.DriverVersion, d.SignerName)).ToList();
-        BsodHwStatusText.Text = $"CPU: {hw.CpuName} ({hw.CpuCores}C/{hw.CpuLogicalProcessors}T) | GPU: {hw.GpuName} | RAM: {FormatSize(hw.TotalRamBytes)} | BIOS: {hw.BiosVendor} {hw.BiosVersion} | {drivers.Count} 3rd-party drivers";
+        BsodHwStatusText.Text = DescribeHardware(hw, drivers.Count);
+    }
+
+    internal static string DescribeHardware(HardwareIdentitySummary hw, int drivers)
+    {
+        var gpu = hw.GpuVramBytes is > 0 and var vram ? $"{hw.GpuName} ({FormatSize(vram)})" : hw.GpuName;
+        return string.Join("\n",
+            UiText.Pick($"İşlemci: {hw.CpuName} ({hw.CpuCores} çekirdek, {hw.CpuLogicalProcessors} iş parçacığı)", $"Processor: {hw.CpuName} ({hw.CpuCores} cores, {hw.CpuLogicalProcessors} threads)"),
+            UiText.Pick($"Ekran kartı: {gpu}", $"Graphics card: {gpu}"),
+            $"RAM: {FormatSize(hw.TotalRamBytes)}, {hw.RamSpeedSummary}",
+            $"BIOS: {hw.BiosVendor} {hw.BiosVersion}, {hw.BiosReleaseDate}",
+            UiText.Pick($"Windows ile gelmeyen sürücü: {drivers}", $"Drivers that did not come with Windows: {drivers}"));
     }
 
     private async void OnExportDriversClick(object sender, RoutedEventArgs args)
