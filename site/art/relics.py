@@ -1,6 +1,6 @@
 """blender -b --python relics.py -- <out folder> <build|look>
 
-The chrome pieces, one per chapter of the page, about two metres tall and facing -y.
+The chrome pieces, one per chapter of the page, about two metres tall and facing -y. A click spins them, so the back is finished like the front.
 Materials: chrome, stone (dark metal), glass (uv.x says which colour), spin (chrome that turns by itself).
 """
 import sys, os
@@ -53,15 +53,23 @@ def ball(x, y, z, r, mat):
     return o
 
 
+def both(*parts):
+    """The parts, and each once more on the back."""
+    out = []
+    for o in parts:
+        back = link(o.copy()); back.data = o.data.copy(); back.data.transform(Matrix.Scale(-1, 4, (0, 1, 0))); back.data.flip_normals(); out += [o, back]
+    return out
+
+
 def shield():
     half = [(0, 1.16, 1), (.16, .92), (.52, .86), (.94, 1.02, 1), (.83, .55), (.86, .08), (.62, -.55), (0, -1.28, 1)]
     o = bezier(half + [(-p[0], *p[1:]) for p in reversed(half[1:-1])], 10)
     hole = lambda k: [(x*k, y*k + .1) for x, y in [(-.075, -.05), (-.17, -.42), (.17, -.42), (.075, -.05)] + [(.17*cos(a), .1 + .17*sin(a)) for a in [(-62 + 304*i/24)*pi/180 for i in range(25)]]]
-    out = [slab(o, [scaled(o, .8, -.02)], .3, .06, CHROME(), front()), slab(scaled(o, .83, -.02), [hole(1.32)], .16, .03, DARK(), front(.02))]
-    inner = bezier([(-.5, .56, 1), (0, .5), (.5, .56, 1), (.45, -.02), (0, -.74, 1), (-.45, -.02)], 10); out.append(slab(inner, [hole(1.0)], .34, .055, CHROME(), front(.02)))
-    out.append(tube([(x, -.17, y) for x, y in hole(1.14)], .03, CHROME(), 3, True))
-    out.append(slab(scaled(o, .5, .05), [], .05, .01, DARK(), front(.16)))
-    for x, z in ((0, .83), (.71, .8), (-.71, .8), (.67, .1), (-.67, .1), (.4, -.68), (-.4, -.68)): out.append(ball(x, -.07, z, .05, CHROME()))
+    out = [slab(o, [scaled(o, .8, -.02)], .3, .06, CHROME(), front()), slab(scaled(o, .83, -.02), [hole(1.32)], .16, .03, DARK(), front())]
+    inner = bezier([(-.5, .56, 1), (0, .5), (.5, .56, 1), (.45, -.02), (0, -.74, 1), (-.45, -.02)], 10); out.append(slab(inner, [hole(1.0)], .32, .055, CHROME(), front()))
+    out += both(tube([(x, -.17, y) for x, y in hole(1.14)], .03, CHROME(), 3, True))
+    out.append(slab(scaled(o, .4, .05), [], .03, .006, DARK(), front()))     # closes the keyhole half way, seen from either side
+    for x, z in ((0, .83), (.71, .8), (-.71, .8), (.67, .1), (-.67, .1), (.4, -.68), (-.4, -.68)): out += both(ball(x, -.09, z, .05, CHROME()))
     return out, []
 
 
@@ -71,16 +79,16 @@ def disk():
         y = -.2 + i*.2
         out.append(turned([(.3, -.022), (.985, -.022), (1.0, -.012), (1.0, .012), (.985, .022), (.3, .022)], SPIN(), y, 96, False))
         if i < 2: out.append(turned([(.33, -.08), (.33, .08)], DARK(), y + .1, 48))
-    out.append(turned([(.0001, .1), (.09, .1), (.11, .07), (.2, .07), (.24, .05), (.33, .05), (.35, .03), (.35, 0)], SPIN(), -.2, 64, False))
-    for i in range(6): a = i*pi/3; out.append(turned([(.0001, .035), (.03, .035), (.04, .02), (.04, 0)], DARK(), -.27, 16, False, .2*sin(a)*1.35*.8, .2*cos(a)*1.35*.8))
+    out.append(turned([(.0001, .1), (.09, .1), (.11, .07), (.2, .07), (.24, .05), (.33, .05), (.35, .03), (.35, 0)], SPIN(), -.2, 64, False)); out += both(out.pop())
+    for i in range(6): a = i*pi/3; out += both(turned([(.0001, .035), (.03, .035), (.04, .02), (.04, 0)], DARK(), -.27, 16, False, .2*sin(a)*1.35*.8, .2*cos(a)*1.35*.8))
     # arm: from a pivot at the lower right to the middle of the plates
     px, pz = 1.02, -.86; tip = (.42, .2); d = Vector((tip[0] - px, tip[1] - pz)); l = d.length; d.normalize(); n = Vector((-d.y, d.x))
     at = lambda t, s: (px + d.x*t*l + n.x*s, pz + d.y*t*l + n.y*s)
     arm = [at(-.2, .15), at(0, .2), at(.3, .13), at(.72, .055), at(1.0, .03), at(1.03, 0), at(1.0, -.03), at(.72, -.055), at(.3, -.13), at(0, -.2), at(-.2, -.15)]
     hole = lambda a, b, w: [at(a, w*.95), at(b, w*.45), at(b, -w*.45), at(a, -w*.95)]
-    for i in range(3): out.append(slab(arm, [hole(.24, .62, .075)], .05, .012, CHROME(), front(-.3 + i*.2)))
-    out.append(turned([(.0001, .34), (.1, .34), (.13, .31), (.17, .31), (.19, .28), (.19, -.3), (.0001, -.3)], CHROME(), -.08, 40, False, pz, px))
-    out.append(slab([at(.97, .055), at(1.07, .05), at(1.07, -.05), at(.97, -.055)], [], .03, .006, DARK(), front(-.265)))
+    for i in range(4): out.append(slab(arm, [hole(.24, .62, .075)], .05, .012, CHROME(), front(-.3 + i*.2)))
+    out.append(turned([(.0001, .42), (.1, .42), (.13, .39), (.17, .39), (.19, .36), (.19, -.36), (.17, -.39), (.13, -.39), (.1, -.42), (.0001, -.42)], CHROME(), 0, 40, False, pz, px))
+    out += both(slab([at(.97, .055), at(1.07, .05), at(1.07, -.05), at(.97, -.055)], [], .03, .006, DARK(), front(-.265)))
     for o in out: o.data.transform(Matrix.Rotation(math.radians(-24), 4, 'Z') @ Matrix.Rotation(math.radians(14), 4, 'X'))
     return out, []
 
@@ -124,6 +132,9 @@ def fan():
     for f in o.data.polygons: f.use_smooth = True
     o.data.set_sharp_from_angle(angle=math.radians(40)); out.append(o)
     out.append(turned([(.0001, .36), (.03, .33), (.1, .24), (.2, .19), (.29, .17), (.31, .13), (.31, -.16), (.0001, -.16)], SPIN(), 0, 48, True)); out[-1].data.set_sharp_from_angle(angle=math.radians(35))
+    # the motor behind, held by the three struts: it stands still
+    out.append(turned([(.34, -.15), (.34, -.23), (.31, -.27), (.24, -.28), (.22, -.25), (.13, -.25), (.11, -.28), (.05, -.32), (.0001, -.33)], CHROME(), 0, 48, False))
+    for i in range(6): a = i*pi/3; out.append(ball(.175*cos(a), .255, .175*sin(a), .026, DARK()))
     return out, []
 
 
@@ -134,12 +145,13 @@ def rose():
         b = a + pi/7; c = ring(.98*cos(b), .98*sin(b), .125, 20); holes.append(c); panes.append((c, i + .5))
     panes.append((ring(0, 0, .17), 7))
     out = [slab(ring(0, 0, 1.2, 84), holes, .2, .045, CHROME(), front())]
-    for r, t, y in ((1.2, .075, 0), (1.12, .03, -.11), (.235, .03, -.1)): out.append(tube([(u, y, v) for u, v in ring(0, 0, r, 72)], t, CHROME(), 3, True))
+    out.append(tube([(u, 0, v) for u, v in ring(0, 0, 1.2, 72)], .075, CHROME(), 3, True))
+    for r, y in ((1.12, -.11), (.235, -.1)): out += both(tube([(u, y, v) for u, v in ring(0, 0, r, 72)], .03, CHROME(), 3, True))
     for i in range(7):
         a = pi/2 + (i + .5)*2*pi/7; c, s = cos(a), sin(a); P = lambda u, v: (u*c - v*s, u*s + v*c)
         out.append(slab([P(1.22, .13), P(1.32, .05), P(1.5, 0), P(1.32, -.05), P(1.22, -.13)], [], .16, .04, CHROME(), front()))
     glass = []
-    for p, i in panes: o = sheet([(x, .02, y) for x, y in p], GLASS()); o['pane'] = i; glass.append(o)
+    for p, i in panes: o = sheet([(x, 0, y) for x, y in p], GLASS()); o['pane'] = i; glass.append(o)
     return out, glass
 
 
