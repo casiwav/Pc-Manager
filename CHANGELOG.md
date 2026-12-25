@@ -3,6 +3,27 @@
 ## [v1.3.0] - 2026-12-25
 
 ### English
+- **Clean my PC**: one page finds temporary files, old updates and caches, shows how much each holds, and deletes nothing until you say so.
+- **Undo center**: every Windows setting the app has changed is in one list with its old value. The uninstaller offers to put them back too.
+- **A more honest scan**: unfinished checks, or antivirus that is off, no longer end in "Clean", and "Unsigned" now means the signature was really checked. There are far fewer false alarms.
+- **Safer tools**: actions that are hard to take back ask first, the duplicate finder selects nothing by itself, and long repairs can be cancelled.
+- **Is this PC ready for my games?** See in plain words what Valorant, FACEIT, Battlefield 6 and others still need.
+- **Numbers you can trust**: game ping, disk speed, sizes and sorting were wrong in places and have been fixed.
+- **Easier to use**: a simple view, Turkish everywhere, a visible frame around the control you are on, and names for screen readers.
+- **Lighter and more secure**: hardly any processor use in the tray, and web pages no longer open with administrator rights.
+
+### Türkçe
+- **PC'mi Temizle**: tek sayfa geçici dosyaları, eski güncellemeleri ve önbellekleri buluyor, ne kadar yer tuttuklarını gösteriyor ve sen onaylamadan hiçbir şey silmiyor.
+- **Geri Al Merkezi**: uygulamanın değiştirdiği bütün Windows ayarları eski değerleriyle tek listede. Kaldırma programı da bunları geri almayı soruyor.
+- **Daha dürüst tarama**: yarım kalan kontroller ya da kapalı antivirüs artık "Temiz" sonucu vermiyor; "İmzasız" da artık imzanın gerçekten kontrol edildiği anlamına geliyor. Yanlış alarmlar çok azaldı.
+- **Daha güvenli araçlar**: geri alması zor işlemler önce soruyor, çift dosya bulucu kendiliğinden hiçbir şey seçmiyor, uzun onarımlar iptal edilebiliyor.
+- **Bilgisayarım oyunlarıma hazır mı?** Valorant, FACEIT, Battlefield 6 ve diğerleri için neyin eksik olduğunu açıkça söylüyor.
+- **Güvenebileceğin sayılar**: oyun ping'i, disk hızı, boyutlar ve sıralama yer yer yanlıştı, artık doğru.
+- **Daha kolay kullanım**: sade görünüm, her yerde Türkçe, klavyeyle üzerinde olduğun düğmede görünür bir çerçeve ve ekran okuyucular için adlar.
+- **Daha hafif ve daha güvenli**: tepside neredeyse hiç işlemci kullanmıyor; web sayfaları artık yönetici yetkisiyle açılmıyor.
+
+### Details
+#### English
 - **Clean my PC**: one page looks at temporary files, old updates, crash records, browser and app caches and the Recycle Bin, shows how much each holds, and deletes nothing until you say so. Afterwards it reports what was really freed and what was skipped. Passwords, sign-ins and history are never touched. The home screen button uses the same rules.
 - **Undo center**: every Windows setting the app has changed is in one list, with its old value. Put them back one by one or all together. The uninstaller now offers the same, so removing the app no longer leaves its settings behind.
 - **A more honest scan**: checks that could not finish, or antivirus that is off, no longer end in "Clean". Network connections and kernel drivers are now collectors of their own (20 in total), collectors run in parallel, and one that runs out of time keeps what it found.
@@ -38,7 +59,7 @@
 - **Error log at hand**: if something went wrong, the update window has a button that shows the error log. An error in one tool no longer makes a running scan look finished.
 - **Security**: edited quarantine records and setting backups can no longer make the app write to the Windows folder, delete another file or change unrelated registry values. A quarantined file that came from the Windows folder is given back on the desktop.
 
-### Türkçe
+#### Türkçe
 - **PC'mi Temizle**: tek sayfa; geçici dosyalara, eski güncellemelere, çökme kayıtlarına, tarayıcı ve uygulama önbelleklerine ve Geri Dönüşüm Kutusu'na bakıyor, her birinin ne kadar yer tuttuğunu gösteriyor ve sen onaylamadan hiçbir şey silmiyor. Sonunda gerçekten açılan alanı ve atlananları söylüyor. Parolalara, oturumlara ve geçmişe dokunmuyor. Ana sayfadaki düğme de aynı kurallarla çalışıyor.
 - **Geri Al Merkezi**: uygulamanın değiştirdiği bütün Windows ayarları, eski değerleriyle tek listede. Tek tek ya da hepsini birden geri alabilirsin. Kaldırma programı da artık bunu soruyor; uygulamayı kaldırınca ayarları geride kalmıyor.
 - **Daha dürüst tarama**: tamamlanamayan kontroller ya da kapalı antivirüs artık "Temiz" sonucu vermiyor. Ağ bağlantıları ve çekirdek sürücüleri ayrı birer toplayıcı oldu (toplam 20), toplayıcılar aynı anda çalışıyor ve süresi dolan toplayıcı bulduklarını koruyor.
