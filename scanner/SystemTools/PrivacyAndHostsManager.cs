@@ -342,6 +342,22 @@ internal sealed class PrivacyAndHostsManager
         }
     }
 
+    private static readonly HashSet<(string, string)> WindowsSamples =
+        [("102.54.94.97", "rhino.acme.com"), ("38.25.63.10", "x.acme.com"), ("127.0.0.1", "localhost"), ("::1", "localhost")];
+
+    /// <summary>The commented lines every new Windows has in this file; they look like rules that were turned off.</summary>
+    internal static bool IsWindowsSample(HostsEntry e) => !e.IsEnabled && WindowsSamples.Contains((e.IpAddress, e.Hostname));
+
+    /// <summary>The host in what the user typed, a name or a pasted address; null when there is none.</summary>
+    internal static string? HostFromInput(string? input)
+    {
+        var text = input?.Trim() ?? string.Empty;
+        if (text.Length == 0) return null;
+        if (!Uri.TryCreate(text.Contains("://", StringComparison.Ordinal) ? text : "https://" + text, UriKind.Absolute, out var uri)) return null;
+        var host = uri.IdnHost.TrimEnd('.').ToLowerInvariant();
+        return host.Contains('.') && uri.HostNameType == UriHostNameType.Dns && IsValidHostnameToken(host) ? host : null;
+    }
+
     private static List<HostsEntry> ParseHostsDocument(HostsDocument document) =>
         document.Lines.SelectMany(static (line, i) => ParseHostsLine(line.Text, i + 1).Entries).ToList();
 

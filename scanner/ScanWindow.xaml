@@ -1851,7 +1851,7 @@
                                         <TextBlock x:Name="LblPerfPowerNote" Text="Changes the active power scheme via powercfg.exe to reduce CPU frequency scaling latency. Reverted automatically by 1-Click Restore." FontSize="11" Foreground="#A3A3A3" TextWrapping="Wrap" Margin="0,0,0,10" />
                                         <Button x:Name="BtnPlanBalanced" Content="Balanced" Style="{StaticResource GhostButton}" Margin="0,0,0,6" Click="OnPerfBalancedClick" />
                                         <Button x:Name="BtnPlanHigh" Content="High Performance" Style="{StaticResource GhostButton}" Margin="0,0,0,6" Click="OnPerfHighClick" />
-                                        <Button x:Name="BtnPlanUltimate" Content="Ultimate Performance" Style="{StaticResource PrimaryButton}" Click="OnPerfUltimateClick" />
+                                        <Button x:Name="BtnPlanUltimate" Content="Ultimate Performance" Style="{StaticResource GhostButton}" Click="OnPerfUltimateClick" />
                                     </StackPanel>
                                 </Border>
 
@@ -2020,6 +2020,17 @@
                                             </Grid>
                                         </Border>
                                     </UniformGrid>
+                                    <Grid Margin="0,0,0,6">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <TextBox x:Name="TxtHostsSite" Grid.Column="0" Style="{StaticResource DarkTextBox}" Height="30" Margin="0,0,8,0" Tag="Site to block, for example example.com" />
+                                        <Button x:Name="BtnHostsBlock" Grid.Column="1" Content="Block Site" Style="{StaticResource GhostButton}" Height="30" Margin="0,0,8,0" Click="OnHostsBlockClick" />
+                                        <Button x:Name="BtnHostsRemove" Grid.Column="2" Content="Remove Line" Style="{StaticResource GhostButton}" Height="30" Click="OnHostsRemoveClick" />
+                                    </Grid>
+                                    <TextBlock x:Name="HostsStatusText" FontSize="11" Foreground="#A3A3A3" TextWrapping="Wrap" Margin="0,0,0,8" />
                                     <DataGrid x:Name="HostsGrid" Style="{StaticResource DarkDataGrid}" IsReadOnly="False" MaxHeight="320">
                                         <DataGrid.Columns>
                                             <DataGridCheckBoxColumn Header="ON" Binding="{Binding IsEnabled, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" Width="48" />
@@ -3119,7 +3130,7 @@
                                     <DataGrid x:Name="FirewallRulesGrid" Style="{StaticResource DarkDataGrid}" AutoGenerateColumns="False" IsReadOnly="True" MaxHeight="320">
                                         <DataGrid.Columns>
                                             <DataGridTextColumn Header="RULE" Binding="{Binding RuleName}" Width="220" />
-                                            <DataGridTextColumn Header="DIRECTION" Binding="{Binding Direction}" Width="90" />
+                                            <DataGridTextColumn Header="DIRECTION" Binding="{Binding DirectionText}" Width="90" />
                                             <DataGridTextColumn Header="EXECUTABLE PATH" Binding="{Binding Program}" Width="*" />
                                         </DataGrid.Columns>
                                     </DataGrid>

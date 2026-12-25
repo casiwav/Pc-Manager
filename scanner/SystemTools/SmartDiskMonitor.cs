@@ -124,9 +124,9 @@ internal static class SmartDiskMonitor
             warnings.Add(UiText.Pick("Disk sağlık uyarısı veriyor", "Disk reports Health Warning status"));
 
         if (temperatureC is >= 75.0)
-            warnings.Add(UiText.Pick($"Sıcaklık kritik ({temperatureC.Value.ToString("0.0", CultureInfo.InvariantCulture)} °C)", $"Critical temperature ({temperatureC.Value.ToString("0.0", CultureInfo.InvariantCulture)} °C)"));
+            warnings.Add(UiText.Pick($"Sıcaklık kritik ({temperatureC.Value.ToString("0.0", UiText.Numbers)} °C)", $"Critical temperature ({temperatureC.Value.ToString("0.0", UiText.Numbers)} °C)"));
         else if (temperatureC is >= 65.0)
-            warnings.Add(UiText.Pick($"Sıcaklık yüksek ({temperatureC.Value.ToString("0.0", CultureInfo.InvariantCulture)} °C)", $"Elevated temperature ({temperatureC.Value.ToString("0.0", CultureInfo.InvariantCulture)} °C)"));
+            warnings.Add(UiText.Pick($"Sıcaklık yüksek ({temperatureC.Value.ToString("0.0", UiText.Numbers)} °C)", $"Elevated temperature ({temperatureC.Value.ToString("0.0", UiText.Numbers)} °C)"));
 
         if (wearPercent is >= 90)
             warnings.Add(UiText.Pick($"Disk ömrü kritik (aşınma %{wearPercent.Value})", $"Critical flash wear ({wearPercent.Value}%)"));
