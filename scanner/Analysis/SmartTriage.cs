@@ -13,7 +13,10 @@ internal enum FileClassification
     TrustedThirdParty,
     UnsignedSoftware,
     SystemUtility,
-    Suspicious
+    Suspicious,
+
+    /// <summary>No signature was read: the file is gone, or the record is not about a program.</summary>
+    NotChecked
 }
 
 internal sealed record SearchMatchResult(
@@ -135,6 +138,9 @@ internal sealed record SmartTriageResult(
 {
     /// <summary>What the summary counts as "to check" and "notes": the ones to check come first.</summary>
     public IReadOnlyList<OpenIndicator> OpenIndicators { get; init; } = [];
+
+    /// <summary>Records without a signature to judge: files that are gone, devices, settings.</summary>
+    public int NotCheckedCount { get; init; }
 }
 
 internal sealed record OpenIndicator(EvidenceIndicator Indicator, bool NeedsReview);
@@ -148,6 +154,7 @@ internal static partial class SmartTriage
         FileClassification.UnsignedSoftware => "Unsigned / Unverified",
         FileClassification.SystemUtility => "System / Admin Tool",
         FileClassification.Suspicious => "Suspicious / Anomalous",
+        FileClassification.NotChecked => "Not checked",
         _ => "Unsigned / Unverified"
     };
 
@@ -160,6 +167,7 @@ internal static partial class SmartTriage
                 FileClassification.UnsignedSoftware => "İmzasız / Doğrulanmamış",
                 FileClassification.SystemUtility => "Sistem / Yönetici Aracı",
                 FileClassification.Suspicious => "Şüpheli / Anomali",
+                FileClassification.NotChecked => "Kontrol edilmedi",
                 _ => "İmzasız / Doğrulanmamış"
             }
             : ClassificationLabel(classification);
@@ -189,6 +197,10 @@ internal static partial class SmartTriage
                     "Doğrulanmamış Dosya (Silmeden Kontrol Edin)",
                     "Dijital imzası olmayan normal bir dosya olabilir; yalnızca ne olduğunu bilmiyorsanız silin.",
                     true),
+                FileClassification.NotChecked => (
+                    "Bilgi Kaydı (İmza Kontrol Edilmedi)",
+                    "Geçmişte görülen bir dosya, bir aygıt ya da bir ayar kaydıdır. Dosya artık yerinde değilse imzasına bakılamaz; bu tek başına bir tehlike göstermez.",
+                    true),
                 FileClassification.Suspicious => (
                     "Yüksek Risk — İnceleyin ve Temizleyin",
                     "Bozuk imza, gizli bellek kodu veya şüpheli sürücü/dosya davranışı tespit edildi. Kontrol edip temizleyebilirsiniz.",
@@ -215,6 +227,10 @@ internal static partial class SmartTriage
                 FileClassification.UnsignedSoftware => (
                     "Unverified File (Check Before Deleting)",
                     "Unverified user file — not necessarily dangerous; only delete if you don't recognize it.",
+                    true),
+                FileClassification.NotChecked => (
+                    "Record Only (Signature Not Checked)",
+                    "A file seen in the past, a device or a setting. When the file is gone its signature cannot be read; that alone is no sign of danger.",
                     true),
                 FileClassification.Suspicious => (
                     "High Risk — Review & Clean",
@@ -1152,6 +1168,7 @@ internal static partial class SmartTriage
         var unsignedSoftwareCount = 0;
         var systemUtilityCount = 0;
         var suspiciousCount = 0;
+        var notCheckedCount = 0;
 
         var allRows = new List<EvidenceRow>(evidence.Length);
         var extSet = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -1177,6 +1194,7 @@ internal static partial class SmartTriage
                 case FileClassification.UnsignedSoftware: unsignedSoftwareCount++; break;
                 case FileClassification.SystemUtility: systemUtilityCount++; break;
                 case FileClassification.Suspicious: suspiciousCount++; break;
+                case FileClassification.NotChecked: notCheckedCount++; break;
             }
 
             var isSmart = cls == FileClassification.Suspicious;
@@ -1274,7 +1292,7 @@ internal static partial class SmartTriage
                 g.Sig, g.RunCount, g.LastObservedAt, g.Count, g.Indexes,
                 g.Cls, ClassificationLabel(g.Cls), g.ClsReason, g.Publisher,
                 SignatureLabel(g.Sig), g.BestPath, g.Sha256, g.Provenance, g.LastObservedAt, g.SourceTitle))
-            .OrderBy(a => a.Classification == FileClassification.SystemUtility ? 0 : a.Classification == FileClassification.UnsignedSoftware ? 1 : 2)
+            .OrderBy(a => a.Classification == FileClassification.SystemUtility ? 0 : a.Classification == FileClassification.UnsignedSoftware ? 1 : a.Classification == FileClassification.NotChecked ? 3 : 2)
             .ThenByDescending(a => a.Count)
             .ThenBy(a => a.DisplayName, StringComparer.OrdinalIgnoreCase)
             .ToList();
@@ -1365,6 +1383,7 @@ internal static partial class SmartTriage
             suspiciousCount,
             string.Join(Environment.NewLine, lines))
         {
+            NotCheckedCount = notCheckedCount,
             OpenIndicators = listedIndicators
         };
     }
@@ -1439,11 +1458,16 @@ internal static partial class SmartTriage
             return (FileClassification.WindowsOS, $"{idPrefix}Safe Windows operating system file ({signer}). Do not delete.");
         }
 
+        // "Unsigned" is a result. Without one the record is left open.
+        var checkedFile = item.Signature is "unsigned" or "untrusted-offline" or "digest-mismatch"
+            ? FileClassification.UnsignedSoftware
+            : FileClassification.NotChecked;
+
         if (isAllowlisted)
         {
             return item.Signature == "trusted-offline"
                 ? (FileClassification.TrustedThirdParty, $"{idPrefix}Verified application ({ResolvePublisher(item, FileClassification.TrustedThirdParty)}) — kept by your allowlist.")
-                : (FileClassification.UnsignedSoftware, $"{idPrefix}Allowed by your local allowlist rule.");
+                : (checkedFile, $"{idPrefix}Allowed by your local allowlist rule.");
         }
 
         if (suspiciousHits is { Length: > 0 })
@@ -1464,10 +1488,10 @@ internal static partial class SmartTriage
 
         if (FileTrust.IsStandardSoftwareDirectoryPath(cleanPath))
         {
-            return (FileClassification.UnsignedSoftware, $"{idPrefix}Unverified file inside a standard application folder — not necessarily dangerous; only delete if you don't recognize it.");
+            return (checkedFile, $"{idPrefix}Unverified file inside a standard application folder — not necessarily dangerous; only delete if you don't recognize it.");
         }
 
-        return (FileClassification.UnsignedSoftware, item.Signature switch
+        return (checkedFile, item.Signature switch
         {
             "unsigned" => $"{idPrefix}Unverified user file — not necessarily dangerous; only delete if you don't recognize it.",
             "untrusted-offline" => $"{idPrefix}Signature chain could not be verified offline; only delete if you don't recognize it.",
@@ -1507,6 +1531,8 @@ internal static partial class SmartTriage
             return FileClassification.SystemUtility;
         if (a == FileClassification.UnsignedSoftware || b == FileClassification.UnsignedSoftware)
             return FileClassification.UnsignedSoftware;
+        if (a == FileClassification.NotChecked || b == FileClassification.NotChecked)
+            return FileClassification.NotChecked;
         return a;
     }
 
