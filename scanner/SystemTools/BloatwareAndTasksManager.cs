@@ -496,7 +496,7 @@ internal sealed class BloatwareAndTasksManager
             return new ManagerActionResult(
                 false,
                 string.IsNullOrWhiteSpace(stderr)
-                    ? $"schtasks.exe exited with code {proc.ExitCode}."
+                    ? UiText.Pick($"Görev değiştirilemedi (kod {proc.ExitCode}).", $"schtasks.exe exited with code {proc.ExitCode}.")
                     : stderr.Trim(),
                 _backupFilePath);
         }

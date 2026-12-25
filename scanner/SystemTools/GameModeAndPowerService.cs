@@ -391,7 +391,7 @@ public sealed partial class GameModeAndPowerService : IDisposable
                     RulesAppliedCount: rulesApplied,
                     BackgroundAppsThrottledCount: throttledCount,
                     RestoredPreviousState: false,
-                    StatusMessage: $"Game/Focus Mode active for {matchedGame}.exe.");
+                    StatusMessage: UiText.Pick($"Oyun Modu {matchedGame}.exe için açık.", $"Game/Focus Mode active for {matchedGame}.exe."));
                 StateChanged?.Invoke(activeResult);
                 return activeResult;
             }
@@ -426,7 +426,7 @@ public sealed partial class GameModeAndPowerService : IDisposable
             RulesAppliedCount: 0,
             BackgroundAppsThrottledCount: 0,
             RestoredPreviousState: false,
-            StatusMessage: "Idle; no watched executable running.");
+            StatusMessage: UiText.Pick("Beklemede; izlenen bir oyun çalışmıyor.", "Idle; no watched executable running."));
     }
 
     public void StartWatcher(TimeSpan? pollInterval = null)

@@ -313,11 +313,19 @@ public sealed partial class BsodAndHardwareDiagnostics
         return new BsodDiagnosticsReport(dumps, events, enSummary, trSummary);
     }
 
-    public static CrashEventEntry ClassifyCrashEvent(int eventId, string source, DateTimeOffset timeCreatedUtc, string message)
+    public static CrashEventEntry ClassifyCrashEvent(int eventId, string source, DateTimeOffset timeCreatedUtc, string message, IReadOnlyList<string>? values = null)
     {
+        // The values are the same in every language, while the message is translated and sometimes missing.
+        if (eventId == 41 && values is { Count: > 0 } && uint.TryParse(values[0], out var stop) && stop != 0 && ExplainBugCheck(stop) is { } blue)
+        {
+            return new CrashEventEntry(source, eventId, timeCreatedUtc, stop, null, null,
+                $"BSOD {blue.HexCode} ({blue.Name}): {blue.SummaryEn}",
+                $"Mavi Ekran {blue.HexCode} ({blue.Name}): {blue.SummaryTr}");
+        }
+
         if (eventId == 1001)
         {
-            var code = ParseBugCheckCode(message);
+            var code = ParseBugCheckCode(message) ?? ParseBugCheckCode(values is { Count: > 0 } ? values[0] : null);
             var explained = code.HasValue ? ExplainBugCheck(code.Value) : null;
             return new CrashEventEntry(
                 Source: source,
@@ -350,18 +358,18 @@ public sealed partial class BsodAndHardwareDiagnostics
         // Application Error 1000
         var appMatch = FaultingAppRegex().Match(message ?? string.Empty);
         var modMatch = FaultingModRegex().Match(message ?? string.Empty);
-        var appName = appMatch.Success ? appMatch.Groups[1].Value.Trim() : null;
-        var modName = modMatch.Success ? modMatch.Groups[1].Value.Trim() : null;
+        var appName = values is { Count: >= 4 } ? values[0] : appMatch.Success ? appMatch.Groups[1].Value.Trim() : null;
+        var modName = values is { Count: >= 4 } ? values[3] : modMatch.Success ? modMatch.Groups[1].Value.Trim() : null;
 
         return new CrashEventEntry(
             Source: source,
             EventId: eventId,
             TimeCreatedUtc: timeCreatedUtc,
-            BugCheckCode: ParseBugCheckCode(message),
+            BugCheckCode: null,
             FaultingApplication: appName,
             FaultingModule: modName,
-            SummaryEn: $"Application Error 1000: {(appName ?? "Unknown app")} crashed in module {(modName ?? "unknown")}.",
-            SummaryTr: $"Uygulama Hatası 1000: {(appName ?? "Bilinmeyen uygulama")}, {(modName ?? "bilinmeyen")} modülünde çöktü.");
+            SummaryEn: $"{appName ?? "An unknown program"} crashed (module: {modName ?? "unknown"}).",
+            SummaryTr: $"{appName ?? "Bilinmeyen bir program"} çöktü (modül: {modName ?? "bilinmiyor"}).");
     }
 
     private static List<CrashEventEntry> QueryCrashEvents(int maxEvents)
@@ -370,8 +378,8 @@ public sealed partial class BsodAndHardwareDiagnostics
         if (!OperatingSystem.IsWindows())
             return list;
 
-        TryReadEventLog(list, "System", "*[System[(EventID=1001 or EventID=41)]]", maxEvents);
-        TryReadEventLog(list, "Application", "*[System[(EventID=1000)]]", maxEvents);
+        TryReadEventLog(list, "System", "*[System[(EventID=1001 and Provider[@Name='Microsoft-Windows-WER-SystemErrorReporting']) or (EventID=41 and Provider[@Name='Microsoft-Windows-Kernel-Power'])]]", maxEvents);
+        TryReadEventLog(list, "Application", "*[System[EventID=1000 and Provider[@Name='Application Error']]]", maxEvents);
 
         return list
             .OrderByDescending(e => e.TimeCreatedUtc)
@@ -400,7 +408,10 @@ public sealed partial class BsodAndHardwareDiagnostics
                     ? new DateTimeOffset(evt.TimeCreated.Value.ToUniversalTime(), TimeSpan.Zero)
                     : DateTimeOffset.UtcNow;
 
-                target.Add(ClassifyCrashEvent(evt.Id, evt.ProviderName ?? logName, time, msg));
+                var values = new List<string>();
+                try { values.AddRange(evt.Properties.Select(p => p.Value?.ToString() ?? string.Empty)); } catch (EventLogException) { }
+
+                target.Add(ClassifyCrashEvent(evt.Id, evt.ProviderName ?? logName, time, msg, values));
             }
         }
         catch

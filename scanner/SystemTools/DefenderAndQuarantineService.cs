@@ -417,7 +417,7 @@ internal sealed class DefenderAndQuarantineService
 
         if (errors.Count > 0)
         {
-            return (removed > 0, $"Removed {removed}/{items.Count} exclusions. Errors: {string.Join("; ", errors)}", backupPath);
+            return (removed > 0, UiText.Pick($"{items.Count} dışlamadan {removed} tanesi kaldırıldı. Hatalar: {string.Join("; ", errors)}", $"Removed {removed}/{items.Count} exclusions. Errors: {string.Join("; ", errors)}"), backupPath);
         }
 
         return (true, UiText.Pick($"{removed} Defender dışlaması kaldırıldı.", $"Removed {removed} Defender exclusion(s)."), backupPath);

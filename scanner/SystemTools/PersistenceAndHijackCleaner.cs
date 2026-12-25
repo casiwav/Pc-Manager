@@ -415,14 +415,31 @@ internal sealed class PersistenceAndHijackCleaner
         }
     }
 
+    /// <summary>
+    /// Every Windows comes with one subscription that writes service errors to the event log. All of it has to match, so
+    /// that nothing else can hide behind the well-known name.
+    /// </summary>
+    private static bool IsBuiltInScmSubscription(string className, string name, string detail)
+    {
+        const string consumer = "NTEventLogEventConsumer.Name=\"SCM Event Log Consumer\"", filter = "__EventFilter.Name=\\\"SCM Event Log Filter\\\"";
+        return className switch
+        {
+            "__EventFilter" => name.Equals("SCM Event Log Filter", StringComparison.OrdinalIgnoreCase) &&
+                               detail.Trim().Equals("select * from MSFT_SCMEventLogEvent", StringComparison.OrdinalIgnoreCase),
+            "__FilterToConsumerBinding" => detail.EndsWith(consumer, StringComparison.OrdinalIgnoreCase) &&
+                                           name.Contains(filter, StringComparison.OrdinalIgnoreCase),
+            "CommandLineEventConsumer" or "ActiveScriptEventConsumer" => false,
+            _ => name.Equals("SCM Event Log Consumer", StringComparison.OrdinalIgnoreCase)
+        };
+    }
+
     internal static WmiSubscriptionEntry ClassifyWmiSubscription(
         string className,
         string name,
         string relativePath,
         string detail)
     {
-        // Built-in Windows SCM event consumer is benign
-        if (name.Equals("SCM Event Log Consumer", StringComparison.OrdinalIgnoreCase) ||
+        if (IsBuiltInScmSubscription(className, name, detail) ||
             name.Equals("BVTFilter", StringComparison.OrdinalIgnoreCase) && detail.Length == 0)
         {
             return new WmiSubscriptionEntry(className, name, relativePath, detail, false, "Built-in Windows WMI subscription.");
@@ -453,11 +470,13 @@ internal sealed class PersistenceAndHijackCleaner
             relativePath,
             detail,
             true,
-            $"Non-standard WMI {className} persistence entry.");
+            UiText.Pick("Windows ile gelmeyen kalıcı WMI kaydı.", "A permanent WMI entry that does not come with Windows."));
     }
 
     internal PersistenceRestoreResult CleanWmiSubscriptions(IReadOnlyList<WmiSubscriptionEntry> entries)
     {
+        // Classified again here, so that a part of Windows is never deleted, whoever asks.
+        entries = entries.Where(e => ClassifyWmiSubscription(e.ClassName, e.Name, e.RelativePath, e.Detail).IsSuspicious).ToList();
         if (entries.Count == 0)
             return new PersistenceRestoreResult(true, 0, UiText.Pick("Temizlenecek WMI kaydı yok.", "No WMI subscriptions to clean."), null);
 
@@ -491,12 +510,12 @@ internal sealed class PersistenceAndHijackCleaner
         }
         catch (Exception ex)
         {
-            return new PersistenceRestoreResult(false, cleaned, $"Failed to connect to root\\subscription: {ex.Message}", backupPath);
+            return new PersistenceRestoreResult(false, cleaned, UiText.Pick($"WMI kayıtlarına ulaşılamadı: {ex.Message}", $"Failed to connect to root\\subscription: {ex.Message}"), backupPath);
         }
 
         return errors.Count == 0
             ? new PersistenceRestoreResult(true, cleaned, UiText.Pick($"{cleaned} WMI kaydı silindi.", $"Removed {cleaned} WMI subscription object(s)."), backupPath)
-            : new PersistenceRestoreResult(cleaned > 0, cleaned, $"Removed {cleaned}/{entries.Count}. Errors: {string.Join("; ", errors)}", backupPath);
+            : new PersistenceRestoreResult(cleaned > 0, cleaned, UiText.Pick($"{entries.Count} kayıttan {cleaned} tanesi silindi. Hatalar: {string.Join("; ", errors)}", $"Removed {cleaned}/{entries.Count}. Errors: {string.Join("; ", errors)}"), backupPath);
     }
 
     internal IReadOnlyList<WinlogonHijackEntry> DetectWinlogonHijacks()
@@ -558,7 +577,7 @@ internal sealed class PersistenceAndHijackCleaner
                     subKey,
                     dlls?.Trim() ?? string.Empty,
                     loadFlag,
-                    "AppInit_DLLs injection vector is configured."));
+                    UiText.Pick("AppInit_DLLs ayarı, her programa bir DLL yüklüyor.", "AppInit_DLLs injection vector is configured.")));
             }
         }
 
@@ -585,7 +604,7 @@ internal sealed class PersistenceAndHijackCleaner
                             baseSubKey,
                             valueName,
                             val.Trim(),
-                            $"{browser} policy '{valueName}' is set and may enforce unwanted extensions, proxy, or startup URL."));
+                            UiText.Pick($"{browser} için '{valueName}' ilkesi ayarlı; istenmeyen bir uzantıyı, vekil sunucuyu ya da açılış sayfasını dayatıyor olabilir.", $"{browser} policy '{valueName}' is set and may enforce unwanted extensions, proxy, or startup URL.")));
                     }
                 }
 
