@@ -168,7 +168,9 @@ internal sealed class DefenderAndQuarantineService
             UseShellExecute = false,
             CreateNoWindow = true,
             RedirectStandardOutput = true,
-            RedirectStandardError = true
+            RedirectStandardError = true,
+            StandardOutputEncoding = ToolOutput.Oem,
+            StandardErrorEncoding = ToolOutput.Oem
         };
 
         psi.ArgumentList.Add("-Scan");
@@ -200,6 +202,8 @@ internal sealed class DefenderAndQuarantineService
             CreateNoWindow = true,
             RedirectStandardOutput = true,
             RedirectStandardError = true,
+            StandardOutputEncoding = ToolOutput.Oem,
+            StandardErrorEncoding = ToolOutput.Oem,
             ArgumentList = { "-SignatureUpdate" }
         };
     }
@@ -443,12 +447,14 @@ internal sealed class DefenderAndQuarantineService
                 UseShellExecute = false,
                 CreateNoWindow = true,
                 RedirectStandardOutput = true,
-                RedirectStandardError = true
+                RedirectStandardError = true,
+                StandardOutputEncoding = ToolOutput.Utf8,
+                StandardErrorEncoding = ToolOutput.Utf8
             };
             psi.ArgumentList.Add("-NoProfile");
             psi.ArgumentList.Add("-NonInteractive");
             psi.ArgumentList.Add("-Command");
-            psi.ArgumentList.Add($"Remove-MpPreference {paramName} '{escaped}' -ErrorAction Stop");
+            psi.ArgumentList.Add(ToolOutput.PowerShellUtf8 + $"Remove-MpPreference {paramName} '{escaped}' -ErrorAction Stop");
 
             using var proc = Process.Start(psi);
             if (proc is null)

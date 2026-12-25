@@ -126,7 +126,9 @@ internal sealed partial class FirewallAndNetworkGuardService
             UseShellExecute = false,
             CreateNoWindow = true,
             RedirectStandardOutput = true,
-            RedirectStandardError = true
+            RedirectStandardError = true,
+            StandardOutputEncoding = ToolOutput.Oem,
+            StandardErrorEncoding = ToolOutput.Oem
         };
         psi.ArgumentList.Add("advfirewall");
         psi.ArgumentList.Add("firewall");
@@ -155,7 +157,9 @@ internal sealed partial class FirewallAndNetworkGuardService
             UseShellExecute = false,
             CreateNoWindow = true,
             RedirectStandardOutput = true,
-            RedirectStandardError = true
+            RedirectStandardError = true,
+            StandardOutputEncoding = ToolOutput.Oem,
+            StandardErrorEncoding = ToolOutput.Oem
         };
         psi.ArgumentList.Add("advfirewall");
         psi.ArgumentList.Add("firewall");
@@ -305,7 +309,9 @@ internal sealed partial class FirewallAndNetworkGuardService
             UseShellExecute = false,
             CreateNoWindow = true,
             RedirectStandardOutput = true,
-            RedirectStandardError = true
+            RedirectStandardError = true,
+            StandardOutputEncoding = ToolOutput.Oem,
+            StandardErrorEncoding = ToolOutput.Oem
         };
         psi.ArgumentList.Add("-a");
 

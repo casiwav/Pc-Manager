@@ -795,8 +795,8 @@ public partial class ScanWindow
                 CanSelect = !isProtected,
                 IsSelected = !isProtected,
                 Id = t.Id,
-                Name = isProtected ? $"{t.Name} ({UiText.Pick("Korunuyor", "Protected")})" : t.Name,
-                Category = t.Category,
+                Name = isProtected ? $"{CleanNames.Show(t.Name)} ({UiText.Pick("Korunuyor", "Protected")})" : CleanNames.Show(t.Name),
+                Category = CleanNames.Show(t.Category),
                 SizeText = FormatSize(t.SizeBytes),
                 FileCount = t.FileCount,
                 Path = t.Path

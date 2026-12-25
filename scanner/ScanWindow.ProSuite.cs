@@ -118,7 +118,7 @@ public partial class ScanWindow
         {
             var targets = await _wuRepairService.ScanUpdateRemnantsAsync();
             UpdateRemnantsGrid.ItemsSource = targets
-                .Select(t => new UpdateRemnantRowVm(t.Name, ShellHelpers.FormatBytes(t.SizeBytes), t.FileCount, t.Path, t))
+                .Select(t => new UpdateRemnantRowVm(CleanNames.Show(t.Name), ShellHelpers.FormatBytes(t.SizeBytes), t.FileCount, t.Path, t))
                 .ToList();
             var total = targets.Sum(t => t.SizeBytes);
             HealthRepairLogText.Text = UiText.Pick(

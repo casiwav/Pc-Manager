@@ -104,6 +104,8 @@ internal sealed partial class WindowsAntiCheatEnvironment : IAntiCheatEnvironmen
                 UseShellExecute = false,
                 RedirectStandardOutput = true,
                 RedirectStandardError = true,
+                StandardOutputEncoding = SystemTools.ToolOutput.Oem,
+                StandardErrorEncoding = SystemTools.ToolOutput.Oem,
                 CreateNoWindow = true
             };
             foreach (var arg in args)
