@@ -1,5 +1,7 @@
-<section class="hero">
-  <div class="metal" data-metal="lake" data-logo="/assets/wordmark.webp" data-bevel="/assets/wordmark-bevel.webp" data-engine="/assets/liquid.js" aria-hidden="true"></div>
+<div class="church" data-engine="/assets/church.js" data-nave="/assets/church/nave.bin" data-relics="/assets/church/relics.bin" data-env="/assets/church/env.webp" data-bay="/assets/church/bay.webp" data-end="/assets/church/end.webp" data-logo="/assets/wordmark.webp" aria-hidden="true"></div>
+
+<section class="hero" data-stop="hero">
+  <div class="metal" data-metal="lake" data-logo="/assets/wordmark.webp" data-bevel="/assets/wordmark-bevel.webp" data-env="/assets/church/env.webp" data-engine="/assets/liquid.js" aria-hidden="true"></div>
   <div class="hero-in">
     <img class="wordmark spot" src="/assets/wordmark.webp" alt="Fosheptic" width="1260" height="540" fetchpriority="high">
     <h1 class="words">{{hero_title}}</h1>
@@ -9,57 +11,78 @@
     </p>
     <p class="meta"><span data-v="version">v{{version}}</span> · {{hero_meta}} · <span data-v="size">{{size_mb}}</span> MB</p>
   </div>
-  <button class="motion" type="button" data-play="{{motion_play}}" hidden>{{motion_stop}}</button>
+  <p class="hint">{{hero_hint}}</p>
 </section>
 
-<section class="stage" aria-label="{{stage_label}}">
-  <img src="/assets/app-home-{{lang}}.webp" alt="{{stage_alt}}" width="1600" height="1000">
-</section>
-
-<section class="band" id="features">
+<section class="app" id="features" data-stop="app" aria-label="{{stage_label}}">
   <h2>{{features_title}}</h2>
   <p class="lede">{{features_lede}}</p>
-  <div class="plates">
-    {{#hubs}}<article class="plate">
-      <p class="name">{{name}}</p>
-      <div class="plate-in">
-        <img src="/assets/app-{{shot}}-{{lang}}.webp" alt="{{alt_text}}" width="1600" height="1000" loading="lazy" decoding="async">
-        <div><h3>{{head}}</h3><ul>{{=points}}</ul></div>
-      </div>
-    </article>{{/hubs}}
+  <div class="tabs" role="group" aria-label="{{app_tabs}}">
+    <button type="button" aria-pressed="true" data-show="/assets/app-home-{{lang}}.webp" data-alt="{{stage_alt}}">{{app_home}}</button>
+    {{#hubs}}<button type="button" aria-pressed="false" data-show="/assets/app-{{shot}}-{{lang}}.webp" data-alt="{{alt_text}}">{{name}}</button>{{/hubs}}
   </div>
+  <div class="window"><img src="/assets/app-home-{{lang}}.webp" alt="{{stage_alt}}" width="1600" height="1000"></div>
 </section>
 
-<section class="band zero" id="privacy">
-  <div class="metal" data-metal="zero" data-engine="/assets/liquid.js" aria-hidden="true"></div>
+{{#hubs}}<section class="chapter {{piece}}" data-stop="{{piece}}">
+  <div class="pin">
+    <div class="spot"><img src="/assets/church/{{piece}}.webp" alt="" width="900" height="900" loading="lazy" decoding="async"></div>
+    <div class="say">
+      <p class="name">{{name}}</p>
+      <h2>{{head}}</h2>
+      <ul>{{=points}}</ul>
+      {{#crop}}<div class="shard" role="img" aria-label="{{alt_text}}"><img src="/assets/crop-{{shot}}-{{lang}}.webp" alt="" width="720" height="330" loading="lazy" decoding="async"></div>
+      {{/crop}}{{#swatches}}<div class="themes">
+        <p>{{theme_pick}}</p>
+        <p class="swatches">
+          <button type="button" aria-pressed="true" data-tint="1 1 1">Carbon Monochrome</button>
+          <button type="button" aria-pressed="false" data-tint=".22 1.25 .82">Obsidian Emerald</button>
+          <button type="button" aria-pressed="false" data-tint="1.5 .26 .26">Crimson Stealth</button>
+          <button type="button" aria-pressed="false" data-tint=".32 .68 1.6">Cobalt Midnight</button>
+          <button type="button" aria-pressed="false" data-tint="1.4 .84 .18">Amber Gold</button>
+          <button type="button" aria-pressed="false" data-tint=".88 .50 1.6">Cyber Violet</button>
+          <button type="button" aria-pressed="false" data-tint=".38 1.0 1.4">Arctic Slate</button>
+        </p>
+      </div>{{/swatches}}
+    </div>
+  </div>
+</section>
+{{/hubs}}
+<section class="zero" id="privacy" data-stop="zero">
+  <div class="metal" data-metal="zero" data-env="/assets/church/env.webp" data-engine="/assets/liquid.js" aria-hidden="true"></div>
   <div class="spot" role="img" aria-label="0 B"></div>
-  <div class="words">
+  <div class="say words">
     <h2>{{zero_title}}</h2>
     <p class="lede">{{zero_body}}</p>
     <dl>{{#net}}<div><dt>{{what}}</dt><dd>{{when}}</dd></div>{{/net}}</dl>
   </div>
 </section>
 
-<section class="band undo">
-  <div>
-    <h2>{{undo_title}}</h2>
-    <p class="lede">{{undo_body}}</p>
+<section class="chapter hourglass" data-stop="hourglass">
+  <div class="pin">
+    <div class="spot"><img src="/assets/church/hourglass.webp" alt="" width="900" height="900" loading="lazy" decoding="async"></div>
+    <div class="say">
+      <h2>{{undo_title}}</h2>
+      <p class="lede">{{undo_body}}</p>
+      <ul>{{#undo}}<li><strong>{{k}}</strong> {{v}}</li>{{/undo}}</ul>
+    </div>
   </div>
-  <ul>{{#undo}}<li><strong>{{k}}</strong> {{v}}</li>{{/undo}}</ul>
 </section>
 
-<section class="band install" id="download">
-  <div class="metal" data-metal="orbit" data-logo="/assets/f.webp" data-bevel="/assets/f-bevel.webp" data-engine="/assets/liquid.js" aria-hidden="true"></div>
-  <img class="spot" src="/assets/f.webp" alt="" width="512" height="512" loading="lazy">
-  <div class="words">
-    <h2>{{install_title}}</h2>
-    <p class="lede">{{install_body}}</p>
-    <p class="cta"><a class="btn chrome" href="{{download}}">{{hero_download}}</a> <a class="btn" href="{{base}}changelog/">{{install_notes}}</a></p>
-    <p>{{install_smart}}</p>
-    <div class="hash">
-      <code id="cmd">(Get-FileHash .\Fosheptic-Setup-Latest.exe).Hash</code>
-      <button type="button" data-copy="cmd" data-done="{{copied}}">{{copy}}</button>
-      <code class="sum" data-v="sha256">{{sha256}}</code>
+<section class="install" id="download" data-stop="end">
+  <div class="altar">
+    <div>
+      <h2>{{install_title}}</h2>
+      <p class="lede">{{install_body}}</p>
+      <p class="cta"><a class="btn chrome" href="{{download}}">{{hero_download}}</a> <a class="btn" href="{{base}}changelog/">{{install_notes}}</a></p>
+    </div>
+    <div>
+      <p>{{install_smart}}</p>
+      <div class="hash">
+        <code id="cmd">(Get-FileHash .\Fosheptic-Setup-Latest.exe).Hash</code>
+        <button type="button" data-copy="cmd" data-done="{{copied}}">{{copy}}</button>
+        <code class="sum" data-v="sha256">{{sha256}}</code>
+      </div>
     </div>
   </div>
 </section>

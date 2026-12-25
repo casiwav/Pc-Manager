@@ -30,7 +30,7 @@ fosheptic.xyz {
 	header / Vary "Accept-Language, Referer"
 	redir @turkish /tr/ 302
 
-	@hashed path_regexp \.[0-9a-f]{10}\.(css|js|webp)$
+	@hashed path_regexp \.[0-9a-f]{10}\.(css|js|webp|bin)$
 	header @hashed Cache-Control "public, max-age=31536000, immutable"
 	@images path *.png *.jpg *.ico
 	header @images Cache-Control "public, max-age=86400"

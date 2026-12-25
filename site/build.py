@@ -73,7 +73,7 @@ def main():
     def stamped(text):
         for old, new in stamp.items(): text = text.replace("/assets/" + old, "/assets/" + new)
         return text
-    for f in [f for kind in ("*.webp", "*.css", "*.js") for f in sorted((DIST / "assets").rglob(kind))]:
+    for f in [f for kind in ("*.webp", "*.bin", "*.css", "*.js") for f in sorted((DIST / "assets").rglob(kind))]:
         if f.suffix == ".css": f.write_text(stamped(f.read_text("utf-8")), "utf-8", newline="\n")
         new = f"{f.stem}.{hashlib.sha256(f.read_bytes()).hexdigest()[:10]}{f.suffix}"
         f.rename(f.with_name(new)); stamp[f.relative_to(DIST / "assets").as_posix()] = f.with_name(new).relative_to(DIST / "assets").as_posix()
@@ -91,7 +91,8 @@ def main():
                    "base": base, "alt": LANGS[other] + path, "origin": ORIGIN, "url": ORIGIN + base + path,
                    "url_en": ORIGIN + "/" + path, "url_tr": ORIGIN + "/tr/" + path,
                    "title": c["title_" + key], "description": c["desc_" + key], "page": key, "notes": notes}
-            ctx["hubs"] = [{**h, "points": "".join(f"<li>{inline(p)}</li>" for p in h["points"])} for h in c["hubs"]]
+            ctx["hubs"] = [{**h, "points": "".join(f"<li>{inline(p)}</li>" for p in h["points"]),
+                            "crop": [{}] if h["shot"] != "theme" else [], "swatches": [{}] if h["shot"] == "theme" else []} for h in c["hubs"]]
             body = render((SRC / file).read_text("utf-8"), ctx)
             out = stamped(render(layout, {**ctx, "body": body}))
             target = DIST / base.strip("/") / path / "index.html"

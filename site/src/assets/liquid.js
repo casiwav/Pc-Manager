@@ -37,7 +37,7 @@ void main(){
 }`;
 const FS_METAL = `#version 300 es
 precision highp float; in vec2 uv; out vec4 o;
-uniform sampler2D A, B, logo, bevel; uniform vec4 box, text, mouse, ripple[8]; uniform float aspect, time, px, lake; uniform vec2 cell;
+uniform sampler2D A, B, logo, bevel, env; uniform vec4 box, text, mouse, ripple[8]; uniform float aspect, time, px, lake; uniform vec3 tint; uniform vec2 cell;
 float soft;
 float lamp(vec3 r, vec3 n, vec3 u, vec2 s, float e){
   float k = dot(r, n); if (k <= .02) return 0.;
@@ -55,6 +55,7 @@ vec3 studio(vec3 r){
   c += .9*lamp(r, normalize(vec3(-.95,.10,.15)), vec3(0.,1.,0.), vec2(.7,.10), .09);
   c += .8*lamp(r, normalize(vec3(.25,.62,.74)), normalize(vec3(1.,-.25,0.)), vec2(.62,.11), .18);
   c += .5*lamp(r, normalize(vec3(-.2,-.75,.6)), normalize(vec3(1.,.1,0.)), vec2(1.3,.05), .10);
+  float w = textureLod(env, vec2(atan(r.x, -r.z)/6.2831853 + .5, .5 - asin(clamp(r.y, -1., 1.))/3.14159265), 1. + soft*9.).r; w *= w; c = c*.62 + min(w/(1.003 - w), 5.)*.34;   // the nave around it
   return c*mix(vec3(.90,.955,1.), vec3(1.,.985,.965), smoothstep(-.6, .8, r.x));
 }
 vec4 smoothly(sampler2D t, vec2 u){                      // cubic, so reflections show no grid
@@ -64,7 +65,7 @@ vec4 smoothly(sampler2D t, vec2 u){                      // cubic, so reflection
   return (texture(t, c)*a.x + texture(t, vec2(d.x, c.y))*b.x)*a.y + (texture(t, vec2(c.x, d.y))*a.x + texture(t, d)*b.x)*b.y;
 }
 void main(){
-  vec2 p = uv*vec2(aspect, 1.); vec3 col = vec3(0.);
+  vec2 p = uv*vec2(aspect, 1.); vec3 col = vec3(0.); float solid = 0.;
   vec4 a = smoothly(A, uv); vec2 gR = smoothly(B, uv).xy;
   float F = max(a.x, 1e-4), r = a.w/F, s = pow(F, 1./3.), k = s < 1. ? 1. : 1./(1. + (s - 1.)*.8), e = s < 1. ? 4.*s - 3. : 1. + 4.*(s - 1.)*k, H = r*r*e;   // thick places level off
   vec2 dH = r*r*1.3333*k*k/(s*s)*a.yz + e*2.*r*(gR - r*a.yz)/F;
@@ -80,7 +81,7 @@ void main(){
     col = studio(R)*mix(vec3(.86,.89,.92), vec3(1.), pow(1. - clamp(-dot(V, N), 0., 1.), 5.));
     col += mouse.z*(1.3*pow(max(dot(R, L), 0.), 46.) + .10*exp(-dot(mouse.xy - p, mouse.xy - p)*9.));
     vec2 t = abs(p - text.xy) - text.zw;                 // calm and dark behind the words
-    col *= mix(.16, 1., smoothstep(-.02, .10, length(max(t, 0.)) + min(max(t.x, t.y), 0.)))*cover;
+    col *= tint; solid = cover*mix(.16, 1., smoothstep(-.02, .10, length(max(t, 0.)) + min(max(t.x, t.y), 0.))); col *= solid;
   }
   if (box.z > 0.) {
     vec2 bend = vec2(0.), m = p - mouse.xy; float md = dot(m, m);
@@ -96,11 +97,12 @@ void main(){
       c += w.a*mouse.z*(.95*pow(max(dot(q, L), 0.), 14.)*smoothstep(.55, .75, length(n.xy))*exp(-md*7.) + .10*exp(-md*20.));
       float band = p.x*.8 + p.y*.5 - mod(time*.55, 5.);   // a slow gleam, also when nobody moves
       c += w.a*max(dot(n.xy, vec2(-.6, .8)), 0.)*.75*exp(-band*band*90.);
-      col = col*(1. - w.a) + c;
+      col = col*(1. - w.a) + c; solid = solid*(1. - w.a) + w.a;
     }
   }
   col = col/(1. + max(max(col.r, max(col.g, col.b)) - .8, 0.)*.55);
-  o = vec4(col + (fract(sin(dot(gl_FragCoord.xy, vec2(12.9898,78.233)))*43758.5453) - .5)/255., 1.);
+  float foot = mix(1., smoothstep(0., .09, uv.y), lake); col *= foot; solid *= foot;   // melts into the floor of the church
+  o = vec4(col + (fract(sin(dot(gl_FragCoord.xy, vec2(12.9898,78.233)))*43758.5453) - .5)/255., solid);
 }`;
 
 const mix = (a, b, k) => a + (b - a)*k, clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
@@ -139,7 +141,7 @@ class World {
 class Lake extends World {
   build() {
     const a = this.aspect, u = this.u = clamp(a/1.55, .42, 1.12), wide = a > 1;
-    this.level = wide ? .20 : .24; this.thick = u > .8 ? .24 : .20;
+    this.level = wide ? .085 : .12; this.thick = u > .8 ? .20 : .17;
     this.wave ??= new Float32Array(160); this.speed ??= new Float32Array(160); this.line ??= new Float32Array(160);
     this.columns = (wide ? [[.130, .58], [.880, .74]] : [[.13, .46], [.90, .58]]).map(([x, high], side) => {
       const nodes = []; for (let i = 0; i < 8; i++) { const k = i/7; nodes.push(this.drop({ k, r: [.098, .074, .054, .041, .032, .027, .030, .036][i]*u, x: x*a, y: this.level*(1 - k) + k*high })); }
@@ -237,23 +239,9 @@ class Zero extends World {
   }
 }
 
-// Drops that circle a mark and swarm to the pointer; a press flings them away
-class Orbit extends World {
-  build() { const [x, y, , m] = this.place; this.m = m; for (let i = 0; i < 26; i++) { const k = (i*.618) % 1; this.drop({ seed: i*2.399, far: (.30 + .26*k)*m, turn: (.22 + .30*(1 - k))*(i % 5 ? 1 : -1), r: (.012 + .034*Math.pow((i*.382) % 1, 2))*m, x, y }); } }
-  press(x, y) { this.ripple(x, y, 2.4); this.drops.forEach(d => { const dx = d.x - x, dy = d.y - y, l = Math.hypot(dx, dy) + .05*this.m, f = Math.min(.5*this.m*this.m/l, 3*this.m); d.vx += dx/l*f; d.vy += dy/l*f; }); }
-  live(dt) {
-    const { p, t, m } = this, [x, y] = this.place;
-    this.drops.forEach((d, i) => {
-      const w = d.seed + t*d.turn, near = p.on ? ease(1.1*m, .15*m, Math.hypot(p.x - d.x, p.y - d.y)) : 0, q = d.seed*3 + t*(1.2 + d.turn), o = (.05 + .11*((i*.618) % 1))*m;
-      const hx = x + Math.cos(w)*d.far*.95, hy = y + Math.sin(w)*d.far*.78 + .03*m*Math.sin(t*.7 + d.seed);
-      this.spring(d, mix(hx, p.x + Math.cos(q)*o, near), mix(hy, p.y + Math.sin(q)*o, near), mix(9, 34, near), mix(3, 4.6, near), dt);
-    });
-  }
-}
-
 // ---------- drawing
-async function start({ canvas, scene, logo, bevel }, tell) {
-  const gl = canvas.getContext('webgl2', { alpha: false, antialias: false, depth: false, powerPreference: 'high-performance', failIfMajorPerformanceCaveat: true });
+async function start({ canvas, scene, logo, bevel, env }, tell) {
+  const gl = canvas.getContext('webgl2', { alpha: true, antialias: false, depth: false, powerPreference: 'high-performance', failIfMajorPerformanceCaveat: true });
   if (!gl || !(gl.getExtension('EXT_color_buffer_float') || gl.getExtension('EXT_color_buffer_half_float'))) return tell('off');
   const info = gl.getExtension('WEBGL_debug_renderer_info');  // drawn by the processor: a still picture serves better
   if (/swiftshader|llvmpipe|software|basic render/i.test(gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER))) return tell('off');
@@ -265,20 +253,20 @@ async function start({ canvas, scene, logo, bevel }, tell) {
     return { g, u: Object.fromEntries(names.map(n => [n, gl.getUniformLocation(g, n)])) };
   };
   const dropP = program(VS_DROP, FS_DROP, ['aspect']), poolP = program(VS_FULL, FS_POOL, ['wave', 'aspect', 'thick']);
-  const metal = program(VS_FULL, FS_METAL, ['A', 'B', 'logo', 'bevel', 'box', 'text', 'mouse', 'ripple', 'aspect', 'time', 'px', 'lake', 'cell']);
+  const metal = program(VS_FULL, FS_METAL, ['A', 'B', 'logo', 'bevel', 'env', 'box', 'text', 'mouse', 'ripple', 'aspect', 'time', 'px', 'lake', 'tint', 'cell']);
   const texture = (filter, unit) => { const t = gl.createTexture(); gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D, t); for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, filter], [gl.TEXTURE_MAG_FILTER, filter === gl.NEAREST ? filter : gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v); return t; };
-  const A = texture(gl.LINEAR, 0), B = texture(gl.LINEAR, 1), wave = texture(gl.NEAREST, 2); texture(gl.LINEAR_MIPMAP_LINEAR, 3); texture(gl.LINEAR_MIPMAP_LINEAR, 4);
+  texture(gl.LINEAR_MIPMAP_LINEAR, 5); const A = texture(gl.LINEAR, 0), B = texture(gl.LINEAR, 1), wave = texture(gl.NEAREST, 2); texture(gl.LINEAR_MIPMAP_LINEAR, 3); texture(gl.LINEAR_MIPMAP_LINEAR, 4);
   const fb = gl.createFramebuffer(), all = gl.createVertexArray(), quad = gl.createBuffer(), data = gl.createBuffer(), rows = new Float32Array(200*6);
   gl.bindVertexArray(all); gl.bindBuffer(gl.ARRAY_BUFFER, quad); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW); gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
   gl.bindBuffer(gl.ARRAY_BUFFER, data); gl.bufferData(gl.ARRAY_BUFFER, rows.byteLength, gl.DYNAMIC_DRAW);
   for (const [i, n, o] of [[1, 4, 0], [2, 2, 16]]) { gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, n, gl.FLOAT, false, 24, o); gl.vertexAttribDivisor(i, 1); }
-  if (logo) for (const [unit, url] of [[3, logo], [4, bevel]]) {
+  for (const [unit, url] of [[3, logo], [4, bevel], [5, env]]) if (url) {
     const img = await createImageBitmap(await (await fetch(url)).blob(), { premultiplyAlpha: unit === 3 ? 'premultiply' : 'none', colorSpaceConversion: 'none' });
     gl.activeTexture(gl.TEXTURE0 + unit); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img); gl.generateMipmap(gl.TEXTURE_2D); img.close?.();
   }
 
-  const world = new { lake: Lake, zero: Zero, orbit: Orbit }[scene]();
-  let w = 0, h = 0, fw = 0, fh = 0, css = null, scale = 1, box = [0, 0, 0, 0], text = [-9, -9, 0, 0], running = false, last = 0, frame = 0, shown = false, slow = 0, dead = false;
+  const world = new { lake: Lake, zero: Zero }[scene]();
+  let tint = [1, 1, 1]; let w = 0, h = 0, fw = 0, fh = 0, css = null, scale = 1, box = [0, 0, 0, 0], text = [-9, -9, 0, 0], running = false, last = 0, frame = 0, shown = false, slow = 0, dead = false;
   const size = () => {
     const full = css.w*css.h*css.dpr*css.dpr, k = css.dpr*Math.min(1, Math.sqrt(2.1e6/full))*scale;
     w = canvas.width = Math.max(2, Math.round(css.w*k)); h = canvas.height = Math.max(2, Math.round(css.h*k)); fw = Math.ceil(w*.6); fh = Math.ceil(h*.6);
@@ -300,9 +288,9 @@ async function start({ canvas, scene, logo, bevel }, tell) {
     gl.useProgram(dropP.g); gl.uniform1f(dropP.u.aspect, a); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, n);
     gl.disable(gl.BLEND); gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, w, h);
     const u = metal.u, p = world.p, r = new Float32Array(32); world.ripples.forEach((x, i) => r.set(x, i*4));
-    gl.useProgram(metal.g); ['A', 'B'].forEach((k, i) => gl.uniform1i(u[k], i)); gl.uniform1i(u.logo, 3); gl.uniform1i(u.bevel, 4);
+    gl.useProgram(metal.g); ['A', 'B'].forEach((k, i) => gl.uniform1i(u[k], i)); gl.uniform1i(u.logo, 3); gl.uniform1i(u.bevel, 4); gl.uniform1i(u.env, 5);
     gl.uniform4fv(u.box, logo ? box : [0, 0, 0, 0]); gl.uniform4fv(u.text, text); gl.uniform4f(u.mouse, p.x, p.y, p.glow, 0); gl.uniform4fv(u.ripple, r);
-    gl.uniform1f(u.aspect, a); gl.uniform1f(u.time, world.t); gl.uniform1f(u.px, 1/h); gl.uniform1f(u.lake, world.line ? 1 : 0); gl.uniform2f(u.cell, 1/fw, 1/fh); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    gl.uniform1f(u.aspect, a); gl.uniform1f(u.time, world.t); gl.uniform1f(u.px, 1/h); gl.uniform1f(u.lake, world.line ? 1 : 0); gl.uniform3fv(u.tint, tint); gl.uniform2f(u.cell, 1/fw, 1/fh); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
     if (!shown) { shown = true; tell('on'); }
   };
   const tick = now => {
@@ -323,6 +311,7 @@ async function start({ canvas, scene, logo, bevel }, tell) {
     if (m.pointer && running) world.move(m.pointer[0]/css.h, 1 - m.pointer[1]/css.h);
     if (m.press && running) world.press(m.press[0]/css.h, 1 - m.press[1]/css.h);
     if (m.leave) world.leave();
+    if (m.tint) tint = m.tint.map(x => mix(1, x, .7));
     if ('run' in m) { running = m.run && !dead; if (running && !frame) { last = performance.now(); frame = requestAnimationFrame(tick); } }
   };
 }
