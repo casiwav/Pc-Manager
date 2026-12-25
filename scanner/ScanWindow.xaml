@@ -1156,7 +1156,7 @@
                                 <DataGridTextColumn Header="PUBLISHER" Binding="{Binding Publisher}" Width="165" Foreground="#D4D4D4" />
                                 <DataGridTextColumn Header="SIGNATURE" Binding="{Binding Signature}" Width="115" Foreground="#A3A3A3" />
                                 <DataGridTextColumn Header="PATH" Binding="{Binding BestPath}" Width="*" FontFamily="Consolas" Foreground="#A3A3A3" />
-                                <DataGridTextColumn Header="LAST SEEN" Binding="{Binding LastObservedText}" Width="135" FontFamily="Consolas" Foreground="#A3A3A3" />
+                                <DataGridTextColumn Header="LAST SEEN" Binding="{Binding LastObservedText}" Width="155" FontFamily="Consolas" Foreground="#A3A3A3" />
                             </DataGrid.Columns>
                         </DataGrid>
 
@@ -1256,8 +1256,8 @@
                                     <DataGridTextColumn Header="DEVICE" Binding="{Binding Name}" Width="200" FontWeight="SemiBold" />
                                     <DataGridTextColumn Header="VENDOR" Binding="{Binding Vendor}" Width="200" />
                                     <DataGridTextColumn Header="VID / PID" Binding="{Binding VidPidDisplay}" Width="140" FontFamily="Consolas" Foreground="#D4D4D4" />
-                                    <DataGridTextColumn Header="FIRST SEEN" Binding="{Binding FirstSeen}" Width="130" FontFamily="Consolas" Foreground="#A3A3A3" />
-                                    <DataGridTextColumn Header="LAST SEEN" Binding="{Binding LastSeen}" Width="130" FontFamily="Consolas" Foreground="#A3A3A3" />
+                                    <DataGridTextColumn Header="FIRST SEEN" Binding="{Binding FirstSeen}" Width="155" FontFamily="Consolas" Foreground="#A3A3A3" />
+                                    <DataGridTextColumn Header="LAST SEEN" Binding="{Binding LastSeen}" Width="155" FontFamily="Consolas" Foreground="#A3A3A3" />
                                     <DataGridTextColumn Header="SUMMARY" Binding="{Binding Summary}" Width="*" Foreground="#A3A3A3" />
                                 </DataGrid.Columns>
                             </DataGrid>
@@ -1432,7 +1432,7 @@
                         <DataGrid x:Name="HistoryGrid" Grid.Row="1" Style="{StaticResource DarkDataGrid}"
                                   MouseDoubleClick="OnHistoryGridDoubleClick" SelectionChanged="OnHistorySelectionChanged">
                             <DataGrid.Columns>
-                                <DataGridTextColumn Header="DATE / TIME" Binding="{Binding CreatedAtText}" Width="145" FontFamily="Consolas" />
+                                <DataGridTextColumn Header="DATE / TIME" Binding="{Binding CreatedAtText}" Width="155" FontFamily="Consolas" />
                                 <DataGridTemplateColumn Header="VERDICT" Width="130">
                                     <DataGridTemplateColumn.CellTemplate>
                                         <DataTemplate>
@@ -1940,7 +1940,7 @@
                                         <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
                                             <Button Content="Scan Leftovers" Style="{StaticResource GhostButton}" Height="30" Margin="0,0,6,0" Click="OnScanOrphansClick" />
                                             <Button x:Name="BtnSelectAllOrphans" Content="Select All" Style="{StaticResource GhostButton}" Height="30" Margin="0,0,6,0" Click="OnToggleSelectAllOrphansClick" />
-                                            <Button Content="Move to Recycle Bin" Style="{StaticResource DangerButton}" Height="30" Click="OnDeleteSelectedOrphanClick" />
+                                            <Button x:Name="BtnTrashOrphans" Content="Move to Recycle Bin" Style="{StaticResource DangerButton}" Height="30" Click="OnDeleteSelectedOrphanClick" />
                                         </StackPanel>
                                     </Grid>
                                     <DataGrid x:Name="OrphanGrid" Style="{StaticResource DarkDataGrid}" IsReadOnly="False" MaxHeight="320">
@@ -1949,7 +1949,7 @@
                                             <DataGridTextColumn Header="FOLDER" Binding="{Binding FolderName}" Width="165" IsReadOnly="True" FontWeight="SemiBold" />
                                             <DataGridTextColumn Header="ROOT" Binding="{Binding RootCategory}" Width="110" IsReadOnly="True" Foreground="#A3A3A3" />
                                             <DataGridTextColumn Header="SIZE" Binding="{Binding SizeText}" Width="85" IsReadOnly="True" FontFamily="Consolas" />
-                                            <DataGridTextColumn Header="LAST MODIFIED" Binding="{Binding LastModifiedText}" Width="130" IsReadOnly="True" FontFamily="Consolas" Foreground="#A3A3A3" />
+                                            <DataGridTextColumn Header="LAST MODIFIED" Binding="{Binding LastModifiedText}" Width="155" IsReadOnly="True" FontFamily="Consolas" Foreground="#A3A3A3" />
                                             <DataGridTextColumn Header="REASON" Binding="{Binding Reason}" Width="200" IsReadOnly="True" Foreground="#A3A3A3" />
                                             <DataGridTextColumn Header="PATH" Binding="{Binding Path}" Width="*" IsReadOnly="True" FontFamily="Consolas" Foreground="#737373" />
                                         </DataGrid.Columns>
@@ -2672,7 +2672,7 @@
                                         <Button x:Name="BtnPersistRestoreDefaults" Content="Restore Winlogon &amp; AppInit Defaults" Style="{StaticResource GhostButton}" Height="30" Margin="0,0,8,6" Click="OnPersistenceRestoreDefaultsClick" />
                                         <Button x:Name="BtnPersistCleanIfeo" Content="Clean Selected IFEO" Style="{StaticResource DangerButton}" Height="30" Margin="0,0,8,6" Click="OnPersistenceCleanIfeoClick" />
                                         <Button x:Name="BtnPersistCleanWmi" Content="Clean Selected WMI" Style="{StaticResource DangerButton}" Margin="0,0,8,6" Click="OnPersistenceCleanWmiClick" />
-                                        <Button Content="Select All" Style="{StaticResource GhostButton}" Margin="0,0,0,6" Click="OnSelectAllPersistenceClick" />
+                                        <Button x:Name="BtnSelectAllPersistence" Content="Select All" Style="{StaticResource GhostButton}" Margin="0,0,0,6" Click="OnSelectAllPersistenceClick" />
                                     </WrapPanel>
                                     <TextBlock x:Name="PersistenceStatusText" Text="Ready." FontSize="11.5" Foreground="#D4D4D4" TextWrapping="Wrap" Margin="0,0,0,8" />
                                     <DataGrid x:Name="PersistenceGrid" Style="{StaticResource DarkDataGrid}" AutoGenerateColumns="False" IsReadOnly="True" MaxHeight="210" SelectionMode="Extended">
@@ -2713,7 +2713,7 @@
                                             <DataGridTextColumn Header="FILE" Binding="{Binding FileName}" Width="150" />
                                             <DataGridTextColumn Header="ORIGINAL PATH" Binding="{Binding OriginalPath}" Width="*" />
                                             <DataGridTextColumn Header="REASON" Binding="{Binding Reason}" Width="170" />
-                                            <DataGridTextColumn Header="QUARANTINED AT" Binding="{Binding QuarantinedAtText}" Width="140" />
+                                            <DataGridTextColumn Header="QUARANTINED AT" Binding="{Binding QuarantinedAtText}" Width="155" />
                                         </DataGrid.Columns>
                                     </DataGrid>
                                 </StackPanel>
@@ -2796,7 +2796,7 @@
                                             <DataGridTextColumn Header="MODE" Binding="{Binding ModeText}" Width="95" />
                                             <DataGridTextColumn Header="RESTORED" Binding="{Binding RestoredText}" Width="120" />
                                             <DataGridTextColumn Header="ORIGINAL PATH" Binding="{Binding OriginalPath}" Width="*" />
-                                            <DataGridTextColumn Header="TIMESTAMP" Binding="{Binding RemovedAtText}" Width="140" />
+                                            <DataGridTextColumn Header="TIMESTAMP" Binding="{Binding RemovedAtText}" Width="155" />
                                         </DataGrid.Columns>
                                     </DataGrid>
                                 </StackPanel>
@@ -2815,7 +2815,7 @@
                                     <WrapPanel Margin="0,0,0,8">
                                         <Button x:Name="BtnScanUpdateRemnants" Content="Scan Update Remnants" Style="{StaticResource PrimaryButton}" Height="30" Margin="0,0,8,6" Click="OnScanUpdateRemnantsClick" />
                                         <Button x:Name="BtnCleanUpdateRemnants" Content="Clean Selected Remnants" Style="{StaticResource DangerButton}" Margin="0,0,8,6" Click="OnCleanUpdateRemnantsClick" />
-                                        <Button Content="Select All" Style="{StaticResource GhostButton}" Margin="0,0,14,6" Click="OnSelectAllUpdateRemnantsClick" />
+                                        <Button x:Name="BtnSelectAllUpdateRemnants" Content="Select All" Style="{StaticResource GhostButton}" Margin="0,0,14,6" Click="OnSelectAllUpdateRemnantsClick" />
                                         <Button x:Name="BtnRunFullHealthRepair" Content="Run Full System Health Repair" Style="{StaticResource GhostButton}" Height="30" Margin="0,0,0,6" Click="OnRunFullHealthRepairClick" />
                                     </WrapPanel>
                                     <DataGrid x:Name="UpdateRemnantsGrid" Style="{StaticResource DarkDataGrid}" AutoGenerateColumns="False" IsReadOnly="True" MaxHeight="320" Margin="0,0,0,8" SelectionMode="Extended">
@@ -3132,7 +3132,7 @@
                                         <Button x:Name="BtnRefreshCamMic" Content="Refresh Camera &amp; Mic" Style="{StaticResource PrimaryButton}" Height="30" Margin="0,0,12,6" Click="OnRefreshCamMicClick" />
                                         <Button x:Name="BtnScanExtensions" Content="Scan Browser Extensions" Style="{StaticResource GhostButton}" Height="30" Margin="0,0,8,6" Click="OnScanExtensionsClick" />
                                         <Button x:Name="BtnRemoveExtension" Content="Remove Selected Extension" Style="{StaticResource DangerButton}" Margin="0,0,8,6" Click="OnRemoveExtensionClick" />
-                                        <Button Content="Select All" Style="{StaticResource GhostButton}" Margin="0,0,0,6" Click="OnSelectAllExtensionsClick" />
+                                        <Button x:Name="BtnSelectAllExtensions" Content="Select All" Style="{StaticResource GhostButton}" Margin="0,0,0,6" Click="OnSelectAllExtensionsClick" />
                                     </WrapPanel>
                                     <TextBlock x:Name="ExtensionsStatusText" FontSize="11.5" Foreground="#D4D4D4" TextWrapping="Wrap" Margin="0,0,0,6" />
                                     <DataGrid x:Name="CamMicGrid" Style="{StaticResource DarkDataGrid}" AutoGenerateColumns="False" IsReadOnly="True" MaxHeight="320" Margin="0,0,0,8">
@@ -3214,7 +3214,7 @@
                                         <Button x:Name="BtnLaunchUninstaller" Content="Launch Uninstaller" Style="{StaticResource GhostButton}" Height="30" Margin="0,0,8,6" Click="OnLaunchUninstallerClick" />
                                         <Button x:Name="BtnScanLeftovers" Content="Scan Leftovers" Style="{StaticResource GhostButton}" Height="30" Margin="0,0,8,6" Click="OnScanAppLeftoversClick" />
                                         <Button x:Name="BtnCleanLeftovers" Content="Clean Selected Leftovers" Style="{StaticResource DangerButton}" Margin="0,0,8,6" Click="OnCleanAppLeftoversClick" />
-                                        <Button Content="Select All" Style="{StaticResource GhostButton}" Margin="0,0,0,6" Click="OnSelectAllLeftoversClick" />
+                                        <Button x:Name="BtnSelectAllLeftovers" Content="Select All" Style="{StaticResource GhostButton}" Margin="0,0,0,6" Click="OnSelectAllLeftoversClick" />
                                     </WrapPanel>
                                     <TextBlock x:Name="UninstallerStatusText" FontSize="11.5" Foreground="#D4D4D4" TextWrapping="Wrap" Margin="0,0,0,6" />
                                     <DataGrid x:Name="InstalledAppsGrid" Style="{StaticResource DarkDataGrid}" AutoGenerateColumns="False" IsReadOnly="True" MaxHeight="320" Margin="0,0,0,8">
@@ -3306,7 +3306,7 @@
                                     <StackPanel Visibility="Collapsed">
                                         <WrapPanel Margin="0,0,0,8">
                                             <Button x:Name="BtnCheckWinget" Content="Check Winget Updates" Style="{StaticResource PrimaryButton}" Margin="0,0,8,6" Click="OnCheckWingetClick" />
-                                            <Button Content="Select All" Style="{StaticResource GhostButton}" Margin="0,0,8,6" Click="OnSelectAllWingetClick" />
+                                            <Button x:Name="BtnSelectAllWinget" Content="Select All" Style="{StaticResource GhostButton}" Margin="0,0,8,6" Click="OnSelectAllWingetClick" />
                                             <Button x:Name="BtnUpgradeWinget" Content="Upgrade Selected App" Style="{StaticResource GhostButton}" Margin="0,0,0,6" Click="OnUpgradeWingetClick" />
                                         </WrapPanel>
                                         <DataGrid x:Name="WingetUpgradesGrid" Style="{StaticResource DarkDataGrid}" AutoGenerateColumns="False" IsReadOnly="True" MaxHeight="320" SelectionMode="Extended">
@@ -3908,6 +3908,8 @@
                     <TextBlock x:Name="UpdateStatusText" Text="Ready." FontSize="11.5" Foreground="#A3A3A3" TextWrapping="Wrap" Margin="0,0,0,12" />
                     <CheckBox x:Name="ChkCheckUpdatesOnStartup" Content="Check for updates on startup" Foreground="#E4E4E7"
                               Margin="0,0,0,16" Checked="OnCheckUpdatesStartupChanged" Unchecked="OnCheckUpdatesStartupChanged" />
+                    <Button x:Name="BtnOpenErrorLog" Content="Show error log" Style="{StaticResource GhostButton}" HorizontalAlignment="Left"
+                            Height="28" Padding="10,3" Margin="0,0,0,14" Visibility="Collapsed" Click="OnOpenErrorLogClick" />
                     <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
                         <Button x:Name="BtnUpdateClose" Content="Close" Style="{StaticResource GhostButton}" MinWidth="78" Height="32" Padding="12,5" Margin="0,0,8,0" Click="OnCloseUpdateModalClick" />
                         <Button x:Name="BtnUpdateCheckNow" Content="Check Now" Style="{StaticResource GhostButton}" MinWidth="92" Height="32" Padding="12,5" Margin="0,0,8,0" Click="OnCheckUpdatesNowClick" />

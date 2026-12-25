@@ -247,7 +247,9 @@ internal sealed class UndoCenterService
     internal static IEnumerable<UndoEntry> FromQuarantine(DefenderAndQuarantineService vault) =>
         vault.ListQuarantined().Select(q => new UndoEntry("quarantine:" + q.Id, UndoCategory.Files,
             q.FileName,
-            UiText.Pick($"Karantinada. Geri dönerse yeri: {q.OriginalPath}", $"In quarantine. Would return to: {q.OriginalPath}"),
+            vault.PreviewRestoreTarget(q) is { } place
+                ? UiText.Pick($"Karantinada. Geri dönerse yeri: {place}", $"In quarantine. Would return to: {place}")
+                : UiText.Pick("Karantinada. Kaydı beklenmeyen bir yeri gösterdiği için geri yüklenemez.", "In quarantine. Cannot be restored, because its record points to an unexpected place."),
             q.QuarantinedAtUtc, false,
             () =>
             {

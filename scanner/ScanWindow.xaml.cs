@@ -40,6 +40,7 @@ public partial class ScanWindow : Window
         WindowAnimations.EnableHighRefreshRate();
         InitializeComponent();
         GridText.Apply(this);
+        ListActions.Attach(this);
         InitializeCustomThemeOnStartup();
         InitializeGuidedPanels();
         AttachSmartMouseWheelForwarding();
@@ -502,6 +503,7 @@ public partial class ScanWindow : Window
         }
         catch (Exception ex)
         {
+            _running = false;
             ReportFatalFailure($"[S999] {UiText.Pick("Tarama tamamlanamadı", "Scan failed")}: {ex.Message}");
         }
     }
@@ -522,7 +524,8 @@ public partial class ScanWindow : Window
             Dispatcher.InvokeAsync(() => ReportFatalFailure(message));
             return;
         }
-        _running = false;
+        // A failure elsewhere does not end a scan that is still going; the scan reports its own failures.
+        if (_running) return;
         StopShine();
         if (_isStudioMode)
         {
@@ -899,6 +902,8 @@ public partial class ScanWindow : Window
             RefreshBaselineStatus();
             RefreshAllowlistGrid();
         }
+        if (resolvedTag == "pro-guard")
+            _ = RefreshFirewallRulesAsync();
         if (tag == "deepinspect")
             OnDeepInspectTabOpened();
         if (tag == "performance")
