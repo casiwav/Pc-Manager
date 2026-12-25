@@ -9,7 +9,7 @@ Static site, built by `python site/build.py` into `site/dist`, served by [Caddy]
 | `Update-Release.ps1` | Hourly task: copies the latest GitHub release number, size and SHA-256 to `release.json` |
 | `Deploy.ps1` | Run on your computer: builds the site and uploads it over SSH |
 
-The page moves through a church that `site/src/assets/church.js` draws live behind it; the liquid metal and the wordmark in front are `liquid.js`. Both run in workers, so scrolling never waits for them. They use fewer pixels when a frame takes too long, and give way to still pictures (`site/src/assets/church/*.webp`) without a graphics card, with reduced motion or with data saving. After changing `wordmark.webp`, run `python site/bevel.py wordmark`: it makes the map that tells the light which way the letters lean. Scroll effects use `transform` and `opacity` only.
+The page moves through a church that `site/src/assets/church.js` draws live behind it, with the wordmark, the liquid metal and the mirrors that hold the app pictures. It runs in a worker, so scrolling never waits for it. It uses fewer pixels when a frame takes too long, and gives way to still pictures (`site/src/assets/church/*.webp`) without a graphics card, with reduced motion or with data saving. After changing `wordmark.webp`, run `python site/bevel.py wordmark`: it makes the map that tells the light which way the letters lean. Scroll effects use `transform` and `opacity` only.
 
 The church and the chrome pieces are modelled and lit by Blender scripts in `site/art`. Each one starts with a note on how to run it: `nave.py` holds the building, `bake.py` its light, `relics.py` the pieces and their still pictures, and `pack.py` turns the results into the files the page loads.
 
