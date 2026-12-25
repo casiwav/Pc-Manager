@@ -7,6 +7,9 @@ internal static partial class FindingText
         // Indicator titles
         ["Untrusted digital signature chain"] = "Güvenilmeyen dijital imza zinciri",
         ["Unsigned user-space binary"] = "İmzasız program dosyası",
+        ["Programs in the temporary folder"] = "Geçici klasördeki programlar",
+        ["Program files deleted or renamed"] = "Silinen veya yeniden adlandırılan program dosyaları",
+        ["Programs Windows remembers running"] = "Windows'un çalıştığını hatırladığı programlar",
         ["Unsigned files in the temporary folder"] = "Geçici klasörde imzasız dosyalar",
         ["Protection feature reported disabled"] = "Koruma özelliği kapalı görünüyor",
         ["File signature digest mismatch"] = "Dosya imzası içeriğiyle uyuşmuyor",
