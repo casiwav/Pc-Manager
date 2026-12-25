@@ -1212,15 +1212,15 @@
                                              FontFamily="Consolas" Tag="Enter VID_XXXX&amp;PID_XXXX or XXXX:XXXX..."
                                              TextChanged="OnVidPidInputChanged" Margin="0,0,12,0" />
                                     <Border Grid.Column="1" Background="#121214" BorderBrush="#222226" BorderThickness="1" CornerRadius="7" Padding="12,5">
-                                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                            <Border x:Name="VidPidBadge" CornerRadius="5" Padding="7,2" Margin="0,0,10,0"
+                                        <DockPanel VerticalAlignment="Center">
+                                            <Border x:Name="VidPidBadge" DockPanel.Dock="Left" VerticalAlignment="Center" CornerRadius="5" Padding="7,2" Margin="0,0,10,0"
                                                     Background="#141416" BorderBrush="#323236" BorderThickness="1">
                                                 <TextBlock x:Name="VidPidBadgeText" Text="READY" FontSize="10" FontWeight="Bold" Foreground="#A3A3A3" />
                                             </Border>
                                             <TextBlock x:Name="VidPidResultText"
                                                        Text="Enter a VID/PID string to decode manufacturer and HID/DMA classification."
                                                        FontSize="12" Foreground="#D4D4D4" VerticalAlignment="Center" TextWrapping="Wrap" />
-                                        </StackPanel>
+                                        </DockPanel>
                                     </Border>
                                 </Grid>
                             </Grid>

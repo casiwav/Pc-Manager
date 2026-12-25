@@ -670,7 +670,7 @@ internal static class UiLocalizer
         ("Sidebar", "Kenar Çubuğu"),
         ("Sidebar & Topbar", "Kenar ve Üst Çubuk"),
         ("Cards", "Kartlar"),
-        ("Accent & Buttons", "Vurgu ve Düğmeler"),
+        ("Accent & Buttons", "Vurgu / Düğme"),
         ("Primary Text", "Ana Metin"),
         ("Border", "Kenarlık"),
         ("Borders", "Kenarlıklar"),
