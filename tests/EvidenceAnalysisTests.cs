@@ -13,6 +13,21 @@ public sealed class EvidenceAnalysisTests
     };
 
     [Fact]
+    public void Unsigned_files_in_the_temporary_folder_are_one_note_and_keep_their_own_findings()
+    {
+        Evidence Temp(string name, string value = "executable") =>
+            new("user-files", "collected", value) { Name = name, Signature = "unsigned", LocationClass = "temporary", FullPath = $@"C:\Users\demo\AppData\Local\Temp\{name}" };
+
+        var analysis = EvidenceAnalysis.Create(Report(Temp("one.exe"), Temp("two.dll"), Temp("packed.exe", "packed-unsigned-binary")));
+
+        var note = Assert.Single(analysis.Indicators, i => i.Code == "unsigned-binary-review");
+        Assert.Equal([0, 1, 2], note.EvidenceIndexes);
+        Assert.StartsWith("3 programs", note.Description);
+        Assert.Contains("3 imzasız", FindingText.ToTurkish(note.Description));
+        Assert.Contains(analysis.Indicators, i => i.Code != "unsigned-binary-review" && i.EvidenceIndexes.Contains(2));
+    }
+
+    [Fact]
     public void ReviewIndicatorsAreLinkedToEvidenceAndRespectSeverity()
     {
         var report = Report(

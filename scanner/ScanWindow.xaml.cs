@@ -710,9 +710,10 @@ public partial class ScanWindow : Window
 
         KpiTotalEvidence.Text = record.EvidenceCount.ToString(CultureInfo.InvariantCulture);
         KpiOsNoiseNote.Text = $"{UiText.Pick("Windows dosyası", "Windows files")}: {_activeTriage.WindowsOsCount}";
-        KpiIndicators.Text = record.IndicatorCount.ToString(CultureInfo.InvariantCulture);
-        KpiIndicators.Foreground = (Brush)FindResource(record.IndicatorCount > 0 ? "StatusWarnFg" : "StatusCleanFg");
-        KpiDirectMatchesNote.Text = $"{UiText.Pick("Şüpheli", "Suspicious")}: {_activeTriage.SuspiciousCount}";
+        // The same number as on the Findings page; plain notes do not ask for attention.
+        KpiIndicators.Text = totalFindings.ToString(CultureInfo.InvariantCulture);
+        KpiIndicators.Foreground = (Brush)FindResource(totalFindings > 0 ? "StatusWarnFg" : "StatusCleanFg");
+        KpiDirectMatchesNote.Text = $"{UiText.Pick("Not", "Notes")}: {_activeTriage.OpenIndicators.Count(i => !i.NeedsReview)}";
         KpiCollectors.Text = $"{record.AssessedCollectors}/{record.TotalCollectors}";
         KpiDuration.Text = ShellHelpers.FormatDuration(record.DurationMs);
         KpiMachineName.Text = record.MachineName;
