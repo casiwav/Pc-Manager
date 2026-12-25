@@ -252,15 +252,19 @@
                         </StackPanel>
 
                         <Border DockPanel.Dock="Bottom" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="0,1,0,0" Padding="0,8,0,0" Margin="0,8,0,0">
-                            <RadioButton x:Name="NavThemeStudio" Style="{StaticResource NavTabButton}" GroupName="StudioNav"
-                                         Checked="OnNavChecked" Tag="themestudio" Padding="12,11" Margin="0">
-                                <StackPanel Orientation="Horizontal">
-                                    <Path Width="15" Height="15" Stretch="Uniform" Margin="0,0,10,0" VerticalAlignment="Center"
-                                          Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}" StrokeThickness="1.5"
-                                          Data="M 7.5,1 A 6.5,6.5 0 1 0 14,7.5 C 14,5.8 12.6,5.2 11.4,5.6 C 10.4,5.9 9.7,5.2 10.1,4.2 C 10.6,2.8 9.2,1 7.5,1 Z" />
-                                    <TextBlock x:Name="LblNavThemeStudio" Text="Theme Studio" FontSize="13.5" VerticalAlignment="Center" />
-                                </StackPanel>
-                            </RadioButton>
+                            <StackPanel>
+                                <CheckBox x:Name="ChkSimpleView" Content="Simple view" FontSize="12.5" Margin="12,4,12,8"
+                                          Checked="OnSimpleViewChanged" Unchecked="OnSimpleViewChanged" />
+                                <RadioButton x:Name="NavThemeStudio" Style="{StaticResource NavTabButton}" GroupName="StudioNav"
+                                             Checked="OnNavChecked" Tag="themestudio" Padding="12,11" Margin="0">
+                                    <StackPanel Orientation="Horizontal">
+                                        <Path Width="15" Height="15" Stretch="Uniform" Margin="0,0,10,0" VerticalAlignment="Center"
+                                              Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}" StrokeThickness="1.5"
+                                              Data="M 7.5,1 A 6.5,6.5 0 1 0 14,7.5 C 14,5.8 12.6,5.2 11.4,5.6 C 10.4,5.9 9.7,5.2 10.1,4.2 C 10.6,2.8 9.2,1 7.5,1 Z" />
+                                        <TextBlock x:Name="LblNavThemeStudio" Text="Theme Studio" FontSize="13.5" VerticalAlignment="Center" />
+                                    </StackPanel>
+                                </RadioButton>
+                            </StackPanel>
                         </Border>
 
                         <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">

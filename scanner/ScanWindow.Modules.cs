@@ -49,6 +49,7 @@ public partial class ScanWindow
     {
         UiText.Lang = _settings.GetLanguage();
         ApplyLanguage();
+        SetSimpleView(_settings.Load().SimpleView);
     }
 
     private void OnToggleLanguageClick(object sender, RoutedEventArgs args)
@@ -93,6 +94,9 @@ public partial class ScanWindow
         GuidedClean.ApplyLanguage();
         UndoCenter.ApplyLanguage();
         ApplyGuidedLanguage();
+        ChkSimpleView.ToolTip = UiText.Pick(
+            "Uzmanlara yönelik sekmeleri gizler. Hiçbir şey kapanmaz; Ctrl+K ile hepsi yine açılır.",
+            "Hides the tabs meant for experts. Nothing is switched off, and Ctrl+K still opens them all.");
 
         LangToggleButton.Content = UiText.IsEn ? "EN / TR" : "TR / EN";
         WelcomeSubtitleText.Text = UiText.Pick("Hoş geldiniz", "Welcome");

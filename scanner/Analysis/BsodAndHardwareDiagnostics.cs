@@ -84,17 +84,14 @@ public sealed record FileShredResult(
     string MessageEn,
     string MessageTr);
 
+/// <param name="Signature">Windows' own verdict, as <see cref="FileTrust.Check"/> gives it.</param>
 public sealed record FileVerificationResult(
     bool Exists,
     string FilePath,
     long FileSizeBytes,
     string Sha256Hex,
-    bool HasAuthenticodeSignature,
-    string? SignerSubject,
-    string? SignerIssuer,
-    DateTimeOffset? CertificateNotAfter,
-    bool? CertificateTimeValid,
-    string Summary);
+    string Signature,
+    string? Signer);
 
 public sealed partial class BsodAndHardwareDiagnostics
 {
@@ -683,55 +680,30 @@ public sealed partial class BsodAndHardwareDiagnostics
     public static FileVerificationResult VerifyFileHashAndSignature(string filePath)
     {
         if (string.IsNullOrWhiteSpace(filePath) || !File.Exists(filePath))
-        {
-            return new FileVerificationResult(false, filePath ?? string.Empty, 0, string.Empty, false, null, null, null, null, "File not found.");
-        }
+            return new FileVerificationResult(false, filePath ?? string.Empty, 0, string.Empty, "unavailable", null);
 
         var fullPath = Path.GetFullPath(filePath);
-        var fi = new FileInfo(fullPath);
-
+        long size;
         string sha256;
         using (var fs = new FileStream(fullPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
         {
-            var hash = SHA256.HashData(fs);
-            sha256 = Convert.ToHexString(hash).ToLowerInvariant();
+            size = fs.Length;
+            sha256 = Convert.ToHexString(SHA256.HashData(fs)).ToLowerInvariant();
         }
 
-        try
-        {
-#pragma warning disable SYSLIB0057 // CreateFromSignedFile is the standard offline Authenticode reader without P/Invoke WinVerifyTrust
-            var cert = X509Certificate.CreateFromSignedFile(fullPath);
-#pragma warning restore SYSLIB0057
-            using var cert2 = new X509Certificate2(cert);
-            var now = DateTime.UtcNow;
-            var timeValid = now >= cert2.NotBefore.ToUniversalTime() && now <= cert2.NotAfter.ToUniversalTime();
-            return new FileVerificationResult(
-                Exists: true,
-                FilePath: fullPath,
-                FileSizeBytes: fi.Length,
-                Sha256Hex: sha256,
-                HasAuthenticodeSignature: true,
-                SignerSubject: cert2.Subject,
-                SignerIssuer: cert2.Issuer,
-                CertificateNotAfter: new DateTimeOffset(cert2.NotAfter.ToUniversalTime(), TimeSpan.Zero),
-                CertificateTimeValid: timeValid,
-                Summary: $"SHA-256 computed; signed by {cert2.GetNameInfo(X509NameType.SimpleName, false)}.");
-        }
-        catch
-        {
-            return new FileVerificationResult(
-                Exists: true,
-                FilePath: fullPath,
-                FileSizeBytes: fi.Length,
-                Sha256Hex: sha256,
-                HasAuthenticodeSignature: false,
-                SignerSubject: null,
-                SignerIssuer: null,
-                CertificateNotAfter: null,
-                CertificateTimeValid: null,
-                Summary: "SHA-256 computed; no embedded Authenticode signature.");
-        }
+        // A certificate inside the file proves nothing by itself; Windows checks that the content still matches it.
+        var (signature, signer) = FileTrust.CheckDetailed(fullPath);
+        return new FileVerificationResult(true, fullPath, size, sha256, signature, signer);
     }
+
+    internal static string DescribeSignature(FileVerificationResult result) => result.Signature switch
+    {
+        "trusted-offline" => UiText.Pick("geçerli", "valid") + (result.Signer is null ? string.Empty : $" ({result.Signer})"),
+        "digest-mismatch" => UiText.Pick("GEÇERSİZ, dosya imzalandıktan sonra değiştirilmiş", "NOT VALID, the file was changed after it was signed"),
+        "untrusted-offline" => UiText.Pick("var ama güvenilir değil", "present but not trusted") + (result.Signer is null ? string.Empty : $" ({result.Signer})"),
+        "unsigned" => UiText.Pick("yok", "none"),
+        _ => UiText.Pick("bu dosya türünde imza olmaz", "this type of file has no signature")
+    };
 
     private static bool IsPathOnSsd(string fullPath)
     {
