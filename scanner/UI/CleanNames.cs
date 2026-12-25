@@ -67,7 +67,7 @@ internal static class CleanNames
         ["Removes user-mode application crash .dmp files stored under %LocalAppData%\\CrashDumps."] = "Çöken programların bıraktığı .dmp dosyalarını siler.",
     };
 
-    internal static string Show(string text) => UiText.IsTurkish && Turkish.TryGetValue(text, out var name) ? name : text;
+    internal static string Show(string text) => Turkish.TryGetValue(text, out var name) ? UiText.Pick(name, text) : text;
 
     internal static bool Knows(string text) => Turkish.ContainsKey(text);
 }
