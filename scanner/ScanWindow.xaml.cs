@@ -662,7 +662,7 @@ public partial class ScanWindow : Window
     private void BindScanRecord(StoredScanRecord record)
     {
         _activeRecord = record;
-        _activeTriage = SmartTriage.Evaluate(record.Report, record.Analysis);
+        _activeTriage = SmartTriage.Evaluate(record.Report, record.Analysis, AllowlistStore.LoadRules());
         _activeUsb = UsbForensics.Analyze(record.Report);
 
         OverviewEmptyStateCard.Visibility = Visibility.Collapsed;
