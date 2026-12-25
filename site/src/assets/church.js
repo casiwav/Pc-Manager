@@ -315,10 +315,10 @@ async function start({ canvas, files }, tell) {
   // ---- mercury: drops on springs. Whatever is alive this frame lands in one list, and the shader melts it together.
   const pour = { from: new Float32Array(MOST*4), by: new Float32Array(MOST*4), to: new Float32Array(MOST*4), n: 0, id: 0, reach: .5 }, piece = (a, m, b) => { if (pour.n < MOST) { pour.from.set(a, pour.n*4); pour.by.set(m, pour.n*4); pour.to.set([b[0], b[1], b[2], Math.min(b[3], 6.9) + 1 + 8*pour.id], pour.n++*4); } }, half = (a, b) => a.map((x, i) => (x + b[i])/2);
   // there: from 0 to 1 how much of it exists. At 0 it cannot be felt, so nothing pops in or out.
-  const put = (x, y, z, r, there = 1) => { there *= ease(0, .03, r); if (there > .001) { pour.id++; const a = [x, y, z, r - pour.reach*(1 - there)]; piece(a, a, a); } }, strand = (list, radius, closed, there = 1) => { if (there <= .001) return; pour.id++; const p = list.map((b, i) => [b.x, b.y, b.z, Math.max(radius(i, b), .004) - pour.reach*(1 - there)]); const n = p.length; for (let i = 0; i < n; i++) { const a = closed || i ? half(p[(i + n - 1) % n], p[i]) : p[0], b = closed || i < n - 1 ? half(p[i], p[(i + 1) % n]) : p[i]; piece(a, closed || i && i < n - 1 ? p[i] : half(a, b), b); } };
+  const put = (x, y, z, r, there = 1) => { there *= ease(0, .03, r); if (there > .001) { pour.id++; const a = [x, y, z, r - pour.reach*(1 - there)]; piece(a, a, a); } }, strand = (list, radius, closed, there = 1) => { if (there <= .001) return; pour.id++; const p = list.map((b, i) => [b.x, b.y, b.z, Math.max(radius(i, b) - pour.reach*(1 - there), -pour.reach)]); const n = p.length; for (let i = 0; i < n; i++) { const a = closed || i ? half(p[(i + n - 1) % n], p[i]) : p[0], b = closed || i < n - 1 ? half(p[i], p[(i + 1) % n]) : p[i]; piece(a, closed || i && i < n - 1 ? p[i] : half(a, b), b); } };
   const drops = n => Array.from({ length: n }, (_, i) => ({ i, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, new: true })), chance = i => (i*.61803) % 1;
   const go = (b, x, y, z, k, c, dt) => { if (b.new) { b.x = x; b.y = y; b.z = z; b.new = false; } b.vx += ((x - b.x)*k - b.vx*c)*dt; b.vy += ((y - b.y)*k - b.vy*c)*dt; b.vz += ((z - b.z)*k - b.vz*c)*dt; b.x += b.vx*dt; b.y += b.vy*dt; b.z += b.vz*dt; };
-  const PILLAR = 15, pillars = [drops(PILLAR), drops(PILLAR)], orbit = drops(17), arm = drops(9), halo = drops(24), stand = PIECES.map(() => drops(5));
+  const PILLAR = 15, pillars = [drops(PILLAR), drops(PILLAR)], orbit = drops(17), halo = drops(24), stand = PIECES.map(() => drops(5));
   const letters = (() => {                               // "0 B" as points on lines, one unit high
     const o = [], run = (f, len, closed) => { const n = Math.round(len/.105), a = o.length; for (let i = 0; i < n; i++) o.push(f(i/(closed ? n : n - 1))); o.lines = [...(o.lines ?? []), [a, o.length, closed]]; };
     const ring = (cx, rx, ry, e) => k => { const w = k*2*Math.PI, c = Math.cos(w), s = Math.sin(w); return [cx + rx*Math.sign(c)*Math.abs(c)**e, ry*Math.sign(s)*Math.abs(s)**e]; };
@@ -329,8 +329,11 @@ async function start({ canvas, files }, tell) {
     const W = world, t = W.t, tall = clamp(c.aspect/1.25, .5, 1), n = css.stops.length - 1, zeroAt = css.stops.findIndex(x => x.name === 'zero'); pour.n = 0;
     const nearZero = zeroAt < 0 ? 9 : W.at - zeroAt; pour.id = 0; pour.reach = mix(.30, .50, ease(.55, .85, Math.abs(nearZero)));
     W.glow += ((W.on ? 1 : 0) - W.glow)*(1 - Math.exp(-dt*5)); const deep = mix(6.1, 3.7, ease(.2, .8, W.at)), hand = W.hand = c.at(W.px, W.py, deep);
-    const pull = (b, far, power) => { if (!W.on) return; const x = hand[0] - b.x, y = hand[1] - b.y, z = hand[2] - b.z, l = Math.hypot(x, y, z*.4) + 1e-4, g = ease(far, far*.1, l)*power*dt*(1 - .26/Math.max(l, .13));   // close to the pointer they settle round it, not all in one point
+    const pull = (b, far, power) => { if (!W.on) return; const x = hand[0] - b.x, y = hand[1] - b.y, z = hand[2] - b.z, l = Math.hypot(x, y, z*.4) + 1e-4, g = ease(far, far*.1, l)*power*dt*(1 - .26/Math.max(l, .13));   // they lean towards the pointer, but never gather on it
       b.vx += x*g; b.vy += y*g; b.vz += z*g*.4; };
+    // clicks on the big shapes: a ring that runs outwards, pushing a little and swelling the metal as it passes
+    W.waves = W.waves.filter(q => (q.t += dt) < 1.8);
+    const wave = (x, y, depth, size, from) => { let X = 0, Y = 0, fat = 0; for (const q of W.waves) { const o = from.at(q.px, q.py, depth), a = (x - o[0])/size, b = (y - o[1])/size, l = Math.hypot(a, b), f = Math.exp(-(((l - q.t*1.15)/.17)**2) - q.t*1.5)*ease(0, .09, q.t); X += a/(l + .1)*f*.055*size; Y += b/(l + .1)*f*.055*size; fat += f*.55; } return [X, Y, fat]; };
     // two twisted columns that climb out of the floor on both sides of the name, and drops that circle it
     const m = 1 - ease(.06, .55, W.at), here = ease(.70, .56, W.at), c0 = cams[0];
     if (sign0 && W.at < .7) {
@@ -338,7 +341,7 @@ async function start({ canvas, files }, tell) {
         const e = s ? 1 : -1, u = .5 + e*(c.aspect > 1 ? .385 : .40), foot = c0.at(u, .5, 5.7), H = c0.at(u, c.aspect > 1 ? .13 : .56, 5.7)[1];
         list.forEach((b, i) => {
           const drop = i === 14, q = drop ? 1.1 + .05*Math.sin(t*1.7 + s) : (i % 7)/6, sway = Math.sin(t*.62 + q*2.6 + s*2.1)*.20*q, r = drop ? .02 : tall*mix(.34, .07, Math.pow(q, .7)), a = e*(q*7.2 + t*.55) + (i > 6 ? Math.PI : 0);
-          go(b, foot[0] - e*q*q*.34*tall + sway + Math.cos(a)*r, H*m*q*(i > 6 && !drop ? .9 : 1) + .04*Math.sin(t*1.3 + i) - (1 - m)*.5, foot[2] + Math.sin(a)*r, 46, 5.6, dt); pull(b, 2.1, 60*q + 6);
+          go(b, foot[0] - e*q*q*.34*tall + sway + Math.cos(a)*r, H*m*q*(i > 6 && !drop ? .9 : 1) + .04*Math.sin(t*1.3 + i) - (1 - m)*.5, foot[2] + Math.sin(a)*r, 46, 5.6, dt); pull(b, 2.1, 26*q + 3);
         });
         // two streams wound round each other, thinner and thinner until they break into a drop
         const thick = i => { const q = i/6; return tall*mix(.235, .028, Math.pow(q, .75))*(1 + .16*Math.sin(t*1.5 - q*6 + s*2))*mix(.4, 1, m); };
@@ -347,26 +350,10 @@ async function start({ canvas, files }, tell) {
       const o = sign0, rx = Math.min(o.w*.57, c.aspect > 1 ? 9 : o.w*.5);
       orbit.forEach((b, i) => {
         const a = t*.24 + i*2*Math.PI/17 + .5*Math.sin(i*2.3 + t*.11), front = Math.sin(a), y = o.p[1] - front*o.h*.46 + .12*Math.sin(t*.9 + i*1.7);
-        go(b, o.p[0] + Math.cos(a)*rx, mix(-.35, y, clamp(m*1.6 - chance(i)*.6)), o.p[2] + front*1.5, 14, 3.4, dt); pull(b, 1.9, 30); if (b.y < .05 && b.vy < -1) { splash(b.x, b.z, .3, -.09); b.vy = 0; }
+        go(b, o.p[0] + Math.cos(a)*rx, mix(-.35, y, clamp(m*1.6 - chance(i)*.6)), o.p[2] + front*1.5, 14, 3.4, dt); pull(b, 1.9, 9); if (b.y < .05 && b.vy < -1) { splash(b.x, b.z, .3, -.09); b.vy = 0; }
         put(b.x, b.y, b.z, tall*(.06 + .15*Math.pow(chance(i), 2))*(1 + .08*Math.sin(t*2 + i)), here);
       });
     }
-    // The floor reaches for the pointer. A drop hangs there (4) with a tail (5, 6); below it a spike stands on the floor (0 to 3).
-    // They grow towards each other, touch as a thread, and the thread fills up. Pulled too far it thins out, snaps and springs back.
-    if (W.glow > .02) {
-      const high = Math.max(hand[1], .05), k = mix(1, .62, ease(.2, .8, W.at))*mix(.7, 1, tall), thin = ease(3.2, .6, high), side = Math.hypot(arm[0].x - hand[0], arm[0].z - hand[2]);
-      W.tied = W.tied ? high < 2.15 && side < 1.5 : high < 1.75 && side < .7; W.link = clamp((W.link ?? 0) + (W.tied ? dt/.75 : -dt/.5));
-      const near = ease(0, .62, W.link), full = ease(.5, 1, W.link), meet = high*.52, spike = mix(Math.min(high*.42, .62)*mix(.6, 1, thin), meet, near), tail = mix(high - .36*k, meet, near), one = ease(.40, .62, W.link);
-      arm.forEach((b, i) => {
-        if (i > 6) { const a = t*1.7 + i*Math.PI; return go(b, hand[0] + Math.cos(a)*.36*k, high + Math.sin(a*1.3)*.30*k, hand[2] + Math.sin(a)*.32*k, 46, 7, dt); }
-        const q = i < 4 ? i/3 : (i - 4)/2, y = i < 4 ? spike*q - (1 - W.glow)*.5 : mix(high, tail, q);
-        go(b, hand[0] + .04*Math.sin(t*2.4 + i)*(i < 4 ? 1 - q : q), y, hand[2], i < 4 ? 80 + 30*q : 150 - 45*q, i < 4 ? 13 : 17 - 2*q, dt);
-      });
-      const a = arm[3], z = arm[6], mid = ['x', 'y', 'z'].map(x => (a[x] + z[x])/2), tip = b => ({ x: mix(b.x, mid[0], one), y: mix(b.y, mid[1], one), z: mix(b.z, mid[2], one) }), thread = mix(.016, .088, full), body = mix(.6, 1, thin);
-      strand([arm[0], arm[1], arm[2], tip(a)], i => k*[.30*body, mix(.15*body, .165, full), mix(.075*body, .115, full), thread][i], false, W.glow); pour.id--;
-      strand([arm[4], arm[5], tip(z)], i => k*[.185, mix(.075, .105, full), thread][i], false, W.glow);
-      put(arm[7].x, arm[7].y, arm[7].z, .075*k, W.glow); put(arm[8].x, arm[8].y, arm[8].z, .06*k, W.glow);
-    } else { arm.forEach(b => { b.new = true; }); W.link = 0; }
     // every piece of chrome hangs over the pool it came from
     for (const q of places) if (q.show && q.now) {
       const v = spin[q.n], R = q.high*.5, low = q.now[1] - R*.95, off = ease(.55, 1.02, v.rise);
@@ -379,26 +366,29 @@ async function start({ canvas, files }, tell) {
     }
     // nothing leaves your computer: the figure rises out of the floor and always finds its shape again
     if (zeroAt >= 0 && Math.abs(nearZero) < .95 && css.stops[zeroAt].spot) {
-      const b0 = css.stops[zeroAt].spot, z = cams[zeroAt], D = 5, unit = 2*D/z.f/css.h, M = Math.min(b0.w/1.08, b0.h/.72)*unit, p = z.at((b0.x + b0.w/2)/css.w, (b0.y + b0.h/2)/css.h, D), up = ease(-.80, -.10, nearZero)*(1 - ease(.35, .9, nearZero));
+      const b0 = css.stops[zeroAt].spot, z = cams[zeroAt], D = 5, unit = 2*D/z.f/css.h, M = Math.min(b0.w/1.08, b0.h/.72)*unit, p = z.at((b0.x + b0.w/2)/css.w, (b0.y + b0.h/2)/css.h, D), up = ease(-.80, -.10, nearZero)*(1 - ease(.16, .52, nearZero)), h = z.at(W.px, W.py, D);
       figures.forEach((b, i) => {
-        const [x, y] = letters[i], own = clamp(up*1.7 - (y + .3)*.9 - .1*chance(i)), rise = own*own*(3 - 2*own); b.loose = (b.loose ?? 0)*Math.exp(-dt*1.2);
-        go(b, p[0] + x*M + .012*M*Math.sin(t*1.3 + y*8), mix(-.25, p[1] + y*M + .012*M*Math.sin(t*1.1 + x*7), rise), p[2] + .05*M*Math.sin(t*.8 + x*5), mix(74, 8, b.loose), mix(7.5, 2.6, b.loose), dt);
-        if (W.on) { const h = z.at(W.px, W.py, D), dx = b.x - h[0], dy = b.y - h[1], l = Math.hypot(dx, dy) + .02, g = ease(.26*M, .03*M, l); b.vx += dx/l*g*30*dt; b.vy += dy/l*g*30*dt; b.vz += g*16*dt; }
+        // the place follows the scroll exactly, only the give under the pointer is on a spring, and a click runs through as a wave: the figure always stays readable
+        const [x, y] = letters[i], own = clamp(up*1.7 - (y + .3)*.9), rise = own*own*(3 - 2*own), X = p[0] + x*M + .010*M*Math.sin(t*1.3 + y*8), Y = mix(-.25, p[1] + y*M + .010*M*Math.sin(t*1.1 + x*7), rise);
+        const dx = X - h[0], dy = Y - h[1], l = Math.hypot(dx, dy), g = W.on ? ease(.34*M, .02*M, l)*.055*M/(l + .06*M) : 0, w = wave(X, Y, D, M, z);
+        go(b.o ??= { new: true, vx: 0, vy: 0, vz: 0 }, dx*g, dy*g, 0, 90, 8, dt); b.x = X + b.o.x + w[0]; b.y = Y + b.o.y + w[1]; b.z = p[2] + .04*M*Math.sin(t*.8 + x*5); b.fat = 1 + w[2];
       });
-      if (up > .02) for (const [a, e, closed] of letters.lines) strand(figures.slice(a, e), i => M*(.050 + .006*Math.sin(t*1.6 + i*.9)), closed, ease(.02, .25, up));
+      if (up > .02) for (const [a, e, closed] of letters.lines) strand(figures.slice(a, e), (i, b) => M*(.050 + .005*Math.sin(t*1.6 + i*.9))*b.fat, closed, ease(.02, .25, up)*ease(1., 2.4, c.eye[2] - p[2]));
     }
     // and closes as a halo under the great window
     const last = W.at - n; if (css.stops[n].name === 'end' && last > -.7) {
-      const e = cams[n], far = e.eye.map((x, i) => [0, 10.6, -END][i] - x), D = 7/far.reduce((s, x, i) => s + x*e.F[i], 0), mid = e.eye.map((x, i) => x + far[i]*D), k = ease(-.65, -.05, last), rad = 4.15*D;
+      // it is poured round the real window, from the top down both sides, so it moves with the church and not with the page
+      const rad = 4.15, mid = [0, 10.6, .45 - END], k = ease(-.62, -.06, last), D = (mid[2] - c.eye[2])/c.ray(W.px, W.py)[2], h = c.at(W.px, W.py, D);
       halo.forEach((b, i) => {
-        const a = i/24*2*Math.PI + t*.13, w = 1 + .045*Math.sin(a*3 - t*1.1) + .03*Math.sin(a*7 + t*1.7), rr = rad*w*mix(1.7, 1, k); go(b, mid[0] + Math.cos(a)*rr, mix(-.5, mid[1] + Math.sin(a)*rr, k), mid[2] + .35*Math.sin(a*2 + t*.6), 46, 6, dt); pull(b, 1.6, 60);
+        const a = i/24*2*Math.PI + t*.10, w = 1 + (.022*Math.sin(a*3 - t*.9) + .012*Math.sin(a*5 + t*1.3))*k, X = mid[0] + Math.cos(a)*rad*w, Y = mid[1] + Math.sin(a)*rad*w, dx = h[0] - X, dy = h[1] - Y, g = W.on && D > 0 ? ease(2.4, .2, Math.hypot(dx, dy))*.42 : 0, v = wave(X, Y, D, rad, c);
+        go(b.o ??= { new: true, vx: 0, vy: 0, vz: 0 }, dx*g, dy*g, 0, 50, 7, dt); b.x = X + b.o.x + v[0]; b.y = Y + b.o.y + v[1]; b.z = mid[2] + .12*Math.sin(a*2 + t*.6); b.fat = 1 + v[2]; b.own = ease(0, .35, k*1.35 - Math.acos(clamp(Math.sin(a), -1, 1))/Math.PI);
       });
-      strand(halo, i => rad*(.042 + .040*Math.max(0, Math.sin(i/12*2*Math.PI - t*.9)) + .022*Math.sin(i*2.4 + t*1.3)), true, k);
+      strand(halo, (i, b) => rad*(.040 + .026*Math.max(0, Math.sin(i/12*2*Math.PI - t*.8)) + .008*Math.sin(i*2.4 + t*1.1))*b.fat*mix(.3, 1, b.own) - pour.reach*(1 - b.own), true);
     }
   };
 
   // ---- the living parts
-  const world = { t: 0, at: null, goal: 0, px: 0, py: 0, on: false, tint: [1, 1, 1], tintTo: [1, 1, 1], hits: [], last: null, look: [0, 0], glow: 0, hand: [0, 0, 0], rings: [], y: null, screens: {} }, spin = PIECES.map(() => ({ yaw: 0, pitch: 0, vy: 0, turn: 0, vt: .6, rise: 0 }));
+  const world = { t: 0, at: null, goal: 0, px: 0, py: 0, on: false, tint: [1, 1, 1], tintTo: [1, 1, 1], hits: [], last: null, look: [0, 0], glow: 0, hand: [0, 0, 0], rings: [], waves: [], y: null, screens: {} }, spin = PIECES.map(() => ({ yaw: 0, pitch: 0, vy: 0, turn: 0, vt: .6, rise: 0 }));
   const pose = () => {                                   // stands still around each stop and glides between them
     const n = css.stops.length - 1, t = clamp(world.at, 0, n), i = Math.min(Math.floor(t), Math.max(n - 1, 0)), f = n ? t - i : 0, k = mix(f, ease(0, 1, f), .72), a = POSES[css.stops[i].name], b = POSES[css.stops[Math.min(i + 1, n)].name], c = a.map((v, j) => mix(v, b[j], k));
     c[0] += world.look[0]*.22 + Math.sin(world.t*.23)*.05; c[1] += -world.look[1]*.10 + Math.sin(world.t*.31)*.03; c[3] += world.look[0]*.035; c[4] += -world.look[1]*.022; return c;
@@ -421,7 +411,7 @@ async function start({ canvas, files }, tell) {
       const finger = W.on && deep > 0 ? c.at(W.px, W.py, deep) : null, R = q.high*.5;
       for (const b of beads[q.n]) {
         b.a += dt*(.35 + .2*b.tilt); const home = [q.now[0] + Math.cos(b.a)*b.r*R*1.05, q.now[1] + Math.sin(b.a*.7 + b.tilt*5)*.85*b.r*R, q.now[2] + Math.sin(b.a)*b.r*R*.8]; if (b.new) { [b.x, b.y, b.z] = home; b.new = false; }
-        let k = 7, m = finger ? ease(R*1.7, R*.1, Math.hypot(finger[0] - b.x, finger[1] - b.y)) : 0; const to = finger ? home.map((x, i) => mix(x, finger[i] + (i === 2 ? .25 : Math.sin(b.a*3 + i*1.6)*.17), m)) : home; k = mix(6, 20, m);
+        let k = 7, m = finger ? ease(R*1.7, R*.1, Math.hypot(finger[0] - b.x, finger[1] - b.y))*.3 : 0; const to = finger ? home.map((x, i) => mix(x, finger[i] + (i === 2 ? .25 : Math.sin(b.a*3 + i*1.6)*.17), m)) : home; k = mix(6, 20, m);
         b.vx += ((to[0] - b.x)*k - b.vx*2.6)*dt; b.vy += ((to[1] - b.y)*k - b.vy*2.6)*dt; b.vz += ((to[2] - b.z)*k - b.vz*2.6)*dt; b.x += b.vx*dt; b.y += b.vy*dt; b.z += b.vz*dt;
       }
     }
@@ -429,8 +419,8 @@ async function start({ canvas, files }, tell) {
   };
   const press = (px, py) => {
     const c = world.cam; if (!c) return; let hit = false;
-    const burst = (list, at, power) => { for (const b of list) { const d = [b.x - at[0], b.y - at[1], (b.z - at[2])*.5], l = Math.hypot(...d) + .15, f = power*Math.exp(-l*.7)/l; b.vx += d[0]*f; b.vy += d[1]*f + f*.2; b.vz += d[2]*f; b.loose = 1; } };
-    [...pillars, orbit, arm, halo].forEach(l => burst(l, world.hand, 6)); const z = css.stops.findIndex(x => x.name === 'zero'); if (z >= 0 && Math.abs(world.at - z) < .5) burst(figures, cams[z].at(px, py, 5), 7);
+    const burst = (list, at, power) => { for (const b of list) { const d = [b.x - at[0], b.y - at[1], (b.z - at[2])*.5], l = Math.hypot(...d), f = power*Math.exp(-l*l*.35)/(l + .35); b.vx += d[0]*f; b.vy += d[1]*f + power*.12*Math.exp(-l*l*.35); b.vz += d[2]*f; } };
+    [...pillars, orbit].forEach(l => burst(l, world.hand, 6)); world.waves.push({ px, py, t: 0 }); world.waves = world.waves.slice(-4);
     if (sign0 && world.at < .4) world.rings.push([...c.at(px, py, 8).slice(0, 2), 0, 1]), world.rings = world.rings.slice(-4);
     for (const q of places) if (q.show && q.now) { const p = c.at(px, py, Math.max(.1, q.now.reduce((s, x, i) => s + (x - c.eye[i])*c.F[i], 0))); if (Math.hypot(p[0] - q.now[0], p[1] - q.now[1]) < q.high*.55) { const v = spin[q.n]; v.vy += p[0] > q.now[0] ? 15 : -15; v.vt += 22; hit = true; for (const b of beads[q.n]) { const d = [b.x - p[0], b.y - p[1], b.z - p[2]], l = Math.hypot(...d) + .15; b.vx += d[0]/l*3; b.vy += d[1]/l*3; b.vz += d[2]/l*3; } } }
     const r = c.ray(px, py); if (!hit && r[1] < -.02) { const k = -c.eye[1]/r[1]; if (k < 30) splash(c.eye[0] + r[0]*k, c.eye[2] + r[2]*k, .7, -.24); }
