@@ -298,7 +298,7 @@ public partial class ScanWindow
                                 res.TargetPath,
                                 Path.GetFileName(res.TargetPath),
                                 m.RuleName,
-                                m.Severity.ToString(),
+                                CellText.Of(m.Severity),
                                 string.Join(", ", m.MatchedIndicators),
                                 res.TrustStatus ?? "—"));
                         }
@@ -577,7 +577,7 @@ public partial class ScanWindow
     private void RefreshRollbackLogList()
     {
         var entries = CheatRemnantCleaner.LoadRollbackLog()
-            .Select(r => new RemnantRollbackRowVm(r.RollbackId, r.Mode.ToString(), r.OriginalPath, r.RemovedAt.LocalDateTime.ToString("g"), r.Restored ? UiText.Pick("Evet", "Yes") : UiText.Pick("Hayır", "No")))
+            .Select(r => new RemnantRollbackRowVm(r.RollbackId, CellText.Of(r.Mode), r.OriginalPath, r.RemovedAt.LocalDateTime.ToString("g"), r.Restored ? UiText.Pick("Evet", "Yes") : UiText.Pick("Hayır", "No")))
             .ToList();
         AcRollbackGrid.ItemsSource = entries;
     }

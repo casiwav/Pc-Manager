@@ -1,5 +1,7 @@
 using System.Globalization;
 using System.Windows.Data;
+using Fosheptic.Scanner.Analysis;
+using Fosheptic.Scanner.Storage;
 using Fosheptic.Scanner.SystemTools;
 
 namespace Fosheptic.Scanner.UI;
@@ -15,8 +17,18 @@ public sealed class CellText : IValueConverter
         "Extensions" => UiText.Pick("Dosya uzantısı", "File extension"),
         "Processes" => UiText.Pick("Program", "Program"),
         "IpAddresses" => UiText.Pick("IP adresi", "IP address"),
+        IocSeverity.Medium => UiText.Pick("Orta", "Medium"),
+        IocSeverity.High => UiText.Pick("Yüksek", "High"),
+        IocSeverity.Critical => UiText.Pick("Kritik", "Critical"),
+        RemnantRemovalMode.Quarantine => UiText.Pick("Karantina", "Quarantine"),
+        RemnantRemovalMode.RecycleBin => UiText.Pick("Geri Dönüşüm Kutusu", "Recycle Bin"),
+        AllowlistRuleKind.Sha256 => UiText.Pick("Dosya", "File"),
+        AllowlistRuleKind.Signer => UiText.Pick("Yayıncı", "Publisher"),
+        AllowlistRuleKind.PathPrefix => UiText.Pick("Klasör", "Folder"),
         _ => value
     };
+
+    internal static string Of(Enum value) => new CellText().Convert(value, typeof(string), null, CultureInfo.CurrentCulture)?.ToString() ?? string.Empty;
 
     public object ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture) => throw new NotSupportedException();
 }
