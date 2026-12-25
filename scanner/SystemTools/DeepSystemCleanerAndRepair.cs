@@ -406,6 +406,8 @@ internal sealed partial class DeepSystemCleanerAndRepair
             UseShellExecute = false,
             RedirectStandardOutput = true,
             RedirectStandardError = true,
+            StandardOutputEncoding = ToolOutput.Oem,
+            StandardErrorEncoding = ToolOutput.Oem,
             CreateNoWindow = true
         };
         // sfc.exe writes UTF-16 when its output is redirected.

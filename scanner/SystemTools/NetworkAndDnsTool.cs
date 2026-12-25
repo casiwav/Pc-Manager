@@ -269,6 +269,11 @@ public sealed class NetworkAndDnsTool
                     continue;
 
                 var props = ni.GetIPProperties();
+                // .NET also lists the filter layers of every adapter ("Ethernet-QoS Packet Scheduler-0000"). They have
+                // no address of their own and DNS cannot be set on them.
+                if (props.UnicastAddresses.Count == 0)
+                    continue;
+
                 var ipv4Dns = props.DnsAddresses
                     .Where(ip => ip.AddressFamily == AddressFamily.InterNetwork)
                     .Select(ip => ip.ToString())
@@ -571,6 +576,8 @@ public sealed class NetworkAndDnsTool
                 CreateNoWindow = true,
                 RedirectStandardOutput = true,
                 RedirectStandardError = true,
+                StandardOutputEncoding = ToolOutput.Oem,
+                StandardErrorEncoding = ToolOutput.Oem,
                 WorkingDirectory = Environment.SystemDirectory
             };
             using var proc = Process.Start(psi);

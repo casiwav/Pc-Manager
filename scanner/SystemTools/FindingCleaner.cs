@@ -425,6 +425,8 @@ internal static partial class FindingCleaner
                 CreateNoWindow = true,
                 RedirectStandardOutput = true,
                 RedirectStandardError = true,
+                StandardOutputEncoding = ToolOutput.Oem,
+                StandardErrorEncoding = ToolOutput.Oem,
                 WorkingDirectory = systemDir
             };
             psi.ArgumentList.Add("usn");
@@ -806,6 +808,8 @@ internal static partial class FindingCleaner
                     CreateNoWindow = true,
                     RedirectStandardOutput = true,
                     RedirectStandardError = true,
+                    StandardOutputEncoding = ToolOutput.Oem,
+                    StandardErrorEncoding = ToolOutput.Oem,
                     WorkingDirectory = workDir
                 };
                 foreach (var a in args) psi.ArgumentList.Add(a);

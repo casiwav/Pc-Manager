@@ -247,8 +247,12 @@ internal sealed class WindowsUpdateAndHealthRepairService
             UseShellExecute = false,
             RedirectStandardOutput = true,
             RedirectStandardError = true,
+            StandardOutputEncoding = ToolOutput.Oem,
+            StandardErrorEncoding = ToolOutput.Oem,
             CreateNoWindow = true
         };
+        // sfc.exe writes UTF-16 when its output is redirected.
+        if (Path.GetFileName(exePath).Equals("sfc.exe", StringComparison.OrdinalIgnoreCase)) psi.Reads(Encoding.Unicode);
         foreach (var arg in args)
             psi.ArgumentList.Add(arg);
 
