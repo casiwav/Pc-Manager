@@ -90,7 +90,7 @@ void main(){
     }
     vec2 at = p + bend*.011 - m*exp(-md*42.)*.22*mouse.z, k = (at - box.xy)/box.zw + .5;
     if (k == clamp(k, 0., 1.)) {
-      k.y = 1. - k.y; vec4 w = texture(logo, k), v = texture(bevel, k); vec3 n = v.xyz*2. - 1.; col *= 1. - v.a;
+      k.y = 1. - k.y; vec4 w = texture(logo, k); vec3 n = texture(bevel, k).xyz*2. - 1.;
       n = normalize(vec3(n.xy + bend*.55, .75)); vec3 q = reflect(vec3(0., 0., -1.), n), L = normalize(vec3(mouse.xy - p, .16));
       vec3 c = w.rgb*(1. + dot(bend, vec2(-.5, .8)));
       c += w.a*mouse.z*(.95*pow(max(dot(q, L), 0.), 14.)*smoothstep(.55, .75, length(n.xy))*exp(-md*7.) + .10*exp(-md*20.));
@@ -164,12 +164,16 @@ class Lake extends World {
     const { p, t, aspect: a, u } = this, n = 160, dx = a/n;
     // pool
     const lift = p.on ? clamp((.62 - (p.y - this.level))*1.6) : 0;
-    for (let i = 0; i < n; i++) {
-      const w = this.wave, l = w[Math.max(i - 1, 0)], r = w[Math.min(i + 1, n - 1)], x = (i + .5)*dx, d = (x - p.x)/.085;
-      this.speed[i] += ((l + r - 2*w[i])*.42/(dx*dx)*.55 - w[i]*9 - this.speed[i]*1.5 + (d*d < 12 ? Math.exp(-d*d)*lift*1.25 : 0))*dt;
+    const parts = Math.ceil(dt/(dx*1.5)), ds = dt/parts;  // on a narrow screen the points are close together: longer steps would blow the wave up into spikes
+    for (let part = 0; part < parts; part++) {
+      for (let i = 0; i < n; i++) {
+        const w = this.wave, l = w[Math.max(i - 1, 0)], r = w[Math.min(i + 1, n - 1)], x = (i + .5)*dx, d = (x - p.x)/.085;
+        this.speed[i] += ((l + r - 2*w[i])*.42/(dx*dx)*.55 - w[i]*9 - this.speed[i]*1.5 + (d*d < 12 ? Math.exp(-d*d)*lift*1.25 : 0))*ds;
+      }
+      for (let i = 0; i < n; i++) this.wave[i] = clamp(this.wave[i] + this.speed[i]*ds, -.16, .34);
     }
     for (let i = 0; i < n; i++) {
-      this.wave[i] = clamp(this.wave[i] + this.speed[i]*dt, -.16, .34); const x = (i + .5)*dx;
+      const x = (i + .5)*dx;
       this.line[i] = this.level + this.wave[i] + .016*Math.sin(x*4.1 + t*.8) + .010*Math.sin(-x*7.3 + t*1.15 + 1) + .006*Math.sin(x*13 + t*1.7);
     }
     if (p.on && Math.abs(p.y - this.surface(p.x)) < .10) this.push(p.x, -p.vy*-.05 + Math.abs(p.vx)*.012, .05);
