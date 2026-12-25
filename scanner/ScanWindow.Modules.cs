@@ -86,6 +86,7 @@ public partial class ScanWindow
     internal void ApplyLanguage()
     {
         UiLocalizer.ApplyToLogicalTree(this, UiText.IsTurkish);
+        if (GamePowerPlanCombo.SelectedItem is PowerPlanChoice plan) ShowPowerPlans(plan.Plan);
         _trayIcon?.UpdateLanguage();
         _commandDock?.UpdateLanguage();
         UpdateMiniHudHotkeyText();

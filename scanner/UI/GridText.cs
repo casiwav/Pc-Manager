@@ -31,6 +31,12 @@ internal static class GridText
                     });
                 }
 
+                // The column that takes the remaining space would shrink to nothing in a small window; the table scrolls instead.
+                foreach (var column in grid.Columns)
+                {
+                    if (column.Width.IsStar && column.MinWidth < 120) column.MinWidth = 120;
+                }
+
                 foreach (var column in grid.Columns.OfType<DataGridTextColumn>())
                 {
                     // Columns with a style of their own already wrap or trim.
