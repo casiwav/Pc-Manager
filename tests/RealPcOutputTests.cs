@@ -22,9 +22,7 @@ public sealed class RealPcOutputTests : IDisposable
     [Fact]
     public void Every_tool_that_is_read_says_which_encoding_it_writes()
     {
-        var root = AppContext.BaseDirectory;
-        while (root is not null && !File.Exists(Path.Combine(root, "scanner", "ScanWindow.xaml"))) root = Path.GetDirectoryName(root);
-        Assert.NotNull(root);
+        var root = RepoRoot();
 
         foreach (var file in Directory.EnumerateFiles(Path.Combine(root, "scanner"), "*.cs", SearchOption.AllDirectories))
         {
@@ -163,6 +161,32 @@ public sealed class RealPcOutputTests : IDisposable
         var blue = BsodAndHardwareDiagnostics.ClassifyCrashEvent(41, "Microsoft-Windows-Kernel-Power", DateTimeOffset.UtcNow, "", ["159", "0x3"]);
         Assert.StartsWith("Mavi Ekran 0x0000009F", blue.SummaryTr);
         Assert.StartsWith("Kernel-Power 41", BsodAndHardwareDiagnostics.ClassifyCrashEvent(41, "Microsoft-Windows-Kernel-Power", DateTimeOffset.UtcNow, "", ["0"]).SummaryTr);
+    }
+
+    [Fact]
+    public async Task A_failed_exclusion_list_does_not_hide_the_Defender_status()
+    {
+        // The shape of the Defender command: the second part fails on a PC whose Defender is off.
+        var exe = Path.Combine(Environment.SystemDirectory, "WindowsPowerShell", "v1.0", "powershell.exe");
+        async Task<int> Run(string end)
+        {
+            var start = new ProcessStartInfo(exe) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true }.Reads(ToolOutput.Utf8);
+            foreach (var a in new[] { "-NoProfile", "-NonInteractive", "-Command", "'a=True'; try { Get-Item C:\\does\\not\\exist -ErrorAction Stop } catch {}" + end }) start.ArgumentList.Add(a);
+            using var process = Process.Start(start)!;
+            await process.WaitForExitAsync(TestContext.Current.CancellationToken);
+            return process.ExitCode;
+        }
+
+        Assert.Equal(0, await Run(" exit 0"));
+        var source = File.ReadAllText(Path.Combine(RepoRoot(), "scanner", "QuickScan.Windows.cs"));
+        Assert.Contains("} catch {} exit 0", source);
+    }
+
+    private static string RepoRoot()
+    {
+        var root = AppContext.BaseDirectory;
+        while (root is not null && !File.Exists(Path.Combine(root, "scanner", "ScanWindow.xaml"))) root = Path.GetDirectoryName(root);
+        return root ?? throw new DirectoryNotFoundException("scanner");
     }
 
     private void Locale(string name, string json)
