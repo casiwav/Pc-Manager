@@ -14,36 +14,38 @@ public partial class ScanWindow
     internal static string? HubForTab(string tag) => tag switch
     {
         "overview" => "overview",
-        "findings" or "evidence" or "thirdparty" or "usb" or "securitycenter" or "pro-guard" or "pro-privacy"
-            or "anticheat" or "inspector" or "deepinspect" or "intel" => "sechub",
-        "clean-guided" or "undo" or "clean-repair" or "clean-disk" or "clean-apps" or "clean-unlock" or "performance" or "startup"
-            or "deeptweaks" => "cleanhub",
+        "findings" or "report" or "securitycenter" or "pro-guard" or "pro-privacy" or "inspector" => "sechub",
+        "clean-guided" or "clean-disk" or "clean-apps" or "clean-unlock" or "undo" => "cleanhub",
+        "performance" or "startup" or "fancontrol" => "speedhub",
+        "health" or "pro-net" or "pro-boot" or "clean-repair" => "syshub",
         "updateshub" => "updateshub",
-        "health" or "fancontrol" or "pro-net" or "pro-boot" or "netgamediag" or "diff" or "history" => "syshub",
-        "themestudio" => "themestudio",
+        "evidence" or "thirdparty" or "usb" or "anticheat" or "deepinspect" or "deeptweaks" or "netgamediag" or "history" or "diff"
+            or "intel" => "experthub",
+        "settings" or "themestudio" => "settings",
         _ => null
     };
 
     private void SyncNavigation(string tag)
     {
         var hub = HubForTab(tag);
-        SubNavSecurity.Visibility = hub == "sechub" ? Visibility.Visible : Visibility.Collapsed;
-        SubNavClean.Visibility = hub == "cleanhub" ? Visibility.Visible : Visibility.Collapsed;
-        SubNavUpdates.Visibility = hub == "updateshub" ? Visibility.Visible : Visibility.Collapsed;
-        SubNavSystem.Visibility = hub == "syshub" ? Visibility.Visible : Visibility.Collapsed;
+        foreach (var (name, bar) in TabBars)
+            bar.Visibility = hub == name ? Visibility.Visible : Visibility.Collapsed;
+        // The church stands behind Home; the other pages are for reading.
+        BackdropDim.Opacity = hub == "overview" ? 0 : 0.66;
 
         ToggleButton? hubButton = hub switch
         {
             "overview" => NavOverview,
             "sechub" => NavSecurityHub,
             "cleanhub" => NavCleanHub,
-            "updateshub" => NavUpdatesHub,
+            "speedhub" => NavSpeedHub,
             "syshub" => NavSystemHub,
-            "themestudio" => NavThemeStudio,
+            "updateshub" => NavUpdatesHub,
+            "experthub" => NavExpertHub,
+            "settings" => NavThemeStudio,
             _ => null
         };
-        var pill = new[] { SubNavSecurity, SubNavClean, SubNavSystem }
-            .SelectMany(panel => panel.Children.OfType<RadioButton>())
+        var pill = Tabs()
             .FirstOrDefault(button => string.Equals(button.Tag as string, tag, StringComparison.Ordinal));
 
         _syncingNavigation = true;
@@ -59,21 +61,22 @@ public partial class ScanWindow
         ShowPagesForView();
     }
 
-    private bool _simpleView;
-
-    /// <summary>Pages that read raw data or change deep settings. The simple view leaves them out.</summary>
-    private RadioButton[] ExpertPages =>
+    /// <summary>The row of tabs of every hub that has one, by the tag of the hub.</summary>
+    private (string Hub, WrapPanel Bar)[] TabBars =>
     [
-        SubSecEvidence, SubSecUsb, SubSecIntegrity, SubSecDeepInspect, SubSecIntel,
-        SubCleanTweaks, SubSysNetDiag, SubSysDiff
+        ("sechub", SubNavSecurity), ("cleanhub", SubNavClean), ("speedhub", SubNavSpeed), ("syshub", SubNavSystem),
+        ("updateshub", SubNavUpdates), ("experthub", SubNavExpert), ("settings", SubNavSettings)
     ];
 
-    /// <summary>The page that is open keeps its tab, also when search or a button led to an expert page.</summary>
-    private void ShowPagesForView()
-    {
-        foreach (var page in ExpertPages)
-            page.Visibility = _simpleView && page.IsChecked != true ? Visibility.Collapsed : Visibility.Visible;
-    }
+    /// <summary>The tabs that are pages of their own. The ones on Updates only move around on one page.</summary>
+    private IEnumerable<RadioButton> Tabs() =>
+        TabBars.Where(t => t.Hub != "updateshub").SelectMany(t => t.Bar.Children.OfType<RadioButton>());
+
+    private bool _simpleView;
+
+    /// <summary>The simple view leaves the expert tools out of the menu, except while one of them is open.</summary>
+    private void ShowPagesForView() =>
+        NavExpertHub.Visibility = _simpleView && NavExpertHub.IsChecked != true ? Visibility.Collapsed : Visibility.Visible;
 
     internal void SetSimpleView(bool simple)
     {

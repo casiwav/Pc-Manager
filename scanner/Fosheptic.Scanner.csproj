@@ -34,6 +34,8 @@
     <Using Remove="System.Drawing" />
     <Resource Include="assets/brand-intro.png" />
     <Resource Include="assets/brand-f.ico" />
+    <Resource Include="assets/metal/*" />
+    <Resource Include="UI/Shaders/*.ps" />
     <Compile Include="../shared/ScanWire.cs" Link="ScanWire.cs" />
     <InternalsVisibleTo Include="Fosheptic.Scanner.Tests" />
   </ItemGroup>

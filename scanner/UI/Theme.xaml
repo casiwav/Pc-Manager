@@ -2,7 +2,12 @@
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
                     xmlns:shell="clr-namespace:System.Windows.Shell;assembly=PresentationFramework">
 
-    <!-- Palette Brushes (Pitch-Black Carbon Glass + Neon Green) -->
+    <!-- Bahnschrift is the DIN that ships with Windows; the website uses it for its headings too. -->
+    <FontFamily x:Key="HeadFont">Bahnschrift, Segoe UI Variable Display, Segoe UI</FontFamily>
+
+    <FontFamily x:Key="BigFont">Bahnschrift SemiCondensed, Bahnschrift, Segoe UI Variable Display, Segoe UI</FontFamily>
+
+    <!-- Palette. CustomThemeService replaces these with the colours of the chosen theme. -->
     <SolidColorBrush x:Key="BgDeepBrush" Color="#020202" />
     <SolidColorBrush x:Key="BgSurfaceBrush" Color="#060606" />
     <SolidColorBrush x:Key="BgSidebarBrush" Color="#050505" />
@@ -37,6 +42,31 @@
         <GradientStop Color="#04E4E4E7" Offset="0.5" />
         <GradientStop Color="#00E4E4E7" Offset="1" />
     </RadialGradientBrush>
+
+    <LinearGradientBrush x:Key="ChromeBrush" StartPoint="0,0" EndPoint="1,0.18">
+        <GradientStop Color="#AAB1B8" Offset="0" />
+        <GradientStop Color="#F7F9FA" Offset="0.22" />
+        <GradientStop Color="#C4CACF" Offset="0.4" />
+        <GradientStop Color="#FFFFFF" Offset="0.52" />
+        <GradientStop Color="#9AA2A9" Offset="0.68" />
+        <GradientStop Color="#ECEFF1" Offset="0.84" />
+        <GradientStop Color="#B4BBC1" Offset="1" />
+    </LinearGradientBrush>
+
+    <LinearGradientBrush x:Key="BackdropSideBrush" StartPoint="0,0" EndPoint="1,0">
+        <GradientStop Color="#FF020202" Offset="0" />
+        <GradientStop Color="#B0020202" Offset="0.28" />
+        <GradientStop Color="#30020202" Offset="0.5" />
+        <GradientStop Color="#58020202" Offset="0.68" />
+    </LinearGradientBrush>
+
+    <LinearGradientBrush x:Key="BackdropDownBrush" StartPoint="0,0" EndPoint="0,1">
+        <GradientStop Color="#90020202" Offset="0.2" />
+        <GradientStop Color="#28020202" Offset="0.4" />
+        <GradientStop Color="#50020202" Offset="0.62" />
+        <GradientStop Color="#D8020202" Offset="0.8" />
+        <GradientStop Color="#FF020202" Offset="1" />
+    </LinearGradientBrush>
 
     <LinearGradientBrush x:Key="GlassCardBgBrush" StartPoint="0,0" EndPoint="0.4,1">
         <GradientStop Color="#E6101012" Offset="0" />
@@ -89,7 +119,7 @@
         <Setter Property="Control.Template">
             <Setter.Value>
                 <ControlTemplate>
-                    <Rectangle Margin="-3" RadiusX="11" RadiusY="11" StrokeThickness="2" SnapsToDevicePixels="True"
+                    <Rectangle Margin="-3" RadiusX="17" RadiusY="17" StrokeThickness="2" SnapsToDevicePixels="True"
                                Stroke="{DynamicResource AccentBrightBrush}" />
                 </ControlTemplate>
             </Setter.Value>
@@ -208,7 +238,7 @@
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="Button">
-                    <Border x:Name="Bd" CornerRadius="10" Background="{TemplateBinding Background}"
+                    <Border x:Name="Bd" CornerRadius="18" Background="{TemplateBinding Background}"
                             BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}"
                             Padding="{TemplateBinding Padding}">
                         <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
@@ -216,7 +246,7 @@
                     </Border>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsMouseOver" Value="True">
-                            <Setter TargetName="Bd" Property="Background" Value="#FFFFFF" />
+                            <Setter TargetName="Bd" Property="Background" Value="{DynamicResource PrimaryButtonHoverGradient}" />
                             <Setter TargetName="Bd" Property="BorderBrush" Value="#90FFFFFF" />
                         </Trigger>
                         <Trigger Property="IsPressed" Value="True">
@@ -249,7 +279,7 @@
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="Button">
-                    <Border x:Name="Bd" CornerRadius="10" Background="{TemplateBinding Background}"
+                    <Border x:Name="Bd" CornerRadius="18" Background="{TemplateBinding Background}"
                             BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}"
                             Padding="{TemplateBinding Padding}">
                         <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
@@ -257,7 +287,7 @@
                     </Border>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsMouseOver" Value="True">
-                            <Setter TargetName="Bd" Property="Background" Value="#1F1F23" />
+                            <Setter TargetName="Bd" Property="Background" Value="{DynamicResource BgHoverBrush}" />
                             <Setter TargetName="Bd" Property="BorderBrush" Value="#48FFFFFF" />
                             <Setter Property="Foreground" Value="#F4F4F5" />
                         </Trigger>
@@ -282,7 +312,7 @@
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="Button">
-                    <Border x:Name="Bd" CornerRadius="10" Background="{TemplateBinding Background}"
+                    <Border x:Name="Bd" CornerRadius="18" Background="{TemplateBinding Background}"
                             BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}"
                             Padding="{TemplateBinding Padding}">
                         <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
@@ -308,19 +338,19 @@
         <Setter Property="Height" Value="28" />
         <Setter Property="Padding" Value="9,3" />
         <Setter Property="FontSize" Value="11.5" />
-        <Setter Property="Background" Value="#121214" />
-        <Setter Property="BorderBrush" Value="#2A2A2C" />
+        <Setter Property="Background" Value="{DynamicResource BgElevatedBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource BorderDefaultBrush}" />
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="Button">
-                    <Border x:Name="Bd" CornerRadius="8" Background="{TemplateBinding Background}"
+                    <Border x:Name="Bd" CornerRadius="14" Background="{TemplateBinding Background}"
                             BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}"
                             Padding="{TemplateBinding Padding}">
                         <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
                     </Border>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsMouseOver" Value="True">
-                            <Setter TargetName="Bd" Property="Background" Value="#1E1E20" />
+                            <Setter TargetName="Bd" Property="Background" Value="{DynamicResource BgHoverBrush}" />
                             <Setter TargetName="Bd" Property="BorderBrush" Value="#48FFFFFF" />
                             <Setter Property="Foreground" Value="#F4F4F5" />
                         </Trigger>
@@ -344,14 +374,14 @@
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="Button">
-                    <Border x:Name="Bd" CornerRadius="8" Background="{TemplateBinding Background}"
+                    <Border x:Name="Bd" CornerRadius="14" Background="{TemplateBinding Background}"
                             BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}"
                             Padding="{TemplateBinding Padding}">
                         <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
                     </Border>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsMouseOver" Value="True">
-                            <Setter TargetName="Bd" Property="Background" Value="#FFFFFF" />
+                            <Setter TargetName="Bd" Property="Background" Value="{DynamicResource PrimaryButtonHoverGradient}" />
                             <Setter TargetName="Bd" Property="BorderBrush" Value="#90FFFFFF" />
                         </Trigger>
                         <Trigger Property="IsPressed" Value="True">
@@ -374,7 +404,7 @@
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="Button">
-                    <Border x:Name="Bd" CornerRadius="8" Background="{TemplateBinding Background}"
+                    <Border x:Name="Bd" CornerRadius="14" Background="{TemplateBinding Background}"
                             BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}"
                             Padding="{TemplateBinding Padding}">
                         <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
@@ -393,42 +423,65 @@
         </Setter>
     </Style>
 
-    <!-- Sidebar Navigation RadioButton -->
+    <!-- Tabs of a page: words with a line of chrome under the open one -->
     <Style x:Key="NavTabButton" TargetType="RadioButton">
         <Setter Property="FocusVisualStyle" Value="{StaticResource FocusRing}" />
-        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="TextOptions.TextFormattingMode" Value="Ideal" />
         <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
-        <Setter Property="BorderBrush" Value="Transparent" />
-        <Setter Property="BorderThickness" Value="1" />
-        <Setter Property="FontSize" Value="12.5" />
-        <Setter Property="FontWeight" Value="Normal" />
-        <Setter Property="Padding" Value="12,9" />
-        <Setter Property="Margin" Value="0,0,0,4" />
+        <Setter Property="FontFamily" Value="{DynamicResource HeadFont}" />
+        <Setter Property="FontSize" Value="15" />
+        <Setter Property="Padding" Value="0,6,0,7" />
+        <Setter Property="Margin" Value="4,0,20,4" />
         <Setter Property="Cursor" Value="Hand" />
-        <Setter Property="HorizontalContentAlignment" Value="Stretch" />
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="RadioButton">
-                    <Border x:Name="Bd" CornerRadius="10" Background="{TemplateBinding Background}"
-                            BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}"
-                            Padding="{TemplateBinding Padding}">
-                        <Grid>
-                            <Border x:Name="ActiveBar" Width="3" Height="16" HorizontalAlignment="Left" Margin="-12,0,0,0"
-                                    CornerRadius="2" Background="{DynamicResource AccentBrightBrush}" Visibility="Collapsed" />
-                            <ContentPresenter VerticalAlignment="Center" HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" />
-                        </Grid>
-                    </Border>
+                    <Grid Background="Transparent">
+                        <ContentPresenter Margin="{TemplateBinding Padding}" VerticalAlignment="Center" />
+                        <Border x:Name="Line" Height="2.5" CornerRadius="1.25" VerticalAlignment="Bottom" Background="{DynamicResource ChromeBrush}" Visibility="Collapsed" />
+                    </Grid>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsMouseOver" Value="True">
-                            <Setter TargetName="Bd" Property="Background" Value="{DynamicResource BgHoverBrush}" />
                             <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
                         </Trigger>
                         <Trigger Property="IsChecked" Value="True">
-                            <Setter TargetName="Bd" Property="Background" Value="{DynamicResource BgSelectedBrush}" />
-                            <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource BorderStrongBrush}" />
                             <Setter Property="Foreground" Value="{DynamicResource AccentBrightBrush}" />
-                            <Setter Property="FontWeight" Value="SemiBold" />
-                            <Setter TargetName="ActiveBar" Property="Visibility" Value="Visible" />
+                            <Setter TargetName="Line" Property="Visibility" Value="Visible" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- The menu on the left -->
+    <Style x:Key="NavMenuButton" TargetType="RadioButton">
+        <Setter Property="FocusVisualStyle" Value="{StaticResource FocusRing}" />
+        <Setter Property="TextOptions.TextFormattingMode" Value="Ideal" />
+        <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
+        <Setter Property="FontFamily" Value="{DynamicResource HeadFont}" />
+        <Setter Property="FontSize" Value="16" />
+        <Setter Property="Margin" Value="0,0,0,3" />
+        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="RadioButton">
+                    <Grid Background="Transparent" Height="43">
+                        <Border x:Name="Glass" CornerRadius="21" BorderThickness="1" Background="{DynamicResource GlassCardBgBrush}"
+                                BorderBrush="{DynamicResource GlassCardBorderBrush}" Opacity="0" />
+                        <Border x:Name="Drop" Width="4" Height="18" CornerRadius="2" HorizontalAlignment="Left" Margin="10,0,0,0" VerticalAlignment="Center"
+                                Background="{DynamicResource ChromeBrush}" Opacity="0" />
+                        <ContentPresenter Margin="24,0,14,0" VerticalAlignment="Center" />
+                    </Grid>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+                            <Setter TargetName="Glass" Property="Opacity" Value="0.55" />
+                        </Trigger>
+                        <Trigger Property="IsChecked" Value="True">
+                            <Setter Property="Foreground" Value="{DynamicResource AccentBrightBrush}" />
+                            <Setter TargetName="Glass" Property="Opacity" Value="1" />
+                            <Setter TargetName="Drop" Property="Opacity" Value="1" />
                         </Trigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>
