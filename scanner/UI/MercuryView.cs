@@ -60,7 +60,8 @@ internal sealed class MercuryEffect : ShaderEffect
 
 /// <summary>
 /// Shows the drop. It moves only while its window is the active one, so a game in front is never slowed down, and
-/// it is a still picture where Windows animations are off or the graphics card cannot draw it.
+/// it is a still picture where Windows animations are off or the graphics card cannot draw it. It watches its own pace:
+/// a card that cannot keep up gets a coarser, calmer drop, and after that the still picture.
 /// </summary>
 public sealed class MercuryView : Grid
 {
@@ -69,6 +70,7 @@ public sealed class MercuryView : Grid
 
     private readonly Image _still = new() { Stretch = Stretch.Uniform, IsHitTestVisible = false };
     private readonly Rectangle _canvas = new() { Fill = Brushes.Black, IsHitTestVisible = false, Visibility = Visibility.Collapsed };
+    private readonly Grid _stage = new() { IsHitTestVisible = false };
     private MercuryEffect? _effect;
     private ClockController? _clock;
     private Window? _window;
@@ -80,7 +82,8 @@ public sealed class MercuryView : Grid
         Focusable = false;
         RenderOptions.SetBitmapScalingMode(_still, BitmapScalingMode.HighQuality);
         Children.Add(_still);
-        Children.Add(_canvas);
+        _stage.Children.Add(_canvas);
+        Children.Add(_stage);
         Loaded += (_, _) => Attach();
         Unloaded += (_, _) => Detach();
         IsVisibleChanged += (_, _) => Follow();
@@ -89,7 +92,59 @@ public sealed class MercuryView : Grid
 
     internal bool IsLive => _effect is not null;
 
-    internal static bool CanDraw => SystemParameters.ClientAreaAnimation && RenderCapability.Tier >> 16 >= 2 &&
+    internal enum Pace { Full, Light, Still }
+
+    // What this card can do is found out once and kept while the program runs.
+    private static Pace _pace = SystemParameters.PowerLineStatus == PowerLineStatus.Offline ? Pace.Light : Pace.Full;
+
+    /// <summary>The next pace after the middle one of the times between two pictures, in milliseconds. A single hitch changes nothing.</summary>
+    internal static Pace Judge(Pace now, IReadOnlyCollection<double> times)
+    {
+        if (times.Count == 0) return now;
+        var middle = times.Order().ElementAt(times.Count / 2);
+        return now switch
+        {
+            Pace.Full when middle > 24 => Pace.Light,
+            Pace.Light when middle > 42 => Pace.Still,
+            _ => now
+        };
+    }
+
+    private const int Skip = 150, Take = 120;
+    private readonly List<double> _times = [];
+    private int _seen;
+    private TimeSpan _last;
+    private bool _watching;
+
+    private void Watch(bool on)
+    {
+        if (on == _watching) return;
+        _watching = on;
+        (_seen, _last) = (0, default);
+        _times.Clear();
+        if (on) CompositionTarget.Rendering += OnRendering;
+        else CompositionTarget.Rendering -= OnRendering;
+    }
+
+    private void OnRendering(object? sender, EventArgs args)
+    {
+        var at = ((RenderingEventArgs)args).RenderingTime;
+        if (at == _last) return;
+        if (_seen++ > Skip) _times.Add((at - _last).TotalMilliseconds); // the program is busy right after it opened
+        _last = at;
+        if (_times.Count < Take) return;
+        var next = Judge(_pace, _times);
+        Watch(false);
+        _judged = next == _pace;
+        if (_judged) return;
+        _pace = next;
+        Stop();
+        Choose();
+    }
+
+    private bool _judged;
+
+    internal static bool CanDraw => _pace != Pace.Still && SystemParameters.ClientAreaAnimation && RenderCapability.Tier >> 16 >= 2 &&
         RenderCapability.IsPixelShaderVersionSupported(3, 0) && RenderOptions.ProcessRenderMode != RenderMode.SoftwareOnly;
 
     /// <summary>The colour of the light from below and how fast the metal moves. 1 is calm.</summary>
@@ -127,6 +182,7 @@ public sealed class MercuryView : Grid
         _window.StateChanged -= OnWindowChanged;
         _window = null;
         _clock?.Pause();
+        Watch(false);
     }
 
     private void OnWindowChanged(object? sender, EventArgs args) => Choose();
@@ -138,7 +194,8 @@ public sealed class MercuryView : Grid
             _effect = new MercuryEffect();
             _effect.SetValue(MercuryEffect.GlowProperty, _glow);
             var forever = new DoubleAnimation(0, 7200, TimeSpan.FromSeconds(7200)) { RepeatBehavior = RepeatBehavior.Forever };
-            Timeline.SetDesiredFrameRate(forever, 60);
+            Timeline.SetDesiredFrameRate(forever, _pace == Pace.Full ? 60 : 30);
+            _stage.CacheMode = new BitmapCache(Sharpness);
             var clock = forever.CreateClock();
             _effect.ApplyAnimationClock(MercuryEffect.TimeProperty, clock);
             _clock = clock.Controller;
@@ -148,10 +205,7 @@ public sealed class MercuryView : Grid
         }
         else if (!CanDraw && _effect is not null)
         {
-            _clock?.Remove();
-            _canvas.Effect = null;
-            _effect = null;
-            _clock = null;
+            Stop();
         }
         if (_effect is null && _still.Source is null) _still.Source = MercuryEffect.Picture("mercury.png");
         _canvas.Visibility = _effect is null ? Visibility.Collapsed : Visibility.Visible;
@@ -159,18 +213,41 @@ public sealed class MercuryView : Grid
         Follow();
     }
 
+    private static double Sharpness => _pace == Pace.Full ? .85 : .55;
+
+    private void Stop()
+    {
+        _clock?.Remove();
+        _canvas.Effect = null;
+        _stage.CacheMode = null;
+        _effect = null;
+        _clock = null;
+    }
+
     private void Follow()
     {
-        if (_clock is null) return;
-        if (IsVisible && _window is { IsActive: true, WindowState: not WindowState.Minimized }) _clock.Resume();
-        else _clock.Pause();
+        if (_clock is null)
+        {
+            Watch(false);
+            return;
+        }
+        if (IsVisible && _window is { IsActive: true, WindowState: not WindowState.Minimized })
+        {
+            _clock.Resume();
+            Watch(!_judged);
+        }
+        else
+        {
+            _clock.Pause();
+            Watch(false);
+        }
     }
 
     private void Measure()
     {
         if (_effect is null || ActualHeight < 1) return;
         _effect.SetValue(MercuryEffect.AspectProperty, ActualWidth / ActualHeight);
-        _effect.SetValue(MercuryEffect.PixelProperty, View * 2 / ActualHeight);
+        _effect.SetValue(MercuryEffect.PixelProperty, View * 2 / (ActualHeight * Sharpness));
     }
 
     private static DoubleAnimation Ease(double to, int milliseconds) => new(to, TimeSpan.FromMilliseconds(milliseconds))

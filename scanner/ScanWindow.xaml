@@ -50,6 +50,14 @@
         <!-- 1. COMPACT SCAN VIEW (640 x 400 — ON MANUAL SCAN)         -->
         <!-- ========================================================= -->
         <Grid x:Name="CompactView" Visibility="Collapsed" Opacity="0">
+            <Image Stretch="UniformToFill" Source="assets/metal/nave.jpg" Opacity="0.42" IsHitTestVisible="False" RenderOptions.BitmapScalingMode="HighQuality">
+                <Image.OpacityMask>
+                    <RadialGradientBrush RadiusX="0.62" RadiusY="0.7">
+                        <GradientStop Color="#FFFFFFFF" Offset="0" />
+                        <GradientStop Color="#00FFFFFF" Offset="1" />
+                    </RadialGradientBrush>
+                </Image.OpacityMask>
+            </Image>
             <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,12,13,0">
                 <Button Style="{StaticResource CaptionButton}" Click="OnMinimize" ToolTip="Minimize"
                         AutomationProperties.Name="Minimize" Margin="0,0,3,0">
@@ -81,7 +89,7 @@
                     <Image Height="193" VerticalAlignment="Top" Stretch="Uniform"
                            RenderTransformOrigin="0.5,0.5" RenderOptions.BitmapScalingMode="Fant" SnapsToDevicePixels="True">
                         <Image.Source>
-                            <BitmapImage UriSource="assets/brand-intro.png" />
+                            <BitmapImage UriSource="assets/metal/wordmark.png" />
                         </Image.Source>
                         <Image.RenderTransform>
                             <ScaleTransform ScaleY="-1" />
@@ -90,12 +98,12 @@
                 </Grid>
                 <Image Stretch="Uniform" Opacity="0.82" RenderOptions.BitmapScalingMode="Fant" SnapsToDevicePixels="True">
                     <Image.Source>
-                        <BitmapImage UriSource="assets/brand-intro.png" />
+                        <BitmapImage UriSource="assets/metal/wordmark.png" />
                     </Image.Source>
                 </Image>
                 <Image Stretch="Uniform" RenderOptions.BitmapScalingMode="Fant" SnapsToDevicePixels="True">
                     <Image.Source>
-                        <BitmapImage UriSource="assets/brand-intro.png" />
+                        <BitmapImage UriSource="assets/metal/wordmark.png" />
                     </Image.Source>
                     <Image.OpacityMask>
                         <LinearGradientBrush StartPoint="0,0" EndPoint="1,0">
@@ -3682,7 +3690,7 @@
         <Grid x:Name="RescanConfirmOverlay" Visibility="Collapsed" Opacity="0" Background="#B8030406">
             <Border Width="420" HorizontalAlignment="Center" VerticalAlignment="Center"
                     CornerRadius="14" Padding="24,22" BorderThickness="1"
-                    Background="#38000000" BorderBrush="#323236">
+                    Background="{DynamicResource BgElevatedBrush}" BorderBrush="#2EFFFFFF">
                 <StackPanel>
                     <TextBlock x:Name="LblRescanTag" Text="NEW SCAN CONFIRMATION" FontSize="12" FontWeight="SemiBold" Foreground="#A3A3A3" />
                     <TextBlock x:Name="LblRescanPrompt" Text="A new scan will start. Do you confirm?" FontSize="16" FontWeight="SemiBold"
@@ -3705,7 +3713,7 @@
         <Grid x:Name="UpdateOverlay" Visibility="Collapsed" Background="#B8050505">
             <Border Width="660" HorizontalAlignment="Center" VerticalAlignment="Center"
                     CornerRadius="16" Padding="24,22" BorderThickness="1"
-                    Background="#E6101012" BorderBrush="#2EFFFFFF">
+                    Background="{DynamicResource BgElevatedBrush}" BorderBrush="#2EFFFFFF">
                 <StackPanel>
                     <TextBlock Text="IN-APP UPDATER" FontSize="12" FontWeight="SemiBold" Foreground="#A3A3A3" />
                     <TextBlock Text="Software Update" FontSize="16" FontWeight="SemiBold" Foreground="#E4E4E7" Margin="0,6,0,6" />
@@ -3735,7 +3743,7 @@
         <Grid x:Name="CommandPaletteOverlay" Visibility="Collapsed" Background="#B8050505">
             <Border Width="540" HorizontalAlignment="Center" VerticalAlignment="Top" Margin="0,96,0,0"
                     CornerRadius="16" Padding="18,16" BorderThickness="1"
-                    Background="#E6101012" BorderBrush="#2EFFFFFF">
+                    Background="{DynamicResource BgElevatedBrush}" BorderBrush="#2EFFFFFF">
                 <StackPanel>
                     <Grid Margin="0,0,0,10">
                         <TextBlock Text="COMMAND PALETTE" FontSize="12" FontWeight="SemiBold" Foreground="#A3A3A3" VerticalAlignment="Center" />
@@ -3774,15 +3782,14 @@
                     </LinearGradientBrush>
                 </Border.Background>
             </Border>
-            <Ellipse Width="640" Height="280" HorizontalAlignment="Center" VerticalAlignment="Center" IsHitTestVisible="False">
-                <Ellipse.Fill>
-                    <RadialGradientBrush>
-                        <GradientStop Color="#14D4D4D4" Offset="0" />
-                        <GradientStop Color="#05737373" Offset="0.55" />
-                        <GradientStop Color="#00737373" Offset="1" />
+            <Image Stretch="UniformToFill" Source="assets/metal/nave.jpg" Opacity="0.5" IsHitTestVisible="False" RenderOptions.BitmapScalingMode="HighQuality">
+                <Image.OpacityMask>
+                    <RadialGradientBrush RadiusX="0.62" RadiusY="0.7">
+                        <GradientStop Color="#FFFFFFFF" Offset="0" />
+                        <GradientStop Color="#00FFFFFF" Offset="1" />
                     </RadialGradientBrush>
-                </Ellipse.Fill>
-            </Ellipse>
+                </Image.OpacityMask>
+            </Image>
             <StackPanel x:Name="WelcomeSplashContent" HorizontalAlignment="Center" VerticalAlignment="Center"
                         RenderTransformOrigin="0.5,0.5" IsHitTestVisible="False">
                 <StackPanel.RenderTransform>
@@ -3794,12 +3801,12 @@
                 <Grid Width="440" Height="170" SnapsToDevicePixels="True">
                     <Image Stretch="Uniform" Opacity="1" RenderOptions.BitmapScalingMode="Fant" SnapsToDevicePixels="True">
                         <Image.Source>
-                            <BitmapImage UriSource="assets/brand-intro.png" />
+                            <BitmapImage UriSource="assets/metal/wordmark.png" />
                         </Image.Source>
                     </Image>
                     <Image Stretch="Uniform" RenderOptions.BitmapScalingMode="Fant" SnapsToDevicePixels="True">
                         <Image.Source>
-                            <BitmapImage UriSource="assets/brand-intro.png" />
+                            <BitmapImage UriSource="assets/metal/wordmark.png" />
                         </Image.Source>
                         <Image.OpacityMask>
                             <LinearGradientBrush StartPoint="0,0" EndPoint="1,0">
