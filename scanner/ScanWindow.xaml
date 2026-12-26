@@ -17,7 +17,6 @@
     </shell:WindowChrome.WindowChrome>
     <Window.Resources>
         <BooleanToVisibilityConverter x:Key="BoolToVis" />
-        <local:PercentStringToDoubleConverter x:Key="PctStrConv" />
         <ui:CellText x:Key="CellText" />
     </Window.Resources>
 
@@ -1961,9 +1960,7 @@
                                                                 <ColumnDefinition Width="*" />
                                                                 <ColumnDefinition Width="52" />
                                                             </Grid.ColumnDefinitions>
-                                                            <ProgressBar Grid.Column="0" Minimum="0" Maximum="100" Height="7"
-                                                                         Value="{Binding UsedPercentText, Converter={StaticResource PctStrConv}}"
-                                                                         Foreground="#FFFFFF" Background="#141414" BorderThickness="0" VerticalAlignment="Center" />
+                                                            <ProgressBar Grid.Column="0" Style="{StaticResource GaugeBar}" Value="{Binding UsedPercent, Mode=OneWay}" VerticalAlignment="Center" />
                                                             <TextBlock Grid.Column="1" Text="{Binding UsedPercentText}" FontFamily="Consolas" FontSize="12"
                                                                        Foreground="{Binding UsedFg}" HorizontalAlignment="Right" VerticalAlignment="Center" />
                                                         </Grid>
