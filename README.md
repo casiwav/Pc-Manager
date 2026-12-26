@@ -6,9 +6,9 @@ Open-source, 100% local **Windows System Scanner, File Classifier, Security & Sy
 
 - **Zero Telemetry, Local-First** — Zero accounts and zero analytics; scan data is never uploaded. The only request made without a click is one HTTPS version check to GitHub at startup, which you can turn off. Every other network action is started by you.
 - **Clean Windows Installer & SHA-256 Verified Updater** — Downloads as a single `Fosheptic-Setup-<version>.exe` installer from GitHub Releases, installs self-contained runtime files into `C:\Program Files\Fosheptic\`, and has an in-app updater verified against `SHA256SUMS.txt`.
-- **Dark Metallic Studio (`EN / TR`)** — Opens directly into the full Dark Metallic Studio in English by default (with Turkish available via the header switcher), auto-loads the latest saved scan if available, and runs scans only on demand.
-- **Simple View & Keyboard Support** — One tick hides the tabs meant for experts (Ctrl+K still opens every page). Every control can be reached by keyboard and has a name for screen readers.
-- **500+ Automated Unit Tests** — Core collectors, parsers, file classifiers, security/repair engines, CLI, and updater logic are backed by 500+ automated xUnit v3 unit tests.
+- **Dark Metallic Studio (`EN / TR`)** — Opens directly into the full Dark Metallic Studio in English by default (with Turkish available via the header switcher), auto-loads the latest saved scan if available, and runs scans only on demand. Home says in one sentence how the PC is doing and what to do next.
+- **Simple View & Keyboard Support** — One tick in Settings hides the Expert Tools (Ctrl+K still opens every page). Every control can be reached by keyboard and has a name for screen readers.
+- **600+ Automated Unit Tests** — Core collectors, parsers, file classifiers, security/repair engines, CLI, and updater logic are backed by 600+ automated xUnit v3 unit tests.
 
 ## Features
 
@@ -145,7 +145,7 @@ Outputs:
 ```text
 scanner/        WPF desktop app, 20 collectors, 5-tier classifier, Security/Anti-Cheat/Repair/Diagnostics & CLI
 shared/         Shared scan report & evidence wire models (JSON export/import)
-tests/          160+ xUnit v3 unit tests for collectors, parsers, classification, security/repair tools, updater & CLI
+tests/          600+ xUnit v3 unit tests for collectors, parsers, classification, security/repair tools, updater & CLI
 installer/      Inno Setup 6 Windows installer definition (Fosheptic.iss) & SETUP_README.md
 scripts/        Installer & release build script (Build-Release.ps1)
 .github/        GitHub Actions CI and tag-triggered Release workflows

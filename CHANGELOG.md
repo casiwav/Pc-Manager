@@ -1,6 +1,6 @@
 # Changelog
 
-## [Unreleased]
+## [v1.4.0] - 2026-12-26
 
 ### English
 - **A new look**: the whole app now looks like fosheptic.xyz, with a liquid metal drop on Home that moves and changes color with the state of your PC. It rests while you play, and slows down or stands still on a weak graphics card.
