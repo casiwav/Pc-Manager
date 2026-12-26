@@ -1373,8 +1373,8 @@ public partial class ScanWindow : Window
 
         UsbDevicesGrid.ItemsSource = devices;
         ExternalActivityGrid.ItemsSource = activity;
-        UsbDevicesTitle.Text = UiText.Write($"{UiText.Pick("BAĞLANAN USB AYGITLARI", "CONNECTED USB DEVICES")} ({devices.Count})");
-        ExternalActivityTitle.Text = UiText.Write($"{UiText.Pick("HARİCİ SÜRÜCÜ ETKİNLİĞİ", "EXTERNAL DRIVE ACTIVITY")} ({activity.Count})");
+        UsbDevicesTitle.Text = UiText.Write($"{UiText.Pick("USB aygıtları", "USB devices")} ({devices.Count})");
+        ExternalActivityTitle.Text = UiText.Write($"{UiText.Pick("Harici sürücülerden açılanlar", "Opened from external drives")} ({activity.Count})");
     }
 
     private void OnUsbDeviceSelectionChanged(object sender, SelectionChangedEventArgs args)

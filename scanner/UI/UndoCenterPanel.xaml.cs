@@ -60,6 +60,7 @@ public partial class UndoCenterPanel : UserControl
     {
         _service = service ?? new UndoCenterService();
         InitializeComponent();
+        Relic.Source = MercuryEffect.Picture("hourglass.png");
         ApplyLanguage();
     }
 

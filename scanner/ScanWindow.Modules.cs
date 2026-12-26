@@ -113,7 +113,7 @@ public partial class ScanWindow
         BtnImportJson.Header = UiText.Pick("JSON İçe Aktar...", "Import JSON...");
         BtnCheckUpdates.Content = UiText.Pick("Güncelle", "Updates");
         LblNavThemeStudio.Say("Ayarlar", "Settings");
-        LblThemeStudioTitle.Say("Özel Tema Stüdyosu", "Custom Theme Studio");
+        LblThemeStudioTitle.Say("Kendi görünümün", "Your own look");
         LblThemeStudioSub.Say(
             "Hazır temalardan seçin veya tüm renkleri, cam opaklığını ve arka plan parıltısını canlı olarak özelleştirin.",
             "Choose a curated preset or customize every color, glass opacity, and ambient glow in real time.");
@@ -142,6 +142,7 @@ public partial class ScanWindow
         LblNavCleanHub.Say("Temizlik", "Cleaning");
         LblNavSpeedHub.Say("Hız", "Speed");
         LblNavExpertHub.Say("Uzman Araçları", "Expert Tools");
+        LblSmartCare.Say("Akıllı Bakım", "Smart Care");
         LblSearch.Say("Sayfa veya araç bul", "Find a page or tool");
         LblNavUpdatesHub.Say("Güncellemeler", "Updates");
         LblNavSystemHub.Say("Sistem", "System");

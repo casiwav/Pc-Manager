@@ -9,7 +9,7 @@ namespace Fosheptic.Tests;
 public sealed class SimpleViewTests
 {
     [Fact]
-    public void Expert_tabs_leave_but_a_page_that_is_open_keeps_its_tab()
+    public void Expert_tools_leave_the_menu_but_an_open_expert_page_keeps_its_place()
     {
         WpfHost.Run(() =>
         {
@@ -19,19 +19,18 @@ public sealed class SimpleViewTests
 
             open.Invoke(window, ["findings"]);
             window.SetSimpleView(true);
-            Assert.Equal(Visibility.Collapsed, Tab("SubSecIntel"));
-            Assert.Equal(Visibility.Collapsed, Tab("SubSysDiff"));
-            Assert.Equal(Visibility.Visible, Tab("SubSecFindings"));
-            Assert.Equal(Visibility.Visible, Tab("SubCleanUndo"));
+            Assert.Equal(Visibility.Collapsed, Tab("NavExpertHub"));
+            Assert.Equal(Visibility.Visible, Tab("NavSystemHub"));
+            Assert.Equal(Visibility.Visible, Tab("NavThemeStudio"));
 
             // As Ctrl+K does.
             open.Invoke(window, ["intel"]);
-            Assert.Equal(Visibility.Visible, Tab("SubSecIntel"));
+            Assert.Equal(Visibility.Visible, Tab("NavExpertHub"));
             open.Invoke(window, ["findings"]);
-            Assert.Equal(Visibility.Collapsed, Tab("SubSecIntel"));
+            Assert.Equal(Visibility.Collapsed, Tab("NavExpertHub"));
 
             window.SetSimpleView(false);
-            Assert.Equal(Visibility.Visible, Tab("SubSecIntel"));
+            Assert.Equal(Visibility.Visible, Tab("NavExpertHub"));
             window.Close();
         });
     }
