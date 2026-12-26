@@ -142,7 +142,7 @@ public partial class CommandDockWindow : Window
 
         _edgeTimer = new DispatcherTimer(DispatcherPriority.Background)
         {
-            Interval = TimeSpan.FromMilliseconds(450)
+            Interval = TimeSpan.FromSeconds(1)
         };
         _edgeTimer.Tick += async (_, _) => await UpdateDockPlacementAndFullscreenGuardAsync();
 

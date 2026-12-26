@@ -318,40 +318,8 @@ internal sealed class AppCacheCleaner
 
     private static (int Count, long SizeBytes) MeasureDirectory(string dir)
     {
-        if (IsReparsePoint(dir))
-            return (0, 0);
-
-        long total = 0;
-        var count = 0;
-        var opts = new EnumerationOptions
-        {
-            IgnoreInaccessible = true,
-            RecurseSubdirectories = true,
-            AttributesToSkip = FileAttributes.ReparsePoint
-        };
-        try
-        {
-            foreach (var file in Directory.EnumerateFiles(dir, "*", opts))
-            {
-                try
-                {
-                    var fi = new FileInfo(file);
-                    if ((fi.Attributes & FileAttributes.ReparsePoint) != 0)
-                        continue;
-                    total += fi.Length;
-                    count++;
-                }
-                catch
-                {
-                    // Skip unreadable file.
-                }
-            }
-        }
-        catch
-        {
-            // Ignore enumeration failure.
-        }
-        return (count, total);
+        var (bytes, files) = FolderSize.Measure(dir);
+        return (files, bytes);
     }
 
     private static (long FreedBytes, int DeletedFiles, int SkippedLockedFiles) CleanCacheDirectory(string dir)

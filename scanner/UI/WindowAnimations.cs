@@ -67,6 +67,8 @@ internal static class WindowAnimations
     public static void AnimateProgressBar(ProgressBar bar, double targetValue, int durationMs = 240)
     {
         var clamped = Math.Clamp(targetValue, bar.Minimum, bar.Maximum);
+        // A step that nobody can see is not worth a quarter of a second of drawing.
+        if (Math.Abs(bar.Value - clamped) < (bar.Maximum - bar.Minimum) * .004 && clamped > bar.Minimum) return;
         if (!SystemParameters.ClientAreaAnimation || durationMs <= 0)
         {
             bar.BeginAnimation(System.Windows.Controls.Primitives.RangeBase.ValueProperty, null);

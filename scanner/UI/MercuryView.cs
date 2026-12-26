@@ -25,6 +25,7 @@ internal sealed class MercuryEffect : ShaderEffect
     internal static readonly DependencyProperty GlowProperty = Constant("Glow", new Point4D(), 4);
     internal static readonly DependencyProperty AspectProperty = Constant("Aspect", 1.0, 5);
     internal static readonly DependencyProperty PixelProperty = Constant("Pixel", .006, 6);
+    internal static readonly DependencyProperty[] Spheres = [.. Enumerable.Range(0, 7).Select(i => Constant("Sphere" + i, new Point4D(), 7 + i))];
 
     internal MercuryEffect()
     {
@@ -32,7 +33,7 @@ internal sealed class MercuryEffect : ShaderEffect
         var room = new ImageBrush(Picture("room.jpg")) { Stretch = Stretch.Fill };
         room.Freeze();
         SetValue(RoomProperty, room);
-        foreach (var property in new[] { InputProperty, RoomProperty, TimeProperty, PointerProperty, ReachProperty, SplashProperty, GlowProperty, AspectProperty, PixelProperty })
+        foreach (var property in (DependencyProperty[])[InputProperty, RoomProperty, TimeProperty, PointerProperty, ReachProperty, SplashProperty, GlowProperty, AspectProperty, PixelProperty, .. Spheres])
             UpdateShaderValue(property);
     }
 
@@ -65,8 +66,10 @@ internal sealed class MercuryEffect : ShaderEffect
 /// </summary>
 public sealed class MercuryView : Grid
 {
-    // The shader looks a little wider than the picture, see "q" in Mercury.fx.
+    // Half the height of the picture in the units of the drop, see "q" in Mercury.fx.
     private const double View = 1;
+    // The drop never gets wider than this, even after a click. The rest of the control needs no drawing.
+    internal const double Widest = 1.12;
 
     private readonly Image _still = new() { Stretch = Stretch.Uniform, IsHitTestVisible = false };
     private readonly Rectangle _canvas = new() { Fill = Brushes.Black, IsHitTestVisible = false, Visibility = Visibility.Collapsed };
@@ -152,13 +155,75 @@ public sealed class MercuryView : Grid
     {
         _glow = new Point4D(glow.ScR, glow.ScG, glow.ScB, strength);
         _speed = speed;
-        if (_effect is null) return;
-        _effect.SetValue(MercuryEffect.GlowProperty, _glow);
-        if (_clock is not null) _clock.SpeedRatio = speed;
+        _effect?.SetValue(MercuryEffect.GlowProperty, _glow);
     }
 
     private Point4D _glow;
     private double _speed = 1;
+
+    // The clock only says when the next picture is due; the time of the drop runs along with it, slower or faster.
+    private static readonly DependencyProperty BeatProperty = DependencyProperty.Register("Beat", typeof(double), typeof(MercuryView),
+        new PropertyMetadata(0.0, (view, args) => ((MercuryView)view).OnBeat((double)args.NewValue)));
+    private double _beat, _time, _awake = 1;
+    private long _touched = Environment.TickCount64;
+
+    /// <summary>Without mouse or keyboard for this long nobody is looking, and the drop comes to rest.</summary>
+    internal const int RestAfter = 30_000;
+
+    /// <summary>How awake the drop is after the next picture: it falls asleep in three seconds and wakes in half of one.</summary>
+    internal static double Drowse(double awake, long idle, double seconds) =>
+        Math.Clamp(awake + (idle > RestAfter ? -seconds / 3 : seconds * 2), 0, 1);
+
+    private void OnBeat(double beat)
+    {
+        var seconds = Math.Clamp(beat - _beat, 0, .1);
+        _beat = beat;
+        _awake = Drowse(_awake, Environment.TickCount64 - _touched, seconds);
+        if (_awake <= 0) Follow();
+        else Pose(_time + seconds * _speed * _awake * _awake * (3 - 2 * _awake));
+    }
+
+    private void OnTouched(object? sender, InputEventArgs args)
+    {
+        _touched = Environment.TickCount64;
+        if (_awake > 0) return;
+        _awake = .01;
+        Follow();
+    }
+
+    /// <summary>Where the spheres are at a time. Here once per picture instead of once for each of its pixels.</summary>
+    private void Pose(double t)
+    {
+        _time = t;
+        if (_effect is null) return;
+        var splash = (double)_effect.GetValue(MercuryEffect.SplashProperty);
+        var reach = (double)_effect.GetValue(MercuryEffect.ReachProperty);
+        var hand = (Point)_effect.GetValue(MercuryEffect.PointerProperty);
+        _effect.SetValue(MercuryEffect.TimeProperty, t);
+        for (var i = 0; i < 7; i++) _effect.SetValue(MercuryEffect.Spheres[i], Sphere(i, t, splash, hand, reach));
+    }
+
+    internal static Point4D Sphere(int i, double t, double splash, Point hand, double reach)
+    {
+        static double S(double x) => Math.Sin(x);
+        static double C(double x) => Math.Cos(x);
+        if (i == 0) return new(0, .015 * S(t * .9), 0, .40 - splash * .07);
+        var (x, y, z, far, size) = i switch
+        {
+            1 => (C(t * .41), S(t * .53) * .75, S(t * .41) * .6, .46, .19),
+            2 => (C(t * .33 + 2.1), S(t * .47 + 1.2) * .8, S(t * .33 + 2.1) * .6, .50, .16),
+            3 => (C(-t * .37 + 4.2), S(t * .39 + 3.4) * .8, S(-t * .37 + 4.2) * .6, .52, .14),
+            4 => (C(-t * .51 + 1), S(t * .61 + 5) * .85, S(-t * .51 + 1) * .5, .60, .085),
+            5 => (S(t * .29) * .5, -.42 - .16 * S(t * .63), .1, 1, .10),
+            _ => (C(t * .27 + 3) * .55, .50 + .12 * S(t * .57 + 2), -.1, 1, .075)
+        };
+        far *= 1 + splash * .55;
+        (x, y, z) = (x * far, y * far, z * far);
+        // It leans towards the hand, but nothing follows the hand.
+        var (dx, dy) = (hand.X - x, hand.Y - y);
+        var lean = reach * .34 * Math.Exp(-(dx * dx + dy * dy) * 2.2);
+        return new(x + dx * lean, y + dy * lean, z, size);
+    }
 
     private void Attach()
     {
@@ -168,6 +233,11 @@ public sealed class MercuryView : Grid
             window.Activated += OnWindowChanged;
             window.Deactivated += OnWindowChanged;
             window.StateChanged += OnWindowChanged;
+            window.PreviewMouseMove += OnTouched;
+            window.PreviewMouseDown += OnTouched;
+            window.PreviewMouseWheel += OnTouched;
+            window.PreviewKeyDown += OnTouched;
+            window.PreviewTouchDown += OnTouched;
         }
         RenderCapability.TierChanged += OnWindowChanged;
         Choose();
@@ -180,12 +250,22 @@ public sealed class MercuryView : Grid
         _window.Activated -= OnWindowChanged;
         _window.Deactivated -= OnWindowChanged;
         _window.StateChanged -= OnWindowChanged;
+        _window.PreviewMouseMove -= OnTouched;
+        _window.PreviewMouseDown -= OnTouched;
+        _window.PreviewMouseWheel -= OnTouched;
+        _window.PreviewKeyDown -= OnTouched;
+        _window.PreviewTouchDown -= OnTouched;
         _window = null;
         _clock?.Pause();
         Watch(false);
     }
 
-    private void OnWindowChanged(object? sender, EventArgs args) => Choose();
+    private void OnWindowChanged(object? sender, EventArgs args)
+    {
+        _touched = Environment.TickCount64;
+        _awake = Math.Max(_awake, .01);
+        Choose();
+    }
 
     private void Choose()
     {
@@ -195,13 +275,14 @@ public sealed class MercuryView : Grid
             _effect.SetValue(MercuryEffect.GlowProperty, _glow);
             var forever = new DoubleAnimation(0, 7200, TimeSpan.FromSeconds(7200)) { RepeatBehavior = RepeatBehavior.Forever };
             Timeline.SetDesiredFrameRate(forever, _pace == Pace.Full ? 60 : 30);
-            _stage.CacheMode = new BitmapCache(Sharpness);
+            _stage.CacheMode = Coarse ? new BitmapCache(Resolution) : null;
             var clock = forever.CreateClock();
-            _effect.ApplyAnimationClock(MercuryEffect.TimeProperty, clock);
+            _beat = 0;
+            ApplyAnimationClock(BeatProperty, clock);
             _clock = clock.Controller;
-            if (_clock is not null) _clock.SpeedRatio = _speed;
             _canvas.Effect = _effect;
             Measure();
+            Pose(_time);
         }
         else if (!CanDraw && _effect is not null)
         {
@@ -213,7 +294,21 @@ public sealed class MercuryView : Grid
         Follow();
     }
 
-    private static double Sharpness => _pace == Pace.Full ? .85 : .55;
+    private double Dpi => VisualTreeHelper.GetDpi(this).DpiScaleY;
+
+    // Drawn straight to the window it is sharpest, and the picture in between is saved. A slow card and a very fine
+    // screen get fewer pixels instead; there one and a half to a unit cannot be told from more.
+    private bool Coarse => _pace != Pace.Full || Dpi > 1.5;
+
+    // A cache does not know about the scale of the screen.
+    private double Resolution => !Coarse ? Dpi : _pace == Pace.Full ? 1.5 : .55 * Math.Min(Dpi, 1.5);
+
+    protected override void OnDpiChanged(DpiScale oldDpi, DpiScale newDpi)
+    {
+        base.OnDpiChanged(oldDpi, newDpi);
+        if (_effect is not null) _stage.CacheMode = Coarse ? new BitmapCache(Resolution) : null;
+        Measure();
+    }
 
     private void Stop()
     {
@@ -231,7 +326,7 @@ public sealed class MercuryView : Grid
             Watch(false);
             return;
         }
-        if (IsVisible && _window is { IsActive: true, WindowState: not WindowState.Minimized })
+        if (_awake > 0 && IsVisible && _window is { IsActive: true, WindowState: not WindowState.Minimized })
         {
             _clock.Resume();
             Watch(!_judged);
@@ -246,8 +341,9 @@ public sealed class MercuryView : Grid
     private void Measure()
     {
         if (_effect is null || ActualHeight < 1) return;
-        _effect.SetValue(MercuryEffect.AspectProperty, ActualWidth / ActualHeight);
-        _effect.SetValue(MercuryEffect.PixelProperty, View * 2 / (ActualHeight * Sharpness));
+        _canvas.Width = Math.Min(ActualWidth, Math.Ceiling(ActualHeight * Widest));
+        _effect.SetValue(MercuryEffect.AspectProperty, _canvas.Width / ActualHeight);
+        _effect.SetValue(MercuryEffect.PixelProperty, View * 2 / (ActualHeight * Resolution));
     }
 
     private static DoubleAnimation Ease(double to, int milliseconds) => new(to, TimeSpan.FromMilliseconds(milliseconds))

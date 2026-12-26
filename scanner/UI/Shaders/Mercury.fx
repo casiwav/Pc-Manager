@@ -10,9 +10,11 @@ float Splash : register(c3);          // 1 right after a click, then back to 0
 float4 Glow : register(c4);           // light from below: the colour says how the PC is doing
 float Aspect : register(c5);
 float Pixel : register(c6);           // size of one pixel in the units of the drop
+float4 s[7] : register(c7);           // the spheres: middle and size. MercuryView moves them once per picture
 
 static const float FLOOR = -.80;
 static const float K = 8.5;
+static const float BLEND = .25;        // log(7)/K and a little for the soft edge
 
 float3 room(float3 d)
 {
@@ -33,38 +35,33 @@ float4 main(float2 uv : TEXCOORD) : COLOR
         fade = .42*saturate(1 - deep*2.6);
     }
 
-    float t = Time, wide = 1 + Splash*.55;
-    float4 s[7];
-    s[0] = float4(0, .015*sin(t*.9), 0, .40 - Splash*.07);
-    s[1] = float4(float3(cos(t*.41), sin(t*.53)*.75, sin(t*.41)*.6)*.46*wide, .19);
-    s[2] = float4(float3(cos(t*.33 + 2.1), sin(t*.47 + 1.2)*.8, sin(t*.33 + 2.1)*.6)*.50*wide, .16);
-    s[3] = float4(float3(cos(-t*.37 + 4.2), sin(t*.39 + 3.4)*.8, sin(-t*.37 + 4.2)*.6)*.52*wide, .14);
-    s[4] = float4(float3(cos(-t*.51 + 1.0), sin(t*.61 + 5.0)*.85, sin(-t*.51 + 1.0)*.5)*.60*wide, .085);
-    s[5] = float4(float3(sin(t*.29)*.5, -.42 - .16*sin(t*.63), .1)*wide, .10);
-    s[6] = float4(float3(cos(t*.27 + 3.)*.55, .50 + .12*sin(t*.57 + 2.), -.1)*wide, .075);
-    [unroll] for (int i = 1; i < 7; i++)   // it leans towards the hand, but nothing follows the hand
-    {
-        float2 to = Pointer - s[i].xy;
-        s[i].xy += to*Reach*.34*exp(-dot(to, to)*2.2);
-    }
-
     float3 e = float3(0, 0, -3.2), d = normalize(float3(q, 3.2));
-    float b = dot(e, d), c = dot(e, e) - 1.35*1.35, h = b*b - c;
-    if (h <= 0) return 0;
-    float at = -b - sqrt(h), end = -b + sqrt(h), graze = 9, where = at, hit = 0;
-    float3 g = 0;
+
+    // Outside of all spheres grown by log(7)/K there is no metal, so most of the picture ends here.
+    float at = 99, end = 0;
+    [unroll] for (int i = 0; i < 7; i++)
+    {
+        float3 o = e - s[i].xyz;
+        float b = dot(o, d), r = s[i].w + BLEND, h = b*b - dot(o, o) + r*r;
+        if (h > 0)
+        {
+            h = sqrt(h);
+            at = min(at, -b - h);
+            end = max(end, h - b);
+        }
+    }
+    if (at >= end) return 0;
+    float graze = 9, where = at, hit = 0;
     [loop] for (int n = 0; n < 60; n++)
     {
-        float3 p = e + d*at, sum = 0;
+        float3 p = e + d*at;
         float total = 0;
         [unroll] for (int j = 0; j < 7; j++)
         {
-            float3 m = p - s[j].xyz;
-            float l = length(m), w = exp(-K*(l - s[j].w));
-            total += w; sum += m*(w/l);
+            total += exp(K*(s[j].w - length(p - s[j].xyz)));
         }
         float away = -log(total)/K;
-        if (away < graze) { graze = away; where = at; g = sum; }
+        if (away < graze) { graze = away; where = at; }
         if (away < .0007) { hit = 1; break; }
         at += away*.95;
         if (at > end) break;
@@ -72,12 +69,19 @@ float4 main(float2 uv : TEXCOORD) : COLOR
     float solid = hit > 0 ? 1 : saturate(1 - graze/Pixel);
     if (solid <= 0) return 0;
 
-    float3 P = e + d*where, N = normalize(g);
+    float3 P = e + d*where, N = 0;
+    [unroll] for (int k = 0; k < 7; k++)
+    {
+        float3 m = P - s[k].xyz;
+        float l = length(m);
+        N += m*(exp(K*(s[k].w - l))/l);
+    }
+    N = normalize(N);
     float2 hand = P.xy - Pointer;     // rings on the surface around the hand and around a click
     float far = length(hand) + 1e-4;
     float ring = Reach*.10*sin(far*26 - Time*7)*exp(-far*5) + Splash*.35*sin(far*20 - (1 - Splash)*16)*exp(-far*1.6);
     N = normalize(N + float3(hand/far*ring, 0)
-        + .035*float3(sin(P.y*9 + t*1.1 + P.z*5), sin(P.x*8 - t*.9 + P.z*4), 0));
+        + .035*float3(sin(P.y*9 + Time*1.1 + P.z*5), sin(P.x*8 - Time*.9 + P.z*4), 0));
     float face = dot(N, d);
     if (face > 0) N = normalize(N - d*face*1.02);
     float3 r = reflect(d, N);
