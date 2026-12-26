@@ -35,7 +35,6 @@ public partial class ScanWindow
                     $"Oto RAM temizliği: {ShellHelpers.FormatBytes(result.FreedBytes)} açıldı ({result.RamPercentBefore:0}% → {result.RamPercentAfter:0}%)",
                     $"Auto RAM clean: freed {ShellHelpers.FormatBytes(result.FreedBytes)} ({result.RamPercentBefore:0}% → {result.RamPercentAfter:0}%)");
                 AutoRamResultText.Text = msg;
-                OverviewRamStatusText.Text = msg;
                 if (IsVisible)
                 {
                     ShowToast(msg);
@@ -224,7 +223,6 @@ public partial class ScanWindow
         };
 
         _suppressAutoOptEvents = false;
-        UpdateOverviewQuickCards(data);
     }
 
     // settings.json decides; the scheduled task is created, repaired or removed to match it.
@@ -296,7 +294,6 @@ public partial class ScanWindow
         });
 
         _autoOptimizer?.UpdateSettings(updated);
-        UpdateOverviewQuickCards(updated);
         if (autoStartRes.Success)
         {
             if (ReferenceEquals(sender, ChkStartWithWindowsTray))
@@ -316,35 +313,6 @@ public partial class ScanWindow
         }
     }
 
-    private void UpdateOverviewQuickCards(AppSettingsData? data = null)
-    {
-        var cfg = data ?? _settings.Load();
-        var (usedPct, _, _) = AutoOptimizerService.ReadMemoryStatus();
-        OverviewHealthQuickText.Text = usedPct > 0
-            ? UiText.Pick($"Canlı RAM: {usedPct.ToString("0", CultureInfo.InvariantCulture)}% · CPU / GPU", $"Live RAM: {usedPct.ToString("0", CultureInfo.InvariantCulture)}% · CPU / GPU")
-            : UiText.Pick("Canlı CPU / GPU / RAM", "Live CPU / GPU / RAM");
-
-        var trayState = cfg.MinimizeToTray ? UiText.Pick("Açık", "On") : UiText.Pick("Kapalı", "Off");
-        var ramState = cfg.AutoRamCleanEnabled
-            ? $"≥{cfg.AutoRamThresholdPercent}%"
-            : UiText.Pick("Kapalı", "Off");
-        var isBootEnabled = WindowsAutoStartService.IsEnabled();
-        var bootState = isBootEnabled
-            ? UiText.Pick("Açık", "On")
-            : UiText.Pick("Kapalı", "Off");
-        OverviewAutoBoostStatusText.Say(
-            $"Tepsi: {trayState} · Oto RAM: {ramState} · Açılış: {bootState}",
-            $"Tray: {trayState} · Auto RAM: {ramState} · Boot: {bootState}");
-        BtnQuickOverviewBootTray.Content = isBootEnabled
-            ? UiText.Pick("Açılış Tepsi: Açık", "Boot Tray: On")
-            : UiText.Pick("Açılış Tepsi: Kapalı", "Boot Tray: Off");
-    }
-
-    private void OnToggleQuickBootTrayClick(object sender, RoutedEventArgs args)
-    {
-        ChkStartWithWindowsTray.IsChecked = !(ChkStartWithWindowsTray.IsChecked == true);
-    }
-
     private async void OnCleanRamNowClick(object sender, RoutedEventArgs args)
     {
         await RunCleanRamNowAsync(fromTray: false);
@@ -354,7 +322,6 @@ public partial class ScanWindow
     {
         if (_autoOptimizer is null) return;
         BtnAutoCleanRamNow.IsEnabled = false;
-        BtnQuickOverviewRam.IsEnabled = false;
         try
         {
             var res = await _autoOptimizer.CleanRamNowAsync();
@@ -362,8 +329,6 @@ public partial class ScanWindow
                 UiText.Write($"RAM temizlendi: {ShellHelpers.FormatBytes(res.FreedBytes)} açıldı ({res.RamPercentBefore:0.0}% → {res.RamPercentAfter:0.0}%)"),
                 UiText.Write($"RAM cleaned: freed {ShellHelpers.FormatBytes(res.FreedBytes)} ({res.RamPercentBefore:0.0}% → {res.RamPercentAfter:0.0}%)"));
             AutoRamResultText.Text = text;
-            OverviewRamStatusText.Text = text;
-            UpdateOverviewQuickCards();
             if (fromTray && !IsVisible)
                 _trayIcon?.ShowBalloon("Fosheptic", text);
             else
@@ -372,7 +337,6 @@ public partial class ScanWindow
         finally
         {
             BtnAutoCleanRamNow.IsEnabled = true;
-            BtnQuickOverviewRam.IsEnabled = true;
         }
     }
 
@@ -430,24 +394,6 @@ public partial class ScanWindow
         _shuttingDown = true;
         _gpuFanControl.RestoreAuto();
         _gameMode.Dispose();
-    }
-
-    // =========================================================================
-    // OVERVIEW QUICK-ACTION NAVIGATION
-    // =========================================================================
-
-    private void OnJumpToHealthClick(object sender, RoutedEventArgs args)
-    {
-        CatSystem.IsChecked = true;
-        NavHealth.IsChecked = true;
-        SwitchTab("health");
-    }
-
-    private void OnJumpToPerformanceClick(object sender, RoutedEventArgs args)
-    {
-        CatSystem.IsChecked = true;
-        NavPerformance.IsChecked = true;
-        SwitchTab("performance");
     }
 
     // =========================================================================

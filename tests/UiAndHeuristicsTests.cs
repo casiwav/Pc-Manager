@@ -169,35 +169,36 @@ public sealed partial class UiAndHeuristicsTests
 
         UiText.Lang = "tr";
         window.ApplyLanguage();
-        Assert.Equal("PC HIZLANDIRMA", Find<TextBlock>(window, "LblPcMgrBoostTitle").Text);
-        Assert.Equal("RAM'i boşalt", Find<Button>(window, "BtnPcMgrBoost").Content);
-        Assert.Equal("Tema Stüdyosu", Find<Button>(window, "BtnOverviewOpenTheme").Content);
-        Assert.Equal("Mini Oyun HUD", Find<Button>(window, "BtnOverviewToggleHud").Content);
         Assert.Equal("Ana Sayfa", Find<TextBlock>(window, "AttachedDockSectionTitle").Text);
-        Assert.Equal("Dosya İnceleyici", Find<RadioButton>(window, "SubSecInspector").Content);
-        Assert.Equal("Başlangıç Yöneticisi", Find<RadioButton>(window, "SubCleanStartup").Content);
-        Assert.Equal("Tarama Geçmişi", Find<RadioButton>(window, "SubSysHistory").Content);
-        Assert.StartsWith("Gelişmiş Tarama", (string)Find<Expander>(window, "ExpOverviewAdvanced").Header);
+        Assert.Equal("Dosya Kontrolü", Find<RadioButton>(window, "SubSecInspector").Content);
+        Assert.Equal("Açılış Programları", Find<RadioButton>(window, "SubCleanStartup").Content);
+        Assert.Equal("Geçmiş", Find<RadioButton>(window, "SubSysHistory").Content);
+        Assert.Equal("Mini Oyun HUD", Find<Button>(window, "BtnToggleMiniHud").Content);
         var strings = VisibleStrings(window).ToHashSet(StringComparer.Ordinal);
         foreach (var expected in new[]
                  {
-                     "BELLEK (RAM)", "İŞLEMCİ (CPU)", "CANLI SİSTEM NABZI & AKILLI BAKIM",
-                     "TARAMA ÖZETİ & MASAÜSTÜ KONTROLLERİ", "Güvenlik & Koruma", "Temizlik & Onarım", "PC'mi Temizle"
+                     "RAM'i boşalt", "Bellek", "İşlemci", "Akıllı Bakım", "Güvenlik", "Temizlik", "Uzman Araçları", "PC'mi Temizle"
                  })
             Assert.Contains(expected, strings);
     });
 
     [Theory]
     [InlineData("findings", "PanelFindings", "SubSecFindings", "NavSecurityHub")]
-    [InlineData("evidence", "PanelEvidence", "SubSecEvidence", "NavSecurityHub")]
-    [InlineData("thirdparty", "PanelThirdParty", "SubSecThirdParty", "NavSecurityHub")]
-    [InlineData("usb", "PanelUsb", "SubSecUsb", "NavSecurityHub")]
-    [InlineData("deepinspect", "PanelDeepInspect", "SubSecDeepInspect", "NavSecurityHub")]
-    [InlineData("intel", "PanelIntel", "SubSecIntel", "NavSecurityHub")]
+    [InlineData("evidence", "PanelEvidence", "SubSecEvidence", "NavExpertHub")]
+    [InlineData("thirdparty", "PanelThirdParty", "SubSecThirdParty", "NavExpertHub")]
+    [InlineData("usb", "PanelUsb", "SubSecUsb", "NavExpertHub")]
+    [InlineData("deepinspect", "PanelDeepInspect", "SubSecDeepInspect", "NavExpertHub")]
+    [InlineData("intel", "PanelIntel", "SubSecIntel", "NavExpertHub")]
     [InlineData("clean-apps", "PanelProSuite", "SubCleanApps", "NavCleanHub")]
-    [InlineData("startup", "PanelStartup", "SubCleanStartup", "NavCleanHub")]
-    [InlineData("deeptweaks", "PanelDeepTweaks", "SubCleanTweaks", "NavCleanHub")]
-    [InlineData("history", "PanelHistory", "SubSysHistory", "NavSystemHub")]
+    [InlineData("startup", "PanelStartup", "SubCleanStartup", "NavSpeedHub")]
+    [InlineData("deeptweaks", "PanelDeepTweaks", "SubCleanTweaks", "NavExpertHub")]
+    [InlineData("history", "PanelHistory", "SubSysHistory", "NavExpertHub")]
+    [InlineData("report", "PanelReport", "SubSecReport", "NavSecurityHub")]
+    [InlineData("clean-cache", "PanelCaches", "SubCleanCaches", "NavCleanHub")]
+    [InlineData("performance", "PanelPerformance", "SubCleanPerf", "NavSpeedHub")]
+    [InlineData("health", "PanelHealth", "SubSysHealth", "NavSystemHub")]
+    [InlineData("settings", "PanelSettings", "SubSetGeneral", "NavThemeStudio")]
+    [InlineData("themestudio", "PanelThemeStudio", "SubSetTheme", "NavThemeStudio")]
     public void Every_panel_opens_with_its_pill_and_hub_highlighted(string tag, string panel, string pill, string hub) => WithWindow(window =>
     {
         typeof(ScanWindow).GetMethod("SwitchTab", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(window, [tag]);
@@ -214,12 +215,12 @@ public sealed partial class UiAndHeuristicsTests
     [Fact]
     public void Pill_rows_wrap_without_clipping_at_the_minimum_window_width() => WithWindow(window =>
     {
-        const double available = 960 - 256 - 36; // minimum width - sidebar - content margins
+        const double available = 960 - 222 - 36; // minimum width - sidebar - content margins
         foreach (var language in new[] { "en", "tr" })
         {
             UiText.Lang = language;
             window.ApplyLanguage();
-            foreach (var name in new[] { "SubNavSecurity", "SubNavClean", "SubNavSystem" })
+            foreach (var name in new[] { "SubNavSecurity", "SubNavClean", "SubNavSpeed", "SubNavSystem", "SubNavUpdates", "SubNavExpert", "SubNavSettings" })
             {
                 var row = Find<WrapPanel>(window, name);
                 row.Visibility = Visibility.Visible;

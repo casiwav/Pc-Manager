@@ -163,7 +163,7 @@ public partial class ScanWindow
     {
         var rules = AllowlistStore.LoadRules().Select(AllowlistRuleVm.From).ToList();
         AllowlistGrid.ItemsSource = rules;
-        AllowlistCountTitle.Say($"YEREL İZİN LİSTESİ ({rules.Count} KURAL)", $"LOCAL ALLOWLIST ({rules.Count} RULES)");
+        AllowlistCountTitle.Say($"İzin verilenler ({rules.Count})", $"Allowed items ({rules.Count})");
     }
 
     /// <summary>The scan on screen is judged again, so what was just allowed leaves the findings at once.</summary>

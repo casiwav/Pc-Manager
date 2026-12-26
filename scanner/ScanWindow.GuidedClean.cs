@@ -15,14 +15,18 @@ public partial class ScanWindow
         };
         GuidedClean.Cleaned += (_, _) => ApplyGuidedLanguage();
         UndoCenter.Changed += (_, _) => ReloadToolsAfterUndo();
+        Home.Asked += OnHomeAsked;
+        PanelOverview.SizeChanged += (_, args) => Home.Fit(args.NewSize.Height);
+        Home.HeroSized += SizeBackdrop;
+        // The details of a row never take more than two fifths of the page.
+        PanelFindings.SizeChanged += (_, args) => FindingDetailCard.MaxHeight = Math.Clamp(args.NewSize.Height * .4, 130, 260);
+        PanelEvidence.SizeChanged += (_, args) => EvidenceDetailCard.MaxHeight = Math.Clamp(args.NewSize.Height * .4, 130, 260);
     }
 
     private void ApplyGuidedLanguage()
     {
-        TxtPcMgrBoostSubtitle.Text = GuidedClean.LastCleanText();
-        BtnHomeClean.Content = UiText.Pick("PC'mi Temizle", "Clean My PC");
-        BtnPcMgrBoost.Content = UiText.Pick("RAM'i boşalt", "Free Up RAM");
-        BtnOverviewUndo.Content = UiText.Pick("Geri Al Merkezi", "Undo Center");
+        var last = GuidedClean.LastClean;
+        Home.Learn(f => f with { LastClean = last });
         SubCleanGuided.Content = UiText.Pick("PC'mi Temizle", "Clean My PC");
         SubCleanUndo.Content = UiText.Pick("Geri Al Merkezi", "Undo Center");
     }
@@ -35,7 +39,24 @@ public partial class ScanWindow
             _ = GuidedClean.ScanAsync();
     }
 
-    private void OnHomeUndoClick(object sender, RoutedEventArgs args) => SwitchTab("undo");
+    private void SizeBackdrop(double scale)
+    {
+        Backdrop.Width = 1360 * scale;
+        Backdrop.Height = 765 * scale;
+        Backdrop.Margin = new Thickness(0, -150 * scale, -440 * scale - 10, 0);
+    }
+
+    private void OnHomeAsked(string what)
+    {
+        switch (what)
+        {
+            case "scan": OnRequestRescanClick(this, new RoutedEventArgs()); break;
+            case "clean": OnHomeCleanClick(this, new RoutedEventArgs()); break;
+            case "ram": OnPcManagerBoostClick(this, new RoutedEventArgs()); break;
+            case "update": OnOpenUpdateModalClick(this, new RoutedEventArgs()); break;
+            default: SwitchTab(what); break;
+        }
+    }
 
     // The tool pages cache what they read, so they read it again the next time they open.
     private void ReloadToolsAfterUndo()
