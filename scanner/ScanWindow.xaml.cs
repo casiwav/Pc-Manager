@@ -859,6 +859,7 @@ public partial class ScanWindow : Window
         CardProStartupGuard.Visibility = resolvedTag == "pro-guard" ? Visibility.Visible : Visibility.Collapsed;
         CardProFirewall.Visibility = resolvedTag == "pro-guard" ? Visibility.Visible : Visibility.Collapsed;
         CardProCamMic.Visibility = resolvedTag == "pro-privacy" ? Visibility.Visible : Visibility.Collapsed;
+        CardProTelemetry.Visibility = resolvedTag == "pro-privacy" ? Visibility.Visible : Visibility.Collapsed;
         CardProPrivacyUsb.Visibility = resolvedTag == "pro-privacy" ? Visibility.Visible : Visibility.Collapsed;
         CardProUninstaller.Visibility = resolvedTag == "clean-apps" ? Visibility.Visible : Visibility.Collapsed;
         CardProUnlocker.Visibility = resolvedTag == "clean-unlock" ? Visibility.Visible : Visibility.Collapsed;
@@ -886,6 +887,7 @@ public partial class ScanWindow : Window
         PanelDiff.Visibility = tag == "diff" ? Visibility.Visible : Visibility.Collapsed;
         PanelInspector.Visibility = tag == "inspector" ? Visibility.Visible : Visibility.Collapsed;
         PanelDeepInspect.Visibility = tag == "deepinspect" ? Visibility.Visible : Visibility.Collapsed;
+        PanelCaches.Visibility = tag == "clean-cache" ? Visibility.Visible : Visibility.Collapsed;
         PanelPerformance.Visibility = tag == "performance" ? Visibility.Visible : Visibility.Collapsed;
         PanelDeepTweaks.Visibility = tag == "deeptweaks" ? Visibility.Visible : Visibility.Collapsed;
         PanelStartup.Visibility = tag == "startup" ? Visibility.Visible : Visibility.Collapsed;
@@ -909,11 +911,9 @@ public partial class ScanWindow : Window
             _ = RefreshFirewallRulesAsync();
         if (tag == "deepinspect")
             OnDeepInspectTabOpened();
-        if (tag == "performance")
-        {
-            if (!_perfLoaded) _ = RefreshPerformanceAsync();
-            if (!_privacyLoaded) _ = RefreshPrivacyAndHostsAsync();
-        }
+        if (tag is "performance" or "clean-cache" && !_perfLoaded) _ = RefreshPerformanceAsync();
+        if (resolvedTag == "pro-privacy" && !_privacyLoaded) _ = RefreshPrivacyAndHostsAsync();
+        FillPage(resolvedTag);
         if (tag == "deeptweaks" && !_deepTweaksLoaded)
             _ = RefreshDeepTweaksAsync();
         if (tag == "startup" && !_startupLoaded)
@@ -938,6 +938,7 @@ public partial class ScanWindow : Window
             "overview" => PanelOverview,
             "report" => PanelReport,
             "settings" => PanelSettings,
+            "clean-cache" => PanelCaches,
             "fancontrol" => PanelFanControl,
             "themestudio" => PanelThemeStudio,
             "clean-guided" => PanelGuidedClean,
@@ -1093,6 +1094,7 @@ public partial class ScanWindow : Window
     private void UpdateFindingDetail(FindingRowVm? item)
     {
         _selectedFinding = item;
+        FindingDetailCard.Visibility = item is null ? Visibility.Collapsed : Visibility.Visible;
         if (item is { IsIndicator: true }) BtnFindingRecycle.IsEnabled = false;
         else UpdateRecycleButtonState(BtnFindingRecycle, item?.Path, item?.Classification);
         if (item is { IsIndicator: false })
@@ -1202,6 +1204,7 @@ public partial class ScanWindow : Window
 
     private void OnEvidenceSelectionChanged(object sender, SelectionChangedEventArgs args)
     {
+        EvidenceDetailCard.Visibility = EvidenceGrid.SelectedItem is null ? Visibility.Collapsed : Visibility.Visible;
         if (EvidenceGrid.SelectedItem is not EvidenceRowVm row)
         {
             EvDetailClassPill.Visibility = Visibility.Collapsed;

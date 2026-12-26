@@ -850,7 +850,7 @@ public partial class ScanWindow
             "cleanhub" => UiText.Pick("Temizlik", "Cleaning"),
             "updateshub" => UiText.Pick("Güncellemeler", "Updates"),
             "syshub" => UiText.Pick("Sistem", "System"),
-            "themestudio" => UiText.Pick("Tema Stüdyosu", "Theme Studio"),
+            "themestudio" => UiText.Pick("Tema", "Theme"),
             _ => "FOSHEPTIC"
         };
         BtnAttachedRescan.Content = UiText.Pick("Hızlı Tara", "Quick Scan");
@@ -1092,7 +1092,7 @@ public partial class ScanWindow
         ["intel"] = "hile cheat tehdit threat bilgi",
         ["securitycenter"] = "virüs antivirüs antivirus dışlama exclusion vault",
         ["pro-guard"] = "firewall internet engelle block hosts yedek backup",
-        ["pro-privacy"] = "kamera mikrofon camera microphone eklenti extension telemetri telemetry",
+        ["pro-privacy"] = "kamera mikrofon camera microphone eklenti extension telemetri telemetry hosts usb",
         ["anticheat"] = "anti-cheat hile valorant vanguard faceit secure boot tpm",
         ["inspector"] = "dosya doğrula verify sha hash virustotal imza signature",
         ["deepinspect"] = "ağ bağlantı network kernel driver sürücü işlem process memory bellek",
@@ -1100,8 +1100,9 @@ public partial class ScanWindow
         ["clean-repair"] = "sfc dism onarım repair geri yükleme noktası restore point kalıntı remnants",
         ["clean-disk"] = "büyük dosya large files çift duplicate depolama storage",
         ["clean-apps"] = "program kaldır uninstall revo zamanlanmış görev scheduled task sağ tık context menu",
+        ["clean-cache"] = "önbellek cache tarayıcı browser kalıntı leftover gpu shader hariç tut exclude",
         ["clean-unlock"] = "kilitli locked silinemiyor in use",
-        ["performance"] = "ram bellek güç planı power plan oyun modu game mode hags hosts telemetri telemetry dns gizlilik privacy",
+        ["performance"] = "ram bellek güç planı power plan oyun modu game mode hags dns",
         ["startup"] = "açılış boot otomatik başlat autostart",
         ["deeptweaks"] = "tweak optimizasyon optimize ince ayar",
         ["undo"] = "geri yükle restore varsayılan default",

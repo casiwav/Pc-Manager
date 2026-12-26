@@ -15,7 +15,7 @@ public partial class ScanWindow
     {
         "overview" => "overview",
         "findings" or "report" or "securitycenter" or "pro-guard" or "pro-privacy" or "inspector" => "sechub",
-        "clean-guided" or "clean-disk" or "clean-apps" or "clean-unlock" or "undo" => "cleanhub",
+        "clean-guided" or "clean-disk" or "clean-apps" or "clean-cache" or "clean-unlock" or "undo" => "cleanhub",
         "performance" or "startup" or "fancontrol" => "speedhub",
         "health" or "pro-net" or "pro-boot" or "clean-repair" => "syshub",
         "updateshub" => "updateshub",
@@ -25,6 +25,22 @@ public partial class ScanWindow
         _ => null
     };
 
+    private readonly HashSet<string> _filled = [];
+
+    /// <summary>A page that is only a list has its list when it opens. Nobody should have to press "load".</summary>
+    private void FillPage(string tag)
+    {
+        var load = tag switch
+        {
+            "clean-apps" => BtnLoadInstalledApps,
+            "pro-privacy" => BtnRefreshCamMic,
+            "updateshub" => BtnScanDriversUpd,
+            _ => null
+        };
+        if (load is { IsEnabled: true } && IsLoaded && _filled.Add(tag))
+            load.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent, load));
+    }
+
     private void SyncNavigation(string tag)
     {
         var hub = HubForTab(tag);
@@ -32,6 +48,7 @@ public partial class ScanWindow
             bar.Visibility = hub == name ? Visibility.Visible : Visibility.Collapsed;
         // The church stands behind Home; the other pages are for reading.
         BackdropDim.Opacity = hub == "overview" ? 0 : 0.66;
+        SizeBackdrop(hub == "overview" ? Home.HeroScale : 1);
 
         ToggleButton? hubButton = hub switch
         {

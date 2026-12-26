@@ -17,12 +17,7 @@ public partial class ScanWindow
         UndoCenter.Changed += (_, _) => ReloadToolsAfterUndo();
         Home.Asked += OnHomeAsked;
         PanelOverview.SizeChanged += (_, args) => Home.Fit(args.NewSize.Height);
-        Home.HeroSized += scale =>
-        {
-            Backdrop.Width = 1360 * scale;
-            Backdrop.Height = 765 * scale;
-            Backdrop.Margin = new Thickness(0, -150 * scale, -440 * scale - 10, 0);
-        };
+        Home.HeroSized += SizeBackdrop;
     }
 
     private void ApplyGuidedLanguage()
@@ -39,6 +34,13 @@ public partial class ScanWindow
         // The scan only reads, so one click on Home goes straight to the preview.
         if (GuidedClean.State is not (GuidedCleanState.Ready or GuidedCleanState.ConfirmBin))
             _ = GuidedClean.ScanAsync();
+    }
+
+    private void SizeBackdrop(double scale)
+    {
+        Backdrop.Width = 1360 * scale;
+        Backdrop.Height = 765 * scale;
+        Backdrop.Margin = new Thickness(0, -150 * scale, -440 * scale - 10, 0);
     }
 
     private void OnHomeAsked(string what)
