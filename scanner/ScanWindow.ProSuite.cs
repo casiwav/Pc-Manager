@@ -847,26 +847,15 @@ public partial class ScanWindow
         {
             "overview" => UiText.Pick("Ana Sayfa", "Home"),
             "sechub" => UiText.Pick("Güvenlik", "Security"),
-            "cleanhub" => UiText.Pick("Temizlik & Onarım", "Clean & Repair"),
+            "cleanhub" => UiText.Pick("Temizlik", "Cleaning"),
             "updateshub" => UiText.Pick("Güncellemeler", "Updates"),
-            "syshub" => UiText.Pick("Sistem & Performans", "System & Performance"),
-            "themestudio" => UiText.Pick("Tema Stüdyosu", "Theme Studio"),
+            "syshub" => UiText.Pick("Sistem", "System"),
+            "themestudio" => UiText.Pick("Tema", "Theme"),
             _ => "FOSHEPTIC"
         };
         BtnAttachedRescan.Content = UiText.Pick("Hızlı Tara", "Quick Scan");
         BtnAttachedStandalone.Content = UiText.Pick("Tam Pencere Modu ↗", "Full Window ↗");
 
-        var targetNav = tabTag switch
-        {
-            "overview" => NavOverview,
-            "sechub" => NavSecurityHub,
-            "cleanhub" => NavCleanHub,
-            "updateshub" => NavUpdatesHub,
-            "syshub" => NavSystemHub,
-            "themestudio" => NavThemeStudio,
-            _ => NavOverview
-        };
-        targetNav.IsChecked = true;
         SwitchTab(tabTag);
 
         var work = SystemParameters.WorkArea;
@@ -905,15 +894,17 @@ public partial class ScanWindow
         _commandDock?.SetActiveAttachedTab(tabTag);
     }
 
+    private const double TopBarHeight = 66, MenuWidth = 222;
+
     private void ExitAttachedDockMode()
     {
         if (!_isAttachedToDock) return;
         _isAttachedToDock = false;
         _attachedDockTab = null;
 
-        TopBarRowDef.Height = new GridLength(66);
+        TopBarRowDef.Height = new GridLength(TopBarHeight);
         TopCommandBarBorder.Visibility = Visibility.Visible;
-        SidebarColDef.Width = new GridLength(256);
+        SidebarColDef.Width = new GridLength(MenuWidth);
         SidebarNavBorder.Visibility = Visibility.Visible;
         AttachedDockHeaderBar.Visibility = Visibility.Collapsed;
 
@@ -933,9 +924,9 @@ public partial class ScanWindow
     {
         _isAttachedToDock = false;
         _attachedDockTab = null;
-        TopBarRowDef.Height = new GridLength(66);
+        TopBarRowDef.Height = new GridLength(TopBarHeight);
         TopCommandBarBorder.Visibility = Visibility.Visible;
-        SidebarColDef.Width = new GridLength(256);
+        SidebarColDef.Width = new GridLength(MenuWidth);
         SidebarNavBorder.Visibility = Visibility.Visible;
         AttachedDockHeaderBar.Visibility = Visibility.Collapsed;
         Topmost = false;
@@ -960,10 +951,6 @@ public partial class ScanWindow
             : UiText.Pick("Üst Çubuk: Kapalı", "Top Bar: Off");
         BtnToggleCommandDock.Style = (Style)FindResource(enabled ? "PrimaryButton" : "GhostButton");
 
-        BtnOverviewToggleTopDock.Content = enabled
-            ? UiText.Pick("Üst Masaüstü Çubuğu: Açık", "Top Desktop Bar: On")
-            : UiText.Pick("Üst Masaüstü Çubuğu: Kapalı", "Top Desktop Bar: Off");
-        BtnOverviewToggleTopDock.Style = (Style)FindResource(enabled ? "PrimaryButton" : "GhostButton");
 
         _trayIcon?.SetCommandDockChecked(enabled);
         ApplyToolSafetyLabels(); // ApplyLanguage calls this method, so the labels follow the language.
@@ -993,37 +980,21 @@ public partial class ScanWindow
         _settings.Save(updated);
         SyncCommandDockToggleUi();
         ShowToast(UiText.Pick(
-            "Üst masaüstü çubuğu kapatıldı. Ana ekrandan veya sistem tepsisinden tekrar açabilirsiniz.",
-            "Top desktop bar disabled. Re-open anytime from Home or the system tray."));
+            "Üst masaüstü çubuğu kapatıldı. Ayarlar'dan veya sistem tepsisinden tekrar açabilirsiniz.",
+            "Top desktop bar disabled. Re-open anytime from Settings or the system tray."));
     }
 
     private async void OnPcManagerBoostClick(object sender, RoutedEventArgs args)
     {
-        BtnPcMgrBoost.IsEnabled = false;
+        Home.BtnPcMgrBoost.IsEnabled = false;
         try
         {
             ShowToast(await CleanRamFromDockAsync());
         }
         finally
         {
-            BtnPcMgrBoost.IsEnabled = true;
+            Home.BtnPcMgrBoost.IsEnabled = true;
         }
-    }
-
-    private void OnOverviewJumpCardClick(object sender, RoutedEventArgs args)
-    {
-        if (sender is not FrameworkElement { Tag: string tag }) return;
-        var nav = tag switch
-        {
-            "sechub" => NavSecurityHub,
-            "cleanhub" => NavCleanHub,
-            "syshub" => NavSystemHub,
-            "updateshub" => NavUpdatesHub,
-            "themestudio" => NavThemeStudio,
-            _ => NavOverview
-        };
-        nav.IsChecked = true;
-        SwitchTab(tag);
     }
 
     private async Task<string> CleanRamFromDockAsync()
@@ -1072,18 +1043,18 @@ public partial class ScanWindow
         [
             new(UiText.Pick("PC'mi Temizle", "Clean My PC"), () => OnHomeCleanClick(this, new RoutedEventArgs())),
             new(UiText.Pick("Hızlı Tarama Başlat", "Quick Scan"), () => OnRequestRescanClick(this, new RoutedEventArgs())),
-            new(UiText.Pick("Akıllı Bakım Denetimi", "Smart Care Audit"), () => { NavOverview.IsChecked = true; SwitchTab("overview"); OnSmartCareAuditClick(this, new RoutedEventArgs()); }),
-            new(UiText.Pick("1-Tık Akıllı Bakım Uygula", "1-Click Smart Care Fix"), () => { NavOverview.IsChecked = true; SwitchTab("overview"); OnSmartCareFixClick(this, new RoutedEventArgs()); }),
+            new(UiText.Pick("Akıllı Bakım Denetimi", "Smart Care Audit"), () => { SwitchTab("health"); OnSmartCareAuditClick(this, new RoutedEventArgs()); }),
+            new(UiText.Pick("1-Tık Akıllı Bakım Uygula", "1-Click Smart Care Fix"), () => { SwitchTab("health"); OnSmartCareFixClick(this, new RoutedEventArgs()); }),
             new(UiText.Pick("RAM Temizle", "Clean RAM"), () => OnCleanRamNowClick(this, new RoutedEventArgs())),
-            new(UiText.Pick("Kamera & Mikrofon İzleyici", "Camera & Mic Monitor"), () => { NavSecurityHub.IsChecked = true; SwitchTab("pro-privacy"); OnRefreshCamMicClick(this, new RoutedEventArgs()); }),
-            new(UiText.Pick("Tarayıcı Eklenti Denetimi", "Browser Extensions"), () => { NavSecurityHub.IsChecked = true; SwitchTab("pro-privacy"); OnScanExtensionsClick(this, new RoutedEventArgs()); }),
-            new(UiText.Pick("Revo Tipi Kaldırıcı", "Revo Uninstaller"), () => { NavCleanHub.IsChecked = true; SwitchTab("clean-apps"); OnLoadInstalledAppsClick(this, new RoutedEventArgs()); }),
-            new(UiText.Pick("Winget Güncellemeleri", "Winget Updates"), () => { NavUpdatesHub.IsChecked = true; SwitchTab("updateshub"); SubUpdWinget.IsChecked = true; OnCheckWingetClick(this, new RoutedEventArgs()); }),
-            new(UiText.Pick("Oyun Sunucusu Ping Testi", "Game Server Ping"), () => { NavSystemHub.IsChecked = true; SwitchTab("pro-net"); OnRunGamePingClick(this, new RoutedEventArgs()); }),
-            new(UiText.Pick("LAN Cihaz Tarayıcı", "LAN Scanner"), () => { NavSystemHub.IsChecked = true; SwitchTab("pro-net"); OnScanLanClick(this, new RoutedEventArgs()); }),
-            new(UiText.Pick("Disk Hız Testi", "Disk Benchmark"), () => { NavSystemHub.IsChecked = true; SwitchTab("pro-boot"); OnRunDiskBenchClick(this, new RoutedEventArgs()); }),
-            new(UiText.Pick("Açılış Süresi Analizi", "Boot Analyzer"), () => { NavSystemHub.IsChecked = true; SwitchTab("pro-boot"); OnAnalyzeBootClick(this, new RoutedEventArgs()); }),
-            new(UiText.Pick("Format Öncesi Yedek", "Pre-Format Backup"), () => { NavSystemHub.IsChecked = true; SwitchTab("pro-boot"); OnExportPreFormatClick(this, new RoutedEventArgs()); }),
+            new(UiText.Pick("Kamera & Mikrofon İzleyici", "Camera & Mic Monitor"), () => { SwitchTab("pro-privacy"); OnRefreshCamMicClick(this, new RoutedEventArgs()); }),
+            new(UiText.Pick("Tarayıcı Eklenti Denetimi", "Browser Extensions"), () => { SwitchTab("pro-privacy"); OnScanExtensionsClick(this, new RoutedEventArgs()); }),
+            new(UiText.Pick("Revo Tipi Kaldırıcı", "Revo Uninstaller"), () => { SwitchTab("clean-apps"); OnLoadInstalledAppsClick(this, new RoutedEventArgs()); }),
+            new(UiText.Pick("Winget Güncellemeleri", "Winget Updates"), () => { SwitchTab("updateshub"); SubUpdWinget.IsChecked = true; OnCheckWingetClick(this, new RoutedEventArgs()); }),
+            new(UiText.Pick("Oyun Sunucusu Ping Testi", "Game Server Ping"), () => { SwitchTab("pro-net"); OnRunGamePingClick(this, new RoutedEventArgs()); }),
+            new(UiText.Pick("LAN Cihaz Tarayıcı", "LAN Scanner"), () => { SwitchTab("pro-net"); OnScanLanClick(this, new RoutedEventArgs()); }),
+            new(UiText.Pick("Disk Hız Testi", "Disk Benchmark"), () => { SwitchTab("pro-boot"); OnRunDiskBenchClick(this, new RoutedEventArgs()); }),
+            new(UiText.Pick("Açılış Süresi Analizi", "Boot Analyzer"), () => { SwitchTab("pro-boot"); OnAnalyzeBootClick(this, new RoutedEventArgs()); }),
+            new(UiText.Pick("Format Öncesi Yedek", "Pre-Format Backup"), () => { SwitchTab("pro-boot"); OnExportPreFormatClick(this, new RoutedEventArgs()); }),
             new(UiText.Pick("Site Engelle (HOSTS)", "Block a Site (HOSTS)"), () => { SwitchTab("performance"); TxtHostsSite.BringIntoView(); TxtHostsSite.Focus(); }),
             new(UiText.Pick("Mini HUD Aç / Kapat", "Toggle Mini HUD"), ToggleMiniHud),
             new(UiText.Pick("Güncellemeleri Denetle", "Check Updates"), () => OnOpenUpdateModalClick(this, new RoutedEventArgs())),
@@ -1102,8 +1073,7 @@ public partial class ScanWindow
     {
         yield return new(UiText.Pick("Ana Sayfa", "Home"), () => SwitchTab("overview"));
         yield return new(UiText.Pick("Güncellemeler", "Updates"), () => SwitchTab("updateshub"), "driver sürücü windows update winget");
-        yield return new(UiText.Pick("Tema Stüdyosu", "Theme Studio"), () => SwitchTab("themestudio"), "renk görünüm color appearance");
-        foreach (var tab in new Panel[] { SubNavSecurity, SubNavClean, SubNavSystem }.SelectMany(p => p.Children.OfType<RadioButton>()))
+        foreach (var tab in Tabs())
         {
             if (tab.Tag is string tag) yield return new(tab.Content?.ToString() ?? tag, () => SwitchTab(tag), PageWords.GetValueOrDefault(tag, ""));
         }
@@ -1116,10 +1086,13 @@ public partial class ScanWindow
         ["evidence"] = "kanıt evidence bütün kayıtlar all records",
         ["thirdparty"] = "program yazılım software yayıncı publisher",
         ["usb"] = "bellek stick flash aygıt device",
+        ["report"] = "rapor html json dışa aktar export özet summary",
+        ["settings"] = "ayar dil language tepsi tray hud açılış",
+        ["themestudio"] = "renk görünüm color appearance",
         ["intel"] = "hile cheat tehdit threat bilgi",
         ["securitycenter"] = "virüs antivirüs antivirus dışlama exclusion vault",
         ["pro-guard"] = "firewall internet engelle block hosts yedek backup",
-        ["pro-privacy"] = "kamera mikrofon camera microphone eklenti extension telemetri telemetry",
+        ["pro-privacy"] = "kamera mikrofon camera microphone eklenti extension telemetri telemetry hosts usb",
         ["anticheat"] = "anti-cheat hile valorant vanguard faceit secure boot tpm",
         ["inspector"] = "dosya doğrula verify sha hash virustotal imza signature",
         ["deepinspect"] = "ağ bağlantı network kernel driver sürücü işlem process memory bellek",
@@ -1127,8 +1100,9 @@ public partial class ScanWindow
         ["clean-repair"] = "sfc dism onarım repair geri yükleme noktası restore point kalıntı remnants",
         ["clean-disk"] = "büyük dosya large files çift duplicate depolama storage",
         ["clean-apps"] = "program kaldır uninstall revo zamanlanmış görev scheduled task sağ tık context menu",
+        ["clean-cache"] = "önbellek cache tarayıcı browser kalıntı leftover gpu shader hariç tut exclude",
         ["clean-unlock"] = "kilitli locked silinemiyor in use",
-        ["performance"] = "ram bellek güç planı power plan oyun modu game mode hags hosts telemetri telemetry dns gizlilik privacy",
+        ["performance"] = "ram bellek güç planı power plan oyun modu game mode hags dns",
         ["startup"] = "açılış boot otomatik başlat autostart",
         ["deeptweaks"] = "tweak optimizasyon optimize ince ayar",
         ["undo"] = "geri yükle restore varsayılan default",

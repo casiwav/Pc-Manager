@@ -18,7 +18,7 @@ internal sealed record CustomThemeConfig
     public string TextPrimaryHex { get; init; } = "#E4E4E7";
     public string TextSecondaryHex { get; init; } = "#A3A3A3";
     public string BorderHex { get; init; } = "#323236";
-    public double CardOpacity { get; init; } = 0.90;
+    public double CardOpacity { get; init; } = 0.74;
     public double AmbientGlowOpacity { get; init; } = 0.05;
 }
 
@@ -52,7 +52,7 @@ internal sealed class CustomThemeService
             TextPrimaryHex = "#ECFDF5",
             TextSecondaryHex = "#94B3A8",
             BorderHex = "#1E3A30",
-            CardOpacity = 0.90,
+            CardOpacity = 0.76,
             AmbientGlowOpacity = 0.14
         },
         new CustomThemeConfig
@@ -66,7 +66,7 @@ internal sealed class CustomThemeService
             TextPrimaryHex = "#FEF2F2",
             TextSecondaryHex = "#B89A9E",
             BorderHex = "#471D24",
-            CardOpacity = 0.90,
+            CardOpacity = 0.76,
             AmbientGlowOpacity = 0.14
         },
         new CustomThemeConfig
@@ -80,7 +80,7 @@ internal sealed class CustomThemeService
             TextPrimaryHex = "#EFF6FF",
             TextSecondaryHex = "#94A3B8",
             BorderHex = "#1E3354",
-            CardOpacity = 0.90,
+            CardOpacity = 0.76,
             AmbientGlowOpacity = 0.15
         },
         new CustomThemeConfig
@@ -94,7 +94,7 @@ internal sealed class CustomThemeService
             TextPrimaryHex = "#FFFBEB",
             TextSecondaryHex = "#B8AD92",
             BorderHex = "#473818",
-            CardOpacity = 0.90,
+            CardOpacity = 0.76,
             AmbientGlowOpacity = 0.13
         },
         new CustomThemeConfig
@@ -108,7 +108,7 @@ internal sealed class CustomThemeService
             TextPrimaryHex = "#FAF5FF",
             TextSecondaryHex = "#B39CC9",
             BorderHex = "#3D2263",
-            CardOpacity = 0.90,
+            CardOpacity = 0.76,
             AmbientGlowOpacity = 0.16
         },
         new CustomThemeConfig
@@ -122,7 +122,7 @@ internal sealed class CustomThemeService
             TextPrimaryHex = "#F8FAFC",
             TextSecondaryHex = "#94A3B8",
             BorderHex = "#29384A",
-            CardOpacity = 0.92,
+            CardOpacity = 0.80,
             AmbientGlowOpacity = 0.12
         }
     ];
@@ -262,7 +262,8 @@ internal sealed class CustomThemeService
         var textPrimary = ParseOrDefault(c.TextPrimaryHex, Color.FromRgb(0xE4, 0xE4, 0xE7));
         var textSecondary = ParseOrDefault(c.TextSecondaryHex, Color.FromRgb(0xA3, 0xA3, 0xA3));
         var border = ParseOrDefault(c.BorderHex, Color.FromRgb(0x32, 0x32, 0x36));
-        var buttonFg = GetContrastingForeground(accent);
+        var metal = Metal(accent);
+        var buttonFg = GetContrastingForeground(Blend(accent, Colors.White, IsStrong(accent) ? 0.30 : 0));
 
         var cardAlpha = (byte)Math.Round(c.CardOpacity * 255);
         var topAlpha = (byte)Math.Round(Math.Clamp(c.CardOpacity + 0.04, 0.72, 0.96) * 255);
@@ -288,7 +289,11 @@ internal sealed class CustomThemeService
 
         resources["TopBarBgBrush"] = CreateFrozenBrush(Color.FromArgb(topAlpha, surface.R, surface.G, surface.B));
         resources["SidebarBgBrush"] = CreateFrozenBrush(Color.FromArgb(sideAlpha, surface.R, surface.G, surface.B));
-        resources["GlassCardBorderBrush"] = CreateFrozenBrush(Color.FromArgb(0x88, border.R, border.G, border.B));
+        // The rim of a pane: light falls on it from above.
+        var rim = Blend(border, textPrimary, 0.38);
+        resources["GlassCardBorderBrush"] = CreateFrozenGradient(
+            Color.FromArgb(0x9A, rim.R, rim.G, rim.B), Color.FromArgb(0x5C, border.R, border.G, border.B),
+            new Point(0, 0), new Point(0.25, 1));
 
         resources["GlassCardBgBrush"] = CreateFrozenGradient(
             Color.FromArgb(cardAlpha, card.R, card.G, card.B),
@@ -306,15 +311,12 @@ internal sealed class CustomThemeService
             Blend(card, bgDeep, 0.35),
             new Point(0, 0), new Point(0.8, 1));
 
-        resources["PrimaryButtonGradient"] = CreateFrozenGradient(
-            ShiftColor(accent, 12),
-            Blend(accent, bgDeep, 0.14),
-            new Point(0, 0), new Point(1, 1));
+        resources["ChromeBrush"] = CreateMetal(metal, 0);
+        resources["PrimaryButtonGradient"] = CreateMetal(metal, 0);
+        resources["PrimaryButtonHoverGradient"] = CreateMetal(metal, 0.14); // the bands slide on, as light on metal does
 
-        resources["PrimaryButtonHoverGradient"] = CreateFrozenGradient(
-            ShiftColor(accent, 24),
-            accent,
-            new Point(0, 0), new Point(1, 1));
+        resources["BackdropSideBrush"] = CreateVeil(bgDeep, new Point(1, 0), (0, 0xFF), (0.28, 0xB0), (0.5, 0x30), (0.68, 0x58));
+        resources["BackdropDownBrush"] = CreateVeil(bgDeep, new Point(0, 1), (0.2, 0x90), (0.4, 0x28), (0.62, 0x50), (0.8, 0xD8), (1, 0xFF));
 
         resources["AmbientGlowBrush1"] = CreateDitheredGlowBrush(accent, c.AmbientGlowOpacity);
         resources["AmbientGlowBrush2"] = CreateDitheredGlowBrush(textPrimary, c.AmbientGlowOpacity * 0.72);
@@ -325,6 +327,44 @@ internal sealed class CustomThemeService
         var b = new SolidColorBrush(color);
         b.Freeze();
         return b;
+    }
+
+    /// <summary>The bands of polished metal the buttons of the website have, in the colour of the theme.</summary>
+    private static GradientStop[] Metal(Color accent)
+    {
+        var strong = IsStrong(accent);
+        // A strong colour is lightened first: metal is never as deep as paint. The bands stay close enough
+        // to it that the words on the button can be read on every one of them.
+        var body = strong ? Blend(accent, Colors.White, 0.30) : accent;
+        var dark = GetContrastingForeground(body).R > 0x80;
+        double Shade(byte gray) => strong ? 0.52 + 0.48 * gray / 255 : gray / 255.0;
+        (double At, byte R, byte G, byte B, double White)[] bands =
+        [
+            (0, 0xAA, 0xB1, 0xB8, 0), (0.22, 0xF7, 0xF9, 0xFA, 0.35), (0.4, 0xC4, 0xCA, 0xCF, 0.05), (0.52, 0xFF, 0xFF, 0xFF, 0.5),
+            (0.68, 0x9A, 0xA2, 0xA9, 0), (0.84, 0xEC, 0xEF, 0xF1, 0.25), (1, 0xB4, 0xBB, 0xC1, 0)
+        ];
+        return [.. bands.Select(b =>
+        {
+            var lit = Color.FromRgb((byte)(body.R * Shade(b.R)), (byte)(body.G * Shade(b.G)), (byte)(body.B * Shade(b.B)));
+            return new GradientStop(strong && !dark ? Blend(lit, Colors.White, b.White) : lit, b.At);
+        })];
+    }
+
+    private static bool IsStrong(Color c) => Math.Max(c.R, Math.Max(c.G, c.B)) - Math.Min(c.R, Math.Min(c.G, c.B)) > 24;
+
+    private static LinearGradientBrush CreateMetal(GradientStop[] bands, double shift)
+    {
+        var brush = new LinearGradientBrush(new GradientStopCollection(bands), new Point(-shift, 0), new Point(1 - shift, 0.18)) { SpreadMethod = GradientSpreadMethod.Reflect };
+        brush.Freeze();
+        return brush;
+    }
+
+    private static LinearGradientBrush CreateVeil(Color color, Point end, params (double At, byte Alpha)[] stops)
+    {
+        var brush = new LinearGradientBrush(
+            new GradientStopCollection(stops.Select(s => new GradientStop(Color.FromArgb(s.Alpha, color.R, color.G, color.B), s.At))), new Point(0, 0), end);
+        brush.Freeze();
+        return brush;
     }
 
     private static LinearGradientBrush CreateFrozenGradient(Color start, Color end, Point p1, Point p2)

@@ -69,9 +69,10 @@
                     <ColumnDefinition Width="*" />
                     <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
-                <StackPanel VerticalAlignment="Center" Margin="0,0,24,0">
+                <Image x:Name="Relic" Width="128" Height="128" HorizontalAlignment="Left" Margin="-8,-14" RenderOptions.BitmapScalingMode="HighQuality" />
+                <StackPanel VerticalAlignment="Center" Margin="142,0,24,0">
                     <TextBlock x:Name="HeadText" FontSize="14" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" />
-                    <TextBlock x:Name="AmountText" FontSize="44" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,2,0,2" />
+                    <TextBlock x:Name="AmountText" FontSize="46" FontFamily="{DynamicResource BigFont}" TextOptions.TextFormattingMode="Ideal" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,2,0,2" />
                     <TextBlock x:Name="NoteText" FontSize="12.5" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" LineHeight="19" MaxWidth="620" HorizontalAlignment="Left" />
                 </StackPanel>
                 <StackPanel Grid.Column="1" VerticalAlignment="Center" MinWidth="210">

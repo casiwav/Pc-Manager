@@ -16,7 +16,10 @@ internal sealed record CollectorHealthVm(
     string Explanation,
     Brush StatusBg,
     Brush StatusBorder,
-    Brush StatusFg);
+    Brush StatusFg)
+{
+    public string CountName => UiText.Pick("Kayıt:", "Records:");
+}
 
 internal sealed record FindingRowVm(
     string Kind,

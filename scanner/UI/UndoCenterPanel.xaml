@@ -11,8 +11,9 @@
                     <ColumnDefinition Width="*" />
                     <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
-                <StackPanel VerticalAlignment="Center" Margin="0,0,24,0">
-                    <TextBlock x:Name="HeadText" FontSize="26" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" TextWrapping="Wrap" />
+                <Image x:Name="Relic" Width="128" Height="128" HorizontalAlignment="Left" Margin="-8,-14" RenderOptions.BitmapScalingMode="HighQuality" />
+                <StackPanel VerticalAlignment="Center" Margin="142,0,24,0">
+                    <TextBlock x:Name="HeadText" FontSize="32" FontFamily="{DynamicResource BigFont}" TextOptions.TextFormattingMode="Ideal" Foreground="{DynamicResource TextPrimaryBrush}" TextWrapping="Wrap" />
                     <TextBlock x:Name="NoteText" FontSize="12.5" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap"
                                LineHeight="19" MaxWidth="620" HorizontalAlignment="Left" Margin="0,6,0,0" />
                 </StackPanel>

@@ -1,5 +1,21 @@
 # Changelog
 
+## [Unreleased]
+
+### English
+- **A new look**: the whole app now looks like fosheptic.xyz, with a liquid metal drop on Home that moves and changes color with the state of your PC. It rests while you play, and slows down or stands still on a weak graphics card.
+- **A Home page that answers**: "is my PC all right?" and "what should I do?" in one sentence, with a short list and one button for each thing.
+- **Fewer places to look**: Security, Cleaning, Speed, System and Updates, each with a few pages. The tools for experts have their own place, and settings have a page. Nothing was removed.
+- **Plainer words**: pages and cards say what they do. Lists load by themselves, and the buttons for a finding stand next to its details.
+- **Small windows**: nothing is cut off any more.
+
+### Türkçe
+- **Yeni görünüm**: uygulamanın tamamı artık fosheptic.xyz gibi. Ana sayfada hareket eden ve bilgisayarının durumuna göre renk değiştiren bir sıvı metal var. Sen oynarken durur; zayıf ekran kartında yavaşlar ya da sabit kalır.
+- **Cevap veren ana sayfa**: "bilgisayarım iyi mi?" ve "ne yapmalıyım?" sorularını tek cümleyle yanıtlar; altında kısa bir liste ve her iş için tek düğme vardır.
+- **Daha az yer**: Güvenlik, Temizlik, Hız, Sistem ve Güncellemeler, her birinde birkaç sayfa. Uzman araçlarının kendi yeri, ayarların kendi sayfası var. Hiçbir özellik çıkarılmadı.
+- **Daha sade dil**: sayfalar ve kartlar ne yaptıklarını söylüyor. Listeler kendiliğinden doluyor, bir bulgunun düğmeleri ayrıntısının yanında duruyor.
+- **Küçük pencere**: artık hiçbir şey kesilmiyor.
+
 ## [v1.3.0] - 2026-12-25
 
 ### English

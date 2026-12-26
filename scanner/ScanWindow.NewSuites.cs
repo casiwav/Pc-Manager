@@ -1349,15 +1349,13 @@ public partial class ScanWindow
         if (!string.IsNullOrWhiteSpace(tagName))
         {
             BtnCheckUpdates.Content = UiText.Pick("Güncelleme Mevcut!", "Update Available!");
-            BtnTopUpdates.Content = UiText.Pick($"Yeni Güncelleme · {tagName}", $"New Update · {tagName}");
-            BtnTopUpdates.Style = (Style)FindResource("PrimaryButton");
+            Home.Learn(f => f with { NewVersion = tagName });
             LblNavUpdatesHub.Say("Güncellemeler · Yeni", "Updates · New");
             _commandDock?.SetUpdateAvailable(tagName);
         }
         else
         {
-            BtnTopUpdates.Content = UiText.Pick("Güncellemeler", "Updates");
-            BtnTopUpdates.Style = (Style)FindResource("GhostButton");
+            Home.Learn(f => f with { NewVersion = null });
             LblNavUpdatesHub.Say("Güncellemeler", "Updates");
             _commandDock?.SetUpdateAvailable(null);
         }

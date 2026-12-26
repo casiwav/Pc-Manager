@@ -115,13 +115,13 @@ function Use-Tools($Window) {
 
 function Open-Pages($Window, [string] $Language) {
     $number = 1
-    foreach ($hub in "NavOverview", "NavSecurityHub", "NavCleanHub", "NavUpdatesHub", "NavSystemHub", "NavThemeStudio") {
+    foreach ($hub in "NavOverview", "NavSecurityHub", "NavCleanHub", "NavSpeedHub", "NavSystemHub", "NavUpdatesHub", "NavExpertHub", "NavThemeStudio") {
         $main = Get-Tabs $Window $hub | Select-Object -First 1
         if (-not $main) { throw "'$hub' is not in the menu." }
         Select-Tab $main
         Start-Sleep -Milliseconds 800
         Assert-Alive $hub
-        $tabs = @(Get-Tabs $Window "Sub" | ForEach-Object { $_.Current.AutomationId } | Where-Object { $_ -match "^Sub(Sec|Clean|Upd|Sys)" })
+        $tabs = @(Get-Tabs $Window "Sub" | ForEach-Object { $_.Current.AutomationId } | Where-Object { $_ -match "^Sub(Sec|Clean|Upd|Sys|Set)" })
         if (-not $tabs) {
             if ($Language -eq "en") { Use-Tools $Window }
             Save-Picture ("{0}-{1:00}-{2}" -f $Language, $number++, $hub)
@@ -170,7 +170,10 @@ function Install-App([string] $File, [string[]] $Options = @("/VERYSILENT", "/SU
 
 function Use-SafeTweaks($Window) {
     Write-Host "Applying the safe tweaks"
-    Select-Tab (Get-Tabs $Window "NavCleanHub" | Select-Object -First 1)
+    # Since 1.4 the tweaks are with the expert tools; an older version has them under cleaning.
+    $hub = Get-Tabs $Window "NavExpertHub" | Select-Object -First 1
+    if (-not $hub) { $hub = Get-Tabs $Window "NavCleanHub" | Select-Object -First 1 }
+    Select-Tab $hub
     Start-Sleep -Milliseconds 800
     $tab = Get-Tabs $Window "SubCleanTweaks" | Select-Object -First 1
     if (-not $tab) { Write-Host "This version has no tab for them (before 1.2.0)."; return }
