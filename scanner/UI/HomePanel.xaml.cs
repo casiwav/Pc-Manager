@@ -123,6 +123,7 @@ public partial class HomePanel : UserControl
     }
 
     internal const double HeroHeight = 292;
+    internal double HeroScale => Hero.Height / HeroHeight;
 
     /// <summary>How much larger than usual the top of the page is. The church behind it grows with it.</summary>
     internal event Action<double>? HeroSized;
