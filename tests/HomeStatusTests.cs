@@ -83,6 +83,15 @@ public sealed class HomeStatusTests : IDisposable
         Assert.Equal(everything.Tasks.Count, everything.Tasks.Select(t => t.Title).Distinct().Count());
     });
 
+    [Theory]
+    [InlineData(1000, 3, 3, 3)]
+    [InlineData(600, 3, 3, 1)]  // two would leave one alone in the second row
+    [InlineData(600, 4, 4, 2)]
+    [InlineData(200, 4, 4, 1)]
+    [InlineData(5000, 2, 4, 2)]
+    public void Tiles_use_as_many_columns_as_fit(double width, int count, int most, int columns) =>
+        Assert.Equal(columns, Tiles.ColumnsFor(width, count, most, 240, 10));
+
     [Fact]
     public void The_pictures_of_the_metal_are_in_the_program() => WpfHost.Run(() =>
     {

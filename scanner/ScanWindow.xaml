@@ -1280,20 +1280,20 @@
                             </Grid>
                         </Border>
 
-                        <UniformGrid Grid.Row="1" Columns="4" Margin="0,0,0,12">
-                            <Border Style="{StaticResource GlassCard}" Margin="0,0,10,0" Padding="12,10">
+                        <ui:Tiles Most="4" MinTile="150" Grid.Row="1" Margin="0,0,0,12">
+                            <Border Style="{StaticResource GlassCard}" Padding="12,10">
                                 <StackPanel>
                                     <TextBlock x:Name="LblDiffRiskDelta" Text="Risk change" FontSize="13" FontWeight="SemiBold" Foreground="#A3A3A3" />
                                     <TextBlock x:Name="DiffRiskDeltaText" Text="—" FontSize="22" FontWeight="Bold" FontFamily="Consolas" Foreground="#EDEDED" Margin="0,4,0,0" />
                                 </StackPanel>
                             </Border>
-                            <Border Style="{StaticResource GlassCard}" Margin="0,0,10,0" Padding="12,10">
+                            <Border Style="{StaticResource GlassCard}" Padding="12,10">
                                 <StackPanel>
                                     <TextBlock x:Name="LblDiffVerdict" Text="Verdict" FontSize="13" FontWeight="SemiBold" Foreground="#A3A3A3" />
                                     <TextBlock x:Name="DiffVerdictChangeText" Text="—" FontSize="14" FontWeight="SemiBold" Foreground="#EDEDED" Margin="0,7,0,0" TextTrimming="CharacterEllipsis" />
                                 </StackPanel>
                             </Border>
-                            <Border Style="{StaticResource GlassCard}" Margin="0,0,10,0" Padding="12,10">
+                            <Border Style="{StaticResource GlassCard}" Padding="12,10">
                                 <StackPanel>
                                     <TextBlock x:Name="LblDiffAdded" Text="Added / removed" FontSize="13" FontWeight="SemiBold" Foreground="#A3A3A3" />
                                     <TextBlock x:Name="DiffEvidenceDeltaText" Text="—" FontSize="22" FontWeight="Bold" FontFamily="Consolas" Foreground="#F4F4F5" Margin="0,4,0,0" />
@@ -1305,7 +1305,7 @@
                                     <TextBlock x:Name="DiffIndicatorDeltaText" Text="—" FontSize="22" FontWeight="Bold" FontFamily="Consolas" Foreground="#F4F4F5" Margin="0,4,0,0" />
                                 </StackPanel>
                             </Border>
-                        </UniformGrid>
+                        </ui:Tiles>
 
                         <Border Grid.Row="2" Style="{StaticResource GlassCard}" Margin="0,0,0,10" Padding="12,10">
                             <StackPanel>
@@ -1485,8 +1485,8 @@
                                         <Button x:Name="BtnAutoCleanRamNow" Grid.Column="1" Content="Clean RAM Now" Style="{StaticResource PrimaryButton}" Height="34" Padding="16,6" VerticalAlignment="Center" Click="OnCleanRamNowClick" />
                                     </Grid>
 
-                                    <UniformGrid Columns="3" Margin="0,0,0,6">
-                                        <Border Background="#38000000" BorderBrush="#1CFFFFFF" BorderThickness="1" CornerRadius="8" Padding="12,10" Margin="0,0,8,8">
+                                    <ui:Tiles Most="3" MinTile="230">
+                                        <Border Background="#38000000" BorderBrush="#1CFFFFFF" BorderThickness="1" CornerRadius="8" Padding="12,10">
                                             <StackPanel>
                                                 <Grid>
                                                     <Grid.ColumnDefinitions>
@@ -1502,27 +1502,27 @@
                                             </StackPanel>
                                         </Border>
 
-                                        <Border Background="#38000000" BorderBrush="#1CFFFFFF" BorderThickness="1" CornerRadius="8" Padding="12,10" Margin="0,0,0,8">
+                                        <Border Background="#38000000" BorderBrush="#1CFFFFFF" BorderThickness="1" CornerRadius="8" Padding="12,10">
                                             <StackPanel>
                                                 <CheckBox x:Name="ChkAutoTrimIdle" Content="Auto-Trim Idle Background Apps" Foreground="#EDEDED" FontWeight="SemiBold" FontSize="13" Checked="OnAutoOptSettingChanged" Unchecked="OnAutoOptSettingChanged" />
                                                 <TextBlock Text="Safely trims idle working sets of non-foreground user apps during RAM cleanup." FontSize="12" Foreground="#A3A3A3" TextWrapping="Wrap" Margin="0,5,0,0" />
                                             </StackPanel>
                                         </Border>
 
-                                        <Border Background="#38000000" BorderBrush="#1CFFFFFF" BorderThickness="1" CornerRadius="8" Padding="12,10" Margin="0,0,8,0">
+                                        <Border Background="#38000000" BorderBrush="#1CFFFFFF" BorderThickness="1" CornerRadius="8" Padding="12,10">
                                             <StackPanel>
                                                 <CheckBox x:Name="ChkAutoTempStartup" Content="Safe Temp Clean on Startup" Foreground="#EDEDED" FontWeight="SemiBold" FontSize="13" Checked="OnAutoOptSettingChanged" Unchecked="OnAutoOptSettingChanged" />
                                                 <TextBlock Text="Runs a safe, non-destructive user temp folder cleanup once when Fosheptic starts." FontSize="12" Foreground="#A3A3A3" TextWrapping="Wrap" Margin="0,5,0,0" />
                                             </StackPanel>
                                         </Border>
 
-                                    </UniformGrid>
+                                    </ui:Tiles>
                                 </StackPanel>
                             </Border>
 
                             <!-- Power Plan + Windows Tweaks + Live RAM / DNS -->
-                            <UniformGrid Columns="3">
-                                <Border Style="{StaticResource GlassCard}" Margin="0,0,10,0">
+                            <ui:Tiles Most="3" MinTile="250" Gap="12">
+                                <Border Style="{StaticResource GlassCard}">
                                     <StackPanel>
                                         <TextBlock Style="{StaticResource CardTitle}" x:Name="LblPerfPower" Text="Power plan" />
                                         <TextBlock x:Name="PerfActivePlanText" Text="—" FontSize="13" FontWeight="SemiBold" Foreground="#F4F4F5" Margin="0,5,0,4" TextWrapping="Wrap" />
@@ -1533,7 +1533,7 @@
                                     </StackPanel>
                                 </Border>
 
-                                <Border Style="{StaticResource GlassCard}" Margin="0,0,10,0">
+                                <Border Style="{StaticResource GlassCard}">
                                     <StackPanel>
                                         <TextBlock Style="{StaticResource CardTitle}" x:Name="LblPerfGaming" Text="Game settings of Windows" Margin="0,0,0,8" />
                                         <Grid Margin="0,0,0,4">
@@ -1574,7 +1574,7 @@
                                         <TextBlock x:Name="PerfLiveResultText" Text="" FontSize="12" Foreground="#F4F4F5" TextWrapping="Wrap" Margin="0,8,0,0" />
                                     </StackPanel>
                                 </Border>
-                            </UniformGrid>
+                            </ui:Tiles>
 
                         </StackPanel>
                     </ScrollViewer>
@@ -1798,8 +1798,8 @@
                             </Border>
 
                             <!-- Live Telemetry Row (CPU % + GHz, RAM % + GB, GPU % + Temp, System & Thermal) -->
-                            <UniformGrid Columns="4" Margin="0,0,0,12">
-                                <Border Style="{StaticResource GlassCard}" Margin="0,0,10,0" Padding="15,13">
+                            <ui:Tiles Most="4" MinTile="190" Margin="0,0,0,12">
+                                <Border Style="{StaticResource GlassCard}" Padding="15,13">
                                     <StackPanel>
                                         <Grid>
                                             <Grid.ColumnDefinitions>
@@ -1826,7 +1826,7 @@
                                         <TextBlock x:Name="HealthCpuModel" Text="—" FontSize="12" Foreground="#A3A3A3" TextWrapping="Wrap" />
                                     </StackPanel>
                                 </Border>
-                                <Border Style="{StaticResource GlassCard}" Margin="0,0,10,0" Padding="15,13">
+                                <Border Style="{StaticResource GlassCard}" Padding="15,13">
                                     <StackPanel>
                                         <TextBlock x:Name="LblHealthRam" Text="Memory" FontSize="13" FontWeight="SemiBold" Foreground="#A3A3A3" />
                                         <TextBlock x:Name="HealthRamPct" Text="—" FontSize="26" FontWeight="Bold" FontFamily="Consolas" Foreground="#D4D4D8" Margin="0,4,0,4" />
@@ -1846,7 +1846,7 @@
                                         <TextBlock x:Name="HealthRamDetail" Text="—" FontSize="12" FontFamily="Consolas" Foreground="#A3A3A3" />
                                     </StackPanel>
                                 </Border>
-                                <Border Style="{StaticResource GlassCard}" Margin="0,0,10,0" Padding="15,13">
+                                <Border Style="{StaticResource GlassCard}" Padding="15,13">
                                     <StackPanel>
                                         <Grid>
                                             <Grid.ColumnDefinitions>
@@ -1901,25 +1901,25 @@
                                         <TextBlock x:Name="HealthCpuTempNote" Text="—" FontSize="12" Foreground="#A3A3A3" TextWrapping="Wrap" />
                                     </StackPanel>
                                 </Border>
-                            </UniformGrid>
+                            </ui:Tiles>
 
                             <Border Style="{StaticResource GlassCard}" Margin="0,0,0,12">
                                 <StackPanel>
                                     <TextBlock Style="{StaticResource CardTitle}" x:Name="LblHealthSecurity" Text="Security settings" Margin="0,0,0,10" />
-                                    <UniformGrid Columns="4">
-                                        <Border Background="#38000000" BorderBrush="#1CFFFFFF" BorderThickness="1" CornerRadius="8" Padding="11,9" Margin="0,0,8,0">
+                                    <ui:Tiles Most="4" MinTile="170">
+                                        <Border Background="#38000000" BorderBrush="#1CFFFFFF" BorderThickness="1" CornerRadius="8" Padding="11,9">
                                             <StackPanel>
                                                 <TextBlock Text="Secure Boot" FontSize="12" Foreground="#A3A3A3" />
                                                 <TextBlock x:Name="SecSecureBootText" Text="—" FontSize="14" FontWeight="Bold" Foreground="#EDEDED" Margin="0,4,0,0" />
                                             </StackPanel>
                                         </Border>
-                                        <Border Background="#38000000" BorderBrush="#1CFFFFFF" BorderThickness="1" CornerRadius="8" Padding="11,9" Margin="0,0,8,0">
+                                        <Border Background="#38000000" BorderBrush="#1CFFFFFF" BorderThickness="1" CornerRadius="8" Padding="11,9">
                                             <StackPanel>
                                                 <TextBlock Text="TPM 2.0" FontSize="12" Foreground="#A3A3A3" />
                                                 <TextBlock x:Name="SecTpmText" Text="—" FontSize="14" FontWeight="Bold" Foreground="#EDEDED" Margin="0,4,0,0" />
                                             </StackPanel>
                                         </Border>
-                                        <Border Background="#38000000" BorderBrush="#1CFFFFFF" BorderThickness="1" CornerRadius="8" Padding="11,9" Margin="0,0,8,0">
+                                        <Border Background="#38000000" BorderBrush="#1CFFFFFF" BorderThickness="1" CornerRadius="8" Padding="11,9">
                                             <StackPanel>
                                                 <TextBlock Text="HVCI / Memory Integrity" FontSize="12" Foreground="#A3A3A3" />
                                                 <TextBlock x:Name="SecHvciText" Text="—" FontSize="14" FontWeight="Bold" Foreground="#EDEDED" Margin="0,4,0,0" />
@@ -1931,7 +1931,7 @@
                                                 <TextBlock x:Name="SecDefenderText" Text="—" FontSize="14" FontWeight="Bold" Foreground="#EDEDED" Margin="0,4,0,0" />
                                             </StackPanel>
                                         </Border>
-                                    </UniformGrid>
+                                    </ui:Tiles>
                                 </StackPanel>
                             </Border>
 
@@ -2767,6 +2767,10 @@
                             <Border x:Name="CardProTelemetry" Style="{StaticResource GlassCard}" Margin="0,0,0,12">
                                 <StackPanel>
                                     <Grid Margin="0,0,0,10">
+                                        <Grid.RowDefinitions>
+                                            <RowDefinition Height="Auto" />
+                                            <RowDefinition Height="Auto" />
+                                        </Grid.RowDefinitions>
                                         <Grid.ColumnDefinitions>
                                             <ColumnDefinition Width="*" />
                                             <ColumnDefinition Width="Auto" />
@@ -2775,14 +2779,14 @@
                                             <TextBlock Style="{StaticResource CardTitle}" Text="Telemetry and HOSTS" />
                                             <TextBlock Text="Privacy toggles are backed up in perf-backup.json (1-Click Restore reverts all). HOSTS edits automatically create a timestamped backup before saving." FontSize="12" Foreground="#A3A3A3" TextWrapping="Wrap" Margin="0,2,0,0" />
                                         </StackPanel>
-                                        <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
-                                            <Button Content="Restore Privacy Defaults" Style="{StaticResource DangerButton}" Height="29" Margin="0,0,6,0" Click="OnRestorePrivacyDefaultsClick" />
-                                            <Button Content="Reload HOSTS" Style="{StaticResource GhostButton}" Height="29" Margin="0,0,6,0" Click="OnReloadHostsClick" />
-                                            <Button Content="Save HOSTS (Auto-Backup)" Style="{StaticResource PrimaryButton}" Height="29" Click="OnSaveHostsClick" />
-                                        </StackPanel>
+                                        <WrapPanel Grid.Row="1" Grid.ColumnSpan="2" Margin="0,10,0,0">
+                                            <Button Content="Restore Privacy Defaults" Style="{StaticResource DangerButton}" Height="29" Margin="0,0,6,6" Click="OnRestorePrivacyDefaultsClick" />
+                                            <Button Content="Reload HOSTS" Style="{StaticResource GhostButton}" Height="29" Margin="0,0,6,6" Click="OnReloadHostsClick" />
+                                            <Button Content="Save HOSTS (Auto-Backup)" Style="{StaticResource PrimaryButton}" Height="29" Margin="0,0,0,6" Click="OnSaveHostsClick" />
+                                        </WrapPanel>
                                     </Grid>
-                                    <UniformGrid Columns="3" Margin="0,0,0,10">
-                                        <Border Background="#38000000" BorderBrush="#1CFFFFFF" BorderThickness="1" CornerRadius="8" Padding="10,8" Margin="0,0,8,0">
+                                    <ui:Tiles Most="3" MinTile="230" Margin="0,0,0,10">
+                                        <Border Background="#38000000" BorderBrush="#1CFFFFFF" BorderThickness="1" CornerRadius="8" Padding="10,8">
                                             <Grid>
                                                 <Grid.ColumnDefinitions>
                                                     <ColumnDefinition Width="*" />
@@ -2795,7 +2799,7 @@
                                                 <Button Grid.Column="1" Content="Toggle" Style="{StaticResource GhostButton}" VerticalAlignment="Center" Click="OnToggleTelemetryClick" />
                                             </Grid>
                                         </Border>
-                                        <Border Background="#38000000" BorderBrush="#1CFFFFFF" BorderThickness="1" CornerRadius="8" Padding="10,8" Margin="0,0,8,0">
+                                        <Border Background="#38000000" BorderBrush="#1CFFFFFF" BorderThickness="1" CornerRadius="8" Padding="10,8">
                                             <Grid>
                                                 <Grid.ColumnDefinitions>
                                                     <ColumnDefinition Width="*" />
@@ -2821,7 +2825,7 @@
                                                 <Button Grid.Column="1" Content="Toggle" Style="{StaticResource GhostButton}" VerticalAlignment="Center" Click="OnToggleDiagTrackClick" />
                                             </Grid>
                                         </Border>
-                                    </UniformGrid>
+                                    </ui:Tiles>
                                     <Grid Margin="0,0,0,6">
                                         <Grid.ColumnDefinitions>
                                             <ColumnDefinition Width="*" />
@@ -3400,8 +3404,8 @@
                     <!-- CUSTOM THEME STUDIO -->
                     <!-- SETTINGS -->
                     <ScrollViewer x:Name="PanelSettings" VerticalScrollBarVisibility="Auto" Visibility="Collapsed">
-                        <UniformGrid Columns="2" Margin="0,0,8,0" VerticalAlignment="Top">
-                            <Border Style="{StaticResource GlassCard}" Padding="22,18,22,6" Margin="0,0,12,0">
+                        <ui:Tiles Most="2" MinTile="330" Gap="12" Margin="0,0,8,0" VerticalAlignment="Top">
+                            <Border Style="{StaticResource GlassCard}" Padding="22,18,22,6">
                                 <StackPanel>
                                     <TextBlock x:Name="LblSetWindow" Text="Background and startup" FontFamily="{DynamicResource HeadFont}" FontSize="19" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,0,0,12" />
                                     <CheckBox x:Name="ChkMinimizeToTray" Content="Keep Running in System Tray" FontSize="14" Checked="OnAutoOptSettingChanged" Unchecked="OnAutoOptSettingChanged" />
@@ -3423,7 +3427,7 @@
                                     </WrapPanel>
                                 </StackPanel>
                             </Border>
-                        </UniformGrid>
+                        </ui:Tiles>
                     </ScrollViewer>
 
                     <ScrollViewer x:Name="PanelThemeStudio" VerticalScrollBarVisibility="Auto" Visibility="Collapsed">
