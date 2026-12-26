@@ -93,6 +93,16 @@ public sealed class HomeStatusTests : IDisposable
         Assert.Equal(columns, Tiles.ColumnsFor(width, count, most, 240, 10));
 
     [Fact]
+    public void The_metal_steps_back_on_a_slow_card_but_not_for_a_single_hitch()
+    {
+        Assert.Equal(MercuryView.Pace.Full, MercuryView.Judge(MercuryView.Pace.Full, [16, 17, 900, 16, 17]));
+        Assert.Equal(MercuryView.Pace.Light, MercuryView.Judge(MercuryView.Pace.Full, [33, 34, 33]));
+        Assert.Equal(MercuryView.Pace.Light, MercuryView.Judge(MercuryView.Pace.Light, [33, 34, 33]));
+        Assert.Equal(MercuryView.Pace.Still, MercuryView.Judge(MercuryView.Pace.Light, [66, 70, 68]));
+        Assert.Equal(MercuryView.Pace.Full, MercuryView.Judge(MercuryView.Pace.Full, []));
+    }
+
+    [Fact]
     public void The_pictures_of_the_metal_are_in_the_program() => WpfHost.Run(() =>
     {
         foreach (var name in new[] { "room.jpg", "nave.jpg", "mercury.png", "f.png", "disk.png", "shield.png", "fan.png", "arrows.png", "hourglass.png" })

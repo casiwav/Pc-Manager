@@ -32,7 +32,6 @@
   <ItemGroup>
     <Using Remove="System.Windows.Forms" />
     <Using Remove="System.Drawing" />
-    <Resource Include="assets/brand-intro.png" />
     <Resource Include="assets/brand-f.ico" />
     <Resource Include="assets/metal/*" />
     <Resource Include="UI/Shaders/*.ps" />
