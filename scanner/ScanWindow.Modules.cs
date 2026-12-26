@@ -39,7 +39,6 @@ public partial class ScanWindow
     private IReadOnlyList<SmartDiskSnapshot>? _lastSmartRef;
     private DateTimeOffset _lastSparklineSampleUtc = DateTimeOffset.MinValue;
 
-    private void OnTopUpdatesClick(object sender, RoutedEventArgs args) => SwitchTab("updateshub");
 
     // =========================================================================
     // EN / TR LANGUAGE SWITCHER & PERSISTENCE (AppSettings — default "en")
@@ -96,26 +95,12 @@ public partial class ScanWindow
         _commandDock?.UpdateLanguage();
         UpdateMiniHudHotkeyText();
         SyncCommandDockToggleUi();
-        UpdateOverviewQuickCards();
         GuidedClean.ApplyLanguage();
         UndoCenter.ApplyLanguage();
         ApplyGuidedLanguage();
-        ChkSimpleView.ToolTip = UiText.Pick(
-            "Uzmanlara yönelik sekmeleri gizler. Hiçbir şey kapanmaz; Ctrl+K ile hepsi yine açılır.",
-            "Hides the tabs meant for experts. Nothing is switched off, and Ctrl+K still opens them all.");
 
-        LangToggleButton.Content = UiText.IsEn ? "EN / TR" : "TR / EN";
+        LangToggleButton.Content = UiText.IsEn ? "EN" : "TR";
         WelcomeSubtitleText.Say("Hoş geldiniz", "Welcome");
-        EmptyStateTitle.Say("Henüz kayıtlı bir tarama bulunmuyor", "No saved scans yet");
-        EmptyStateDesc.Say(
-            "20 yerel Windows teşhis toplayıcısını ve 5 katmanlı dosya sınıflandırmasını çalıştırmak için aşağıdaki Tarama Yap düğmesini kullanabilir veya sol menüden Performans Merkezi, Sistem Sağlığı, Başlangıç Yöneticisi ve Dosya İnceleyici araçlarını hemen kullanabilirsiniz.",
-            "Click Run Scan below to execute all 20 local Windows diagnostic collectors and 5-tier file classification, or use Performance Center, System Health, Startup Manager, and File Inspector right away.");
-        BtnEmptyStartScan.Content = UiText.Pick("Tarama Yap", "Run Scan");
-        BtnEmptyImportJson.Content = UiText.Pick("JSON İçe Aktar", "Import JSON");
-        BtnQuickOverviewScan.Content = UiText.Pick("Hızlı Tarama Başlat", "Start Quick Scan");
-        BtnQuickOverviewRam.Content = UiText.Pick("RAM Temizle", "Clean RAM");
-        BtnQuickOverviewHealth.Content = UiText.Pick("Sistem Sağlığı", "System Health");
-        BtnQuickOverviewAuto.Content = UiText.Pick("Oto-Boost", "Auto-Boost");
         CompactHeaderLabel.Say("YEREL SİSTEM TARAMASI", "LOCAL SYSTEM SCAN");
         CompactRetryButton.Content = UiText.Pick("Tekrar Dene", "Retry");
 
@@ -127,9 +112,7 @@ public partial class ScanWindow
         BtnExportRedacted.Header = UiText.Pick("Maskeli JSON İndir", "Export Redacted JSON");
         BtnImportJson.Header = UiText.Pick("JSON İçe Aktar...", "Import JSON...");
         BtnCheckUpdates.Content = UiText.Pick("Güncelle", "Updates");
-        BtnTopUpdates.Content = UiText.Pick("Güncellemeler", "Updates");
-        BtnTopUpdates.ToolTip = UiText.Pick("Sürücü, Windows ve Winget Güncellemeleri", "Driver, Windows & Winget Updates");
-        LblNavThemeStudio.Say("Tema Stüdyosu", "Theme Studio");
+        LblNavThemeStudio.Say("Ayarlar", "Settings");
         LblThemeStudioTitle.Say("Özel Tema Stüdyosu", "Custom Theme Studio");
         LblThemeStudioSub.Say(
             "Hazır temalardan seçin veya tüm renkleri, cam opaklığını ve arka plan parıltısını canlı olarak özelleştirin.",
@@ -141,40 +124,28 @@ public partial class ScanWindow
         BtnResetDefaultTheme.Content = UiText.Pick("Varsayılan (Carbon)", "Reset Default (Carbon)");
         BtnExportTheme.Content = UiText.Pick("JSON Dışa Aktar", "Export JSON");
         BtnImportTheme.Content = UiText.Pick("JSON İçe Aktar", "Import JSON");
-        BtnHideToTray.Content = UiText.Pick("Tepsi", "Tray");
+        BtnHideToTray.Content = UiText.Pick("Şimdi tepsiye gizle", "Hide to tray now");
+        LblSetWindow.Say("Arka plan ve açılış", "Background and startup");
+        LblSetDesktop.Say("Masaüstünde", "On the desktop");
+        LblSetDesktopNote.Say("Sen çalışırken ya da oynarken masaüstünde duran küçük pencereler.", "Small windows that stay on the desktop while you work or play.");
+        ChkSimpleView.Content = UiText.Pick("Sade görünüm", "Simple view");
+        LblSimpleView.Say(
+            "Uzman Araçları'nı menüden kaldırır. Hiçbir şey kapanmaz; Ctrl+K ile hepsi yine açılır.",
+            "Takes Expert Tools out of the menu. Nothing is switched off, and Ctrl+K still opens them all.");
+        Home.ApplyLanguage();
+        ShowReportWords();
         RescanButton.Content = UiText.Pick("Tarama Yap", "Run Scan");
 
-        SidebarFooterTitle.Text = "FOSHEPTIC PC MANAGER";
-        SidebarFooterInfo.Say("20 Toplayıcı · 5 Katmanlı · %100 Yerel", "20 Collectors · 5-Tier Classifier · Local");
 
-        LblCatScanResults.Say("TARAMA & SONUÇLAR", "SCAN & RESULTS");
-        LblCatDeepDiag.Say("DERİN TEŞHİS", "DEEP DIAGNOSTICS");
-        LblCatHistory.Say("GEÇMİŞ & BAZ", "HISTORY & BASELINE");
-        LblCatSystem.Say("SİSTEM & PERFORMANS", "SYSTEM & PERFORMANCE");
         LblNavOverview.Say("Ana Sayfa", "Home");
         LblNavSecurityHub.Say("Güvenlik", "Security");
-        LblNavCleanHub.Say("Temizlik & Onarım", "Clean & Repair");
+        LblNavCleanHub.Say("Temizlik", "Cleaning");
+        LblNavSpeedHub.Say("Hız", "Speed");
+        LblNavExpertHub.Say("Uzman Araçları", "Expert Tools");
+        LblSearch.Say("Sayfa veya araç bul", "Find a page or tool");
         LblNavUpdatesHub.Say("Güncellemeler", "Updates");
-        LblNavSystemHub.Say("Sistem & Performans", "System & Performance");
-        LblNavFindings.Say("Güvenlik Uyarıları", "Security Alerts");
-        LblNavEvidence.Say("Taranan Öğeler & Arama", "Scanned Items & Search");
-        LblNavThirdParty.Say("3. Parti Yazılımlar", "3rd-Party Software");
-        LblNavUsb.Say("USB & Harici Sürücüler", "USB & External Drives");
-        LblNavIntel.Say("İmza Veritabanı & Kılavuz", "Signature DB & Guide");
-        LblNavHistory.Say("Tarama Geçmişi", "Scan History");
-        LblNavDiff.Say("Tarama Karşılaştır", "Compare Scans");
-        LblNavInspector.Say("Dosya İnceleyici", "File Inspector");
-        LblNavDeepInspect.Say("Derin İnceleme", "Deep Inspect");
+        LblNavSystemHub.Say("Sistem", "System");
 
-        LblNavPerformance.Say("Performans & Temizlik", "Performance & Cleaners");
-        LblNavDeepTweaks.Say("Derin PC Ayarları", "Deep PC Tweaks");
-        LblNavStartup.Say("Başlangıç Yöneticisi", "Startup Manager");
-        LblNavHealth.Say("Sistem Sağlığı", "System Health");
-        LblNavSecurityCenter.Say("Güvenlik & Virüs Merkezi", "Security & Virus Center");
-        LblNavAntiCheat.Say("Sistem Bütünlüğü & Kalıntılar", "System Integrity & Remnants");
-        LblNavStorageRepair.Say("Depolama & Onarım", "Storage & Repair");
-        LblNavNetGameDiag.Say("Ağ, Oyun & Çökme", "Network, Game & Crash");
-        LblNavProSuite.Say("Pro Guard & Araçlar", "Pro Guard & Tools");
 
         LblKpiEvidence.Say("TOPLAM KANIT", "TOTAL EVIDENCE");
         LblKpiIndicators.Say("İNCELE", "TO CHECK");
@@ -182,7 +153,6 @@ public partial class ScanWindow
         LblKpiCollectorsSub.Say("Tam okunan", "Fully read");
         LblKpiDuration.Say("TARAMA SÜRESİ", "SCAN DURATION");
         BtnCopySummary.Content = UiText.Pick("Özeti Kopyala", "Copy Summary");
-        BtnJumpFindings.Content = UiText.Pick("Bulguları İncele", "Review Findings");
         LblTopFindings.Say("ÖNE ÇIKAN ANOMALİ & BULGULAR", "TOP ANOMALIES & FINDINGS");
         LblCollectorMatrix.Say("TOPLAYICI SAĞLIK MATRİSİ (20 KAYNAK)", "COLLECTOR HEALTH MATRIX (20 SOURCES)");
 
@@ -1041,25 +1011,7 @@ public partial class ScanWindow
                 PushSparklineSample(_diskHistory, SparkDisk, AreaDisk, snap.DiskActivePercent ?? 0);
             }
 
-            var freqTag = snap.CpuFrequencyGhz.HasValue
-                ? UiText.Write($" ({snap.CpuFrequencyGhz.Value:0.00} GHz)")
-                : string.Empty;
-            OverviewHealthQuickText.Text =
-                UiText.Write($"CPU {SystemHealthMonitor.FormatPercentInt(snap.CpuUsagePercent)}{freqTag} · RAM {SystemHealthMonitor.FormatPercentInt(snap.RamUsedPercent)} ({snap.RamUsedGb:0.0} GB)");
-
-            PulseCpuText.Text = $"{SystemHealthMonitor.FormatPercentInt(snap.CpuUsagePercent)}{freqTag}";
-            TxtPcMgrCpuBig.Text = SystemHealthMonitor.FormatPercentInt(snap.CpuUsagePercent);
-            WindowAnimations.AnimateProgressBar(PulseCpuBar, snap.CpuUsagePercent);
-            PulseRamText.Text = UiText.Write($"{SystemHealthMonitor.FormatPercentInt(snap.RamUsedPercent)} ({snap.RamUsedGb:0.0} GB)");
-            TxtPcMgrRamBig.Text = SystemHealthMonitor.FormatPercentInt(snap.RamUsedPercent);
-            WindowAnimations.AnimateProgressBar(PulseRamBar, snap.RamUsedPercent);
-            var gpuVal = snap.GpuUsagePercent ?? snap.GpuTempC ?? 0.0;
-            var gpuTempPart = snap.GpuTempC.HasValue ? UiText.Write($"{snap.GpuTempC.Value:0.0} °C") : null;
-            var gpuLoadPart = snap.GpuUsagePercent.HasValue ? SystemHealthMonitor.FormatPercentInt(snap.GpuUsagePercent.Value) : null;
-            var gpuFanPart = snap.GpuFanPercent.HasValue ? $"Fan {snap.GpuFanPercent.Value}%" : null;
-            var gpuParts = new[] { gpuTempPart, gpuLoadPart, gpuFanPart }.Where(p => p is not null).ToArray();
-            PulseGpuText.Text = gpuParts.Length > 0 ? string.Join(" · ", gpuParts) : "—";
-            WindowAnimations.AnimateProgressBar(PulseGpuBar, gpuVal);
+            Home.ShowLive(snap);
 
             if (PanelFanControl.Visibility == Visibility.Visible)
                 RefreshFanControlTelemetryOnly();

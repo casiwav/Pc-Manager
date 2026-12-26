@@ -387,8 +387,9 @@ public partial class GuidedCleanPanel : UserControl
 
     private long SelectedBytes() => _groups.Where(g => g.IsSelected && g.CanSelect).Sum(g => g.Bytes);
 
-    /// <summary>Also used by the card on Home.</summary>
-    internal string LastCleanText()
+    internal DateTimeOffset? LastClean => _history.Load().FirstOrDefault()?.When;
+
+    private string LastCleanText()
     {
         var last = _history.Load().FirstOrDefault();
         if (last is null) return UiText.Pick("Henüz temizlik yapılmadı", "Not cleaned yet");
