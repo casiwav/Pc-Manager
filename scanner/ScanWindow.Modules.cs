@@ -21,7 +21,6 @@ public partial class ScanWindow
 
     private FileInspectionResult? _lastInspection;
     private IReadOnlyList<StartupEntry> _allStartupEntries = [];
-    private DispatcherTimer? _healthTimer;
     private bool _perfLoaded;
     private bool _startupLoaded;
     private bool _healthSampling;
@@ -675,20 +674,10 @@ public partial class ScanWindow
     private async Task RefreshPerformanceAsync()
     {
         _perfLoaded = true;
-        var cfg = _settings.Load();
-        SyncCacheProtectionUi(cfg);
+        // Measuring the caches reads every folder, so it waits until somebody looks at them.
+        _cachesRead = false;
+        if (PanelCaches.Visibility == Visibility.Visible) await RefreshCachesAsync();
         var status = await Task.Run(() => _perf.GetStatus());
-
-        PerfCacheGrid.ItemsSource = status.Caches.Select(c =>
-        {
-            var isProtected = CacheExclusionPolicy.IsExcluded(c.Id, c.Label, null, c.Path, cfg.ProtectGameShaderCaches, cfg.ExcludedCacheEntries);
-            return CacheCategoryVm.From(c, isProtected);
-        }).ToList();
-        var totalBytes = status.Caches.Sum(c => c.Bytes);
-        var totalFiles = status.Caches.Sum(c => c.FileCount);
-        PerfCacheTotalText.Say(
-            $"Temizlenebilir toplam: {ShellHelpers.FormatBytes(totalBytes)} ({totalFiles} dosya)",
-            $"Reclaimable total: {ShellHelpers.FormatBytes(totalBytes)} ({totalFiles} files)");
 
         var activePlan = status.PowerPlans.FirstOrDefault(p => p.IsActive);
         PerfActivePlanText.Text = activePlan is null
@@ -717,6 +706,27 @@ public partial class ScanWindow
             : UiText.Pick(
                 "Güç Planı, Game Mode veya HAGS değiştirilmeden önce mevcut ayarlarınız otomatik olarak yedeklenir.",
                 "Before changing Power Plan, Game Mode, or HAGS, Fosheptic automatically saves a backup so you can revert in 1 click.");
+    }
+
+    private bool _cachesRead;
+
+    private async Task RefreshCachesAsync()
+    {
+        _cachesRead = true;
+        var cfg = _settings.Load();
+        SyncCacheProtectionUi(cfg);
+        var caches = await Task.Run(() => _perf.PreviewCaches());
+
+        PerfCacheGrid.ItemsSource = caches.Select(c =>
+        {
+            var isProtected = CacheExclusionPolicy.IsExcluded(c.Id, c.Label, null, c.Path, cfg.ProtectGameShaderCaches, cfg.ExcludedCacheEntries);
+            return CacheCategoryVm.From(c, isProtected);
+        }).ToList();
+        var totalBytes = caches.Sum(c => c.Bytes);
+        var totalFiles = caches.Sum(c => c.FileCount);
+        PerfCacheTotalText.Say(
+            $"Temizlenebilir toplam: {ShellHelpers.FormatBytes(totalBytes)} ({totalFiles} dosya)",
+            $"Reclaimable total: {ShellHelpers.FormatBytes(totalBytes)} ({totalFiles} files)");
     }
 
     private void OnPerfRefreshClick(object sender, RoutedEventArgs args) => _ = RefreshPerformanceAsync();
@@ -893,17 +903,6 @@ public partial class ScanWindow
             SystemHealthMonitor.StartLiveSampling();
             _liveSamplingActive = true;
         }
-        const int intervalSec = 1;
-        if (_healthTimer is null)
-        {
-            _healthTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(intervalSec) };
-            _healthTimer.Tick += (_, _) => _ = RefreshHealthAsync();
-        }
-        else
-        {
-            _healthTimer.Interval = TimeSpan.FromSeconds(intervalSec);
-        }
-        _healthTimer.Start();
         _ = RefreshHealthAsync();
     }
 
@@ -922,7 +921,6 @@ public partial class ScanWindow
 
     private void StopHealthAutoRefresh()
     {
-        _healthTimer?.Stop();
         if (_subscribedLiveSample)
         {
             SystemHealthMonitor.LiveSampleUpdated -= OnLiveSampleUpdated;
@@ -946,113 +944,25 @@ public partial class ScanWindow
         try
         {
             var snap = await SystemHealthMonitor.CaptureAsync(forceSmartRefresh: forceSmartRefresh);
-            HealthOsText.Text = $"{snap.MachineName}  ·  {snap.OsVersion}";
-            var procLabel = UiText.Pick("İşlem", "Processes");
-            HealthUptimeText.Say(
-                $"Çalışma Süresi: {(int)snap.Uptime.TotalHours} sa {snap.Uptime.Minutes} dk  ·  {procLabel}: {snap.ProcessCount}  ·  Ölçüm: {ShellHelpers.FormatTimestamp(snap.CapturedAt)}",
-                $"Uptime: {(int)snap.Uptime.TotalHours}h {snap.Uptime.Minutes}m  ·  {procLabel}: {snap.ProcessCount}  ·  Sampled: {ShellHelpers.FormatTimestamp(snap.CapturedAt)}");
-
-            HealthCpuPct.Text = SystemHealthMonitor.FormatPercentInt(snap.CpuUsagePercent);
-            HealthCpuFreqText.Text = snap.CpuFrequencyGhz.HasValue
-                ? UiText.Write($"{snap.CpuFrequencyGhz.Value:0.00} GHz")
-                : string.Empty;
-            HealthCpuModel.Text = UiText.Write($"{snap.CpuName} ({snap.LogicalCores} {UiText.Pick("çekirdek", "cores")})");
-
-            HealthRamPct.Text = SystemHealthMonitor.FormatPercentInt(snap.RamUsedPercent);
-            HealthRamDetail.Text = UiText.Write($"{snap.RamUsedGb:0.0} / {snap.RamTotalGb:0.0} GB");
-
-            HealthGpuPct.Text = snap.GpuUsagePercent.HasValue
-                ? UiText.Write($"{SystemHealthMonitor.FormatPercentInt(snap.GpuUsagePercent.Value)} {UiText.Pick("Yük", "Load")}")
-                : string.Empty;
-            HealthGpuTemp.Text = snap.GpuTempC.HasValue
-                ? UiText.Write($"{snap.GpuTempC.Value:0.0} °C")
-                : (snap.GpuUsagePercent.HasValue ? SystemHealthMonitor.FormatPercentInt(snap.GpuUsagePercent.Value) : "—");
-            HealthGpuTemp.Foreground = snap.GpuTempC switch
-            {
-                >= 85 => (Brush)FindResource("StatusDangerFg"),
-                >= 72 => (Brush)FindResource("StatusWarnFg"),
-                not null => (Brush)FindResource("StatusCleanFg"),
-                null => (Brush)FindResource("TextPrimaryBrush")
-            };
-            HealthGpuText.Text = snap.GpuNames.Count > 0 ? string.Join("\n", snap.GpuNames) : "—";
-            var fanLabel = snap.GpuFanPercent.HasValue ? $"Fan {snap.GpuFanPercent.Value}%" : string.Empty;
-            HealthGpuTempNote.Text = !string.IsNullOrWhiteSpace(fanLabel) && !string.IsNullOrWhiteSpace(snap.GpuTempNote)
-                ? $"{fanLabel} · {snap.GpuTempNote}"
-                : (!string.IsNullOrWhiteSpace(fanLabel) ? fanLabel : (snap.GpuTempNote ?? string.Empty));
-
-            var diskPct = snap.DiskActivePercent ?? 0.0;
-            HealthCpuTemp.Text = SystemHealthMonitor.FormatPercentInt(diskPct);
-            HealthDiskTempBadge.Text = snap.PrimaryDiskTempC.HasValue
-                ? $"NVMe {snap.PrimaryDiskTempC.Value.ToString("0", CultureInfo.InvariantCulture)}°C"
-                : (snap.CpuTempC.HasValue ? $"CPU {snap.CpuTempC.Value.ToString("0", CultureInfo.InvariantCulture)}°C" : string.Empty);
-
-            var maxThermal = Math.Max(snap.PrimaryDiskTempC ?? 0.0, snap.CpuTempC ?? 0.0);
-            HealthCpuTemp.Foreground = maxThermal switch
-            {
-                >= 85 => (Brush)FindResource("StatusDangerFg"),
-                >= 70 => (Brush)FindResource("StatusWarnFg"),
-                _ when diskPct >= 85 => (Brush)FindResource("StatusWarnFg"),
-                _ => (Brush)FindResource("StatusCleanFg")
-            };
-
-            HealthCpuTempNote.Text = !string.IsNullOrWhiteSpace(snap.DiskAndThermalSummary)
-                ? snap.DiskAndThermalSummary
-                : (!string.IsNullOrWhiteSpace(snap.CpuTempNote)
-                    ? snap.CpuTempNote
-                    : UiText.Pick(
-                        UiText.Write($"Disk Etkinliği: {diskPct:0.0}% · {snap.ProcessCount} işlem"),
-                        UiText.Write($"Disk Active: {diskPct:0.0}% · {snap.ProcessCount} processes")));
-
             if (snap.SampleSequence != _lastSparklineSeq || _cpuHistory.Count == 0)
             {
                 _lastSparklineSeq = snap.SampleSequence;
-                PushSparklineSample(_cpuHistory, SparkCpu, AreaCpu, snap.CpuUsagePercent);
-                PushSparklineSample(_ramHistory, SparkRam, AreaRam, snap.RamUsedPercent);
-                PushSparklineSample(_gpuHistory, SparkGpu, AreaGpu, snap.GpuUsagePercent ?? (snap.GpuTempC ?? 0));
-                PushSparklineSample(_diskHistory, SparkDisk, AreaDisk, snap.DiskActivePercent ?? 0);
+                Remember(_cpuHistory, snap.CpuUsagePercent);
+                Remember(_ramHistory, snap.RamUsedPercent);
+                Remember(_gpuHistory, snap.GpuUsagePercent ?? (snap.GpuTempC ?? 0));
+                Remember(_diskHistory, snap.DiskActivePercent ?? 0);
             }
 
-            Home.ShowLive(snap);
+            // Only the page that is open is drawn; the other one is brought up to date when it opens.
+            if (PanelOverview.Visibility == Visibility.Visible) Home.ShowLive(snap);
+            if (PanelHealth.Visibility == Visibility.Visible) ShowHealth(snap, forceSmartRefresh);
 
             if (PanelFanControl.Visibility == Visibility.Visible)
                 RefreshFanControlTelemetryOnly();
 
             _trayIcon?.UpdateLiveTooltip(snap.CpuUsagePercent, snap.RamUsedPercent, snap.GpuTempC);
 
-            ApplyBoolPosture(SecSecureBootText, snap.Security.SecureBootEnabled);
-            SecTpmText.Text = snap.Security.TpmPresent == true
-                ? (string.IsNullOrWhiteSpace(snap.Security.TpmVersion) ? UiText.Pick("Etkin", "Present") : $"v{snap.Security.TpmVersion}")
-                : snap.Security.TpmPresent == false
-                    ? UiText.Pick("Yok", "Absent")
-                    : UiText.Pick("Bilinmiyor", "Unknown");
-            SecTpmText.Foreground = snap.Security.TpmPresent == true
-                ? (Brush)FindResource("StatusCleanFg")
-                : snap.Security.TpmPresent == false
-                    ? (Brush)FindResource("StatusWarnFg")
-                    : (Brush)FindResource("TextSecondaryBrush");
-
-            ApplyBoolPosture(SecHvciText, snap.Security.HvciEnabled);
-            if (snap.Security.OtherAntivirus is { } otherAntivirus)
-            {
-                SecDefenderText.Say($"{otherAntivirus} koruyor", $"Managed by {otherAntivirus}");
-                SecDefenderText.Foreground = (Brush)FindResource("TextSecondaryBrush");
-            }
-            else
-            {
-                ApplyBoolPosture(SecDefenderText, snap.Security.DefenderRealTimeEnabled);
-            }
             CheckThermalAlert(snap.CpuTempC, snap.GpuTempC);
-
-            if (forceSmartRefresh || !ReferenceEquals(_lastDisksRef, snap.Disks))
-            {
-                _lastDisksRef = snap.Disks;
-                HealthDisksGrid.ItemsSource = snap.Disks.Select(DiskHealthVm.From).ToList();
-            }
-            if (forceSmartRefresh || !ReferenceEquals(_lastSmartRef, snap.SmartDisks))
-            {
-                _lastSmartRef = snap.SmartDisks;
-                HealthSmartGrid.ItemsSource = snap.SmartDisks.Select(SmartDiskVm.From).ToList();
-            }
         }
         finally
         {
@@ -1069,13 +979,119 @@ public partial class ScanWindow
         }
     }
 
-    private static void PushSparklineSample(Queue<double> history, System.Windows.Shapes.Polyline line, System.Windows.Shapes.Polygon area, double value)
+    private void ShowHealth(SystemHealthSnapshot snap, bool forceSmartRefresh)
     {
-        const int maxSamples = 30;
+        HealthOsText.Text = $"{snap.MachineName}  ·  {snap.OsVersion}";
+        var procLabel = UiText.Pick("İşlem", "Processes");
+        HealthUptimeText.Say(
+            $"Çalışma Süresi: {(int)snap.Uptime.TotalHours} sa {snap.Uptime.Minutes} dk  ·  {procLabel}: {snap.ProcessCount}  ·  Ölçüm: {ShellHelpers.FormatTimestamp(snap.CapturedAt)}",
+            $"Uptime: {(int)snap.Uptime.TotalHours}h {snap.Uptime.Minutes}m  ·  {procLabel}: {snap.ProcessCount}  ·  Sampled: {ShellHelpers.FormatTimestamp(snap.CapturedAt)}");
+
+        HealthCpuPct.Text = SystemHealthMonitor.FormatPercentInt(snap.CpuUsagePercent);
+        HealthCpuFreqText.Text = snap.CpuFrequencyGhz.HasValue
+            ? UiText.Write($"{snap.CpuFrequencyGhz.Value:0.00} GHz")
+            : string.Empty;
+        HealthCpuModel.Text = UiText.Write($"{snap.CpuName} ({snap.LogicalCores} {UiText.Pick("çekirdek", "cores")})");
+
+        HealthRamPct.Text = SystemHealthMonitor.FormatPercentInt(snap.RamUsedPercent);
+        HealthRamDetail.Text = UiText.Write($"{snap.RamUsedGb:0.0} / {snap.RamTotalGb:0.0} GB");
+
+        HealthGpuPct.Text = snap.GpuUsagePercent.HasValue
+            ? UiText.Write($"{SystemHealthMonitor.FormatPercentInt(snap.GpuUsagePercent.Value)} {UiText.Pick("Yük", "Load")}")
+            : string.Empty;
+        HealthGpuTemp.Text = snap.GpuTempC.HasValue
+            ? UiText.Write($"{snap.GpuTempC.Value:0.0} °C")
+            : (snap.GpuUsagePercent.HasValue ? SystemHealthMonitor.FormatPercentInt(snap.GpuUsagePercent.Value) : "—");
+        HealthGpuTemp.Foreground = snap.GpuTempC switch
+        {
+            >= 85 => (Brush)FindResource("StatusDangerFg"),
+            >= 72 => (Brush)FindResource("StatusWarnFg"),
+            not null => (Brush)FindResource("StatusCleanFg"),
+            null => (Brush)FindResource("TextPrimaryBrush")
+        };
+        HealthGpuText.Text = snap.GpuNames.Count > 0 ? string.Join("\n", snap.GpuNames) : "—";
+        var fanLabel = snap.GpuFanPercent.HasValue ? $"Fan {snap.GpuFanPercent.Value}%" : string.Empty;
+        HealthGpuTempNote.Text = !string.IsNullOrWhiteSpace(fanLabel) && !string.IsNullOrWhiteSpace(snap.GpuTempNote)
+            ? $"{fanLabel} · {snap.GpuTempNote}"
+            : (!string.IsNullOrWhiteSpace(fanLabel) ? fanLabel : (snap.GpuTempNote ?? string.Empty));
+
+        var diskPct = snap.DiskActivePercent ?? 0.0;
+        HealthCpuTemp.Text = SystemHealthMonitor.FormatPercentInt(diskPct);
+        HealthDiskTempBadge.Text = snap.PrimaryDiskTempC.HasValue
+            ? $"NVMe {snap.PrimaryDiskTempC.Value.ToString("0", CultureInfo.InvariantCulture)}°C"
+            : (snap.CpuTempC.HasValue ? $"CPU {snap.CpuTempC.Value.ToString("0", CultureInfo.InvariantCulture)}°C" : string.Empty);
+
+        var maxThermal = Math.Max(snap.PrimaryDiskTempC ?? 0.0, snap.CpuTempC ?? 0.0);
+        HealthCpuTemp.Foreground = maxThermal switch
+        {
+            >= 85 => (Brush)FindResource("StatusDangerFg"),
+            >= 70 => (Brush)FindResource("StatusWarnFg"),
+            _ when diskPct >= 85 => (Brush)FindResource("StatusWarnFg"),
+            _ => (Brush)FindResource("StatusCleanFg")
+        };
+
+        HealthCpuTempNote.Text = !string.IsNullOrWhiteSpace(snap.DiskAndThermalSummary)
+            ? snap.DiskAndThermalSummary
+            : (!string.IsNullOrWhiteSpace(snap.CpuTempNote)
+                ? snap.CpuTempNote
+                : UiText.Pick(
+                    UiText.Write($"Disk Etkinliği: {diskPct:0.0}% · {snap.ProcessCount} işlem"),
+                    UiText.Write($"Disk Active: {diskPct:0.0}% · {snap.ProcessCount} processes")));
+
+        DrawSparkline(_cpuHistory, SparkCpu, AreaCpu);
+        DrawSparkline(_ramHistory, SparkRam, AreaRam);
+        DrawSparkline(_gpuHistory, SparkGpu, AreaGpu);
+        DrawSparkline(_diskHistory, SparkDisk, AreaDisk);
+
+        ApplyBoolPosture(SecSecureBootText, snap.Security.SecureBootEnabled);
+        SecTpmText.Text = snap.Security.TpmPresent == true
+            ? (string.IsNullOrWhiteSpace(snap.Security.TpmVersion) ? UiText.Pick("Etkin", "Present") : $"v{snap.Security.TpmVersion}")
+            : snap.Security.TpmPresent == false
+                ? UiText.Pick("Yok", "Absent")
+                : UiText.Pick("Bilinmiyor", "Unknown");
+        SecTpmText.Foreground = snap.Security.TpmPresent == true
+            ? (Brush)FindResource("StatusCleanFg")
+            : snap.Security.TpmPresent == false
+                ? (Brush)FindResource("StatusWarnFg")
+                : (Brush)FindResource("TextSecondaryBrush");
+
+        ApplyBoolPosture(SecHvciText, snap.Security.HvciEnabled);
+        if (snap.Security.OtherAntivirus is { } otherAntivirus)
+        {
+            SecDefenderText.Say($"{otherAntivirus} koruyor", $"Managed by {otherAntivirus}");
+            SecDefenderText.Foreground = (Brush)FindResource("TextSecondaryBrush");
+        }
+        else
+        {
+            ApplyBoolPosture(SecDefenderText, snap.Security.DefenderRealTimeEnabled);
+        }
+
+        if (forceSmartRefresh || !ReferenceEquals(_lastDisksRef, snap.Disks))
+        {
+            _lastDisksRef = snap.Disks;
+            HealthDisksGrid.ItemsSource = snap.Disks.Select(DiskHealthVm.From).ToList();
+        }
+        if (forceSmartRefresh || !ReferenceEquals(_lastSmartRef, snap.SmartDisks))
+        {
+            _lastSmartRef = snap.SmartDisks;
+            HealthSmartGrid.ItemsSource = snap.SmartDisks.Select(SmartDiskVm.From).ToList();
+        }
+    }
+
+    private const int SparklineSamples = 30;
+
+    private static void Remember(Queue<double> history, double value)
+    {
+        if (history.Count >= SparklineSamples) history.Dequeue();
+        history.Enqueue(Math.Clamp(value, 0.0, 100.0));
+    }
+
+    private static void DrawSparkline(Queue<double> history, System.Windows.Shapes.Polyline line, System.Windows.Shapes.Polygon area)
+    {
+        const int maxSamples = SparklineSamples;
+        if (history.Count == 0) return;
         var width = (line.Parent as FrameworkElement)?.ActualWidth is > 20 and var aw ? aw : 220.0;
         var height = (line.Parent as FrameworkElement)?.ActualHeight is > 10 and var ah ? ah : 32.0;
-        if (history.Count >= maxSamples) history.Dequeue();
-        history.Enqueue(Math.Clamp(value, 0.0, 100.0));
 
         var pts = new PointCollection(Math.Max(2, history.Count));
         var areaPts = new PointCollection(Math.Max(4, history.Count + 2));
@@ -1129,11 +1145,6 @@ public partial class ScanWindow
 
     private void OnHealthRefreshClick(object sender, RoutedEventArgs args)
     {
-        if (_healthTimer is not null)
-        {
-            _healthTimer.Stop();
-            _healthTimer.Start();
-        }
         _ = RefreshHealthAsync(forceSmartRefresh: true);
     }
 

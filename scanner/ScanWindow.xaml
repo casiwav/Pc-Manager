@@ -17,7 +17,6 @@
     </shell:WindowChrome.WindowChrome>
     <Window.Resources>
         <BooleanToVisibilityConverter x:Key="BoolToVis" />
-        <local:PercentStringToDoubleConverter x:Key="PctStrConv" />
         <ui:CellText x:Key="CellText" />
     </Window.Resources>
 
@@ -728,7 +727,7 @@
                                 <DataGridTextColumn Header="FINDING" Binding="{Binding Title}" Width="220" FontWeight="SemiBold" />
                                 <DataGridTextColumn Header="SOURCE" Binding="{Binding SourceLabel}" Width="150" Foreground="#A3A3A3" />
                                 <DataGridTextColumn Header="PATH" Binding="{Binding Path}" Width="*" FontFamily="Consolas" Foreground="#A3A3A3" />
-                                <DataGridTextColumn Header="TIMESTAMP" Binding="{Binding ObservedAtText}" Width="150" FontFamily="Consolas" Foreground="#A3A3A3" />
+                                <DataGridTextColumn Header="TIMESTAMP" Binding="{Binding ObservedAtText}" Width="168" FontFamily="Consolas" Foreground="#A3A3A3" />
                             </DataGrid.Columns>
                         </DataGrid>
 
@@ -815,7 +814,7 @@
                         <DataGrid x:Name="EvidenceGrid" Grid.Row="2" Style="{StaticResource DarkDataGrid}"
                                   SelectionMode="Extended" SelectionChanged="OnEvidenceSelectionChanged">
                             <DataGrid.Columns>
-                                <DataGridTemplateColumn Header="CLASSIFICATION" Width="135">
+                                <DataGridTemplateColumn Header="CLASSIFICATION" Width="168">
                                     <DataGridTemplateColumn.CellTemplate>
                                         <DataTemplate>
                                             <Border CornerRadius="5" Padding="6,2" HorizontalAlignment="Left"
@@ -829,7 +828,7 @@
                                 <DataGridTextColumn Header="NAME / TITLE" Binding="{Binding Title}" Width="195" FontWeight="SemiBold" />
                                 <DataGridTextColumn Header="SIGNATURE" Binding="{Binding SignatureLabel}" Width="115" Foreground="#A3A3A3" />
                                 <DataGridTextColumn Header="FULL PATH" Binding="{Binding FullPath}" Width="*" FontFamily="Consolas" Foreground="#A3A3A3" />
-                                <DataGridTextColumn Header="TIME" Binding="{Binding ObservedAtText}" Width="150" FontFamily="Consolas" Foreground="#A3A3A3" />
+                                <DataGridTextColumn Header="TIME" Binding="{Binding ObservedAtText}" Width="168" FontFamily="Consolas" Foreground="#A3A3A3" />
                             </DataGrid.Columns>
                         </DataGrid>
 
@@ -894,7 +893,7 @@
                         <DataGrid x:Name="ThirdPartyGrid" Grid.Row="1" Style="{StaticResource DarkDataGrid}"
                                   SelectionMode="Extended" SelectionChanged="OnThirdPartySelectionChanged">
                             <DataGrid.Columns>
-                                <DataGridTemplateColumn Header="CLASSIFICATION" Width="135">
+                                <DataGridTemplateColumn Header="CLASSIFICATION" Width="168">
                                     <DataGridTemplateColumn.CellTemplate>
                                         <DataTemplate>
                                             <Border CornerRadius="5" Padding="6,2" HorizontalAlignment="Left"
@@ -908,7 +907,7 @@
                                 <DataGridTextColumn Header="PUBLISHER" Binding="{Binding Publisher}" Width="165" Foreground="#D4D4D4" />
                                 <DataGridTextColumn Header="SIGNATURE" Binding="{Binding Signature}" Width="115" Foreground="#A3A3A3" />
                                 <DataGridTextColumn Header="PATH" Binding="{Binding BestPath}" Width="*" FontFamily="Consolas" Foreground="#A3A3A3" />
-                                <DataGridTextColumn Header="LAST SEEN" Binding="{Binding LastObservedText}" Width="155" FontFamily="Consolas" Foreground="#A3A3A3" />
+                                <DataGridTextColumn Header="LAST SEEN" Binding="{Binding LastObservedText}" Width="168" FontFamily="Consolas" Foreground="#A3A3A3" />
                             </DataGrid.Columns>
                         </DataGrid>
 
@@ -1038,7 +1037,7 @@
                                     <DataGridTextColumn Header="FILE / DRIVE" Binding="{Binding NameOrDrive}" Width="200" />
                                     <DataGridTextColumn Header="EXT" Binding="{Binding Extension}" Width="75" FontFamily="Consolas" />
                                     <DataGridTextColumn Header="FULL PATH" Binding="{Binding FullPath}" Width="*" FontFamily="Consolas" Foreground="#A3A3A3" />
-                                    <DataGridTextColumn Header="TIME" Binding="{Binding ObservedAtText}" Width="150" FontFamily="Consolas" Foreground="#A3A3A3" />
+                                    <DataGridTextColumn Header="TIME" Binding="{Binding ObservedAtText}" Width="168" FontFamily="Consolas" Foreground="#A3A3A3" />
                                 </DataGrid.Columns>
                             </DataGrid>
                         </Grid>
@@ -1961,9 +1960,7 @@
                                                                 <ColumnDefinition Width="*" />
                                                                 <ColumnDefinition Width="52" />
                                                             </Grid.ColumnDefinitions>
-                                                            <ProgressBar Grid.Column="0" Minimum="0" Maximum="100" Height="7"
-                                                                         Value="{Binding UsedPercentText, Converter={StaticResource PctStrConv}}"
-                                                                         Foreground="#FFFFFF" Background="#141414" BorderThickness="0" VerticalAlignment="Center" />
+                                                            <ProgressBar Grid.Column="0" Style="{StaticResource GaugeBar}" Value="{Binding UsedPercent, Mode=OneWay}" VerticalAlignment="Center" />
                                                             <TextBlock Grid.Column="1" Text="{Binding UsedPercentText}" FontFamily="Consolas" FontSize="12"
                                                                        Foreground="{Binding UsedFg}" HorizontalAlignment="Right" VerticalAlignment="Center" />
                                                         </Grid>
@@ -2203,7 +2200,7 @@
                                         <DataGridTextColumn Header="PROCESS TREE" Binding="{Binding IndentedName}" Width="270" FontFamily="Consolas" FontWeight="SemiBold" />
                                         <DataGridTextColumn Header="PID" Binding="{Binding Pid}" Width="65" FontFamily="Consolas" />
                                         <DataGridTextColumn Header="PPID" Binding="{Binding ParentPid}" Width="65" FontFamily="Consolas" Foreground="#A3A3A3" />
-                                        <DataGridTemplateColumn Header="CLASSIFICATION" Width="135">
+                                        <DataGridTemplateColumn Header="CLASSIFICATION" Width="168">
                                             <DataGridTemplateColumn.CellTemplate>
                                                 <DataTemplate>
                                                     <Border CornerRadius="5" Padding="6,2" HorizontalAlignment="Left"

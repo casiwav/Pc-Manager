@@ -538,9 +538,11 @@ internal sealed record DiskHealthVm(
     string Format,
     string FreeText,
     string TotalText,
-    string UsedPercentText,
+    double UsedPercent,
     Brush UsedFg)
 {
+    public string UsedPercentText => UiText.Write($"{UsedPercent:0.0}%");
+
     /// <summary>Colour only means something when the drive really is filling up.</summary>
     internal static Brush UsedBrush(double usedPercent) => usedPercent switch
     {
@@ -556,7 +558,7 @@ internal sealed record DiskHealthVm(
             d.DriveFormat,
             UiText.Write($"{d.FreeGb:0.0} GB"),
             UiText.Write($"{d.TotalGb:0.0} GB"),
-            UiText.Write($"{d.UsedPercent:0.0}%"),
+            Math.Clamp(d.UsedPercent, 0, 100),
             UsedBrush(d.UsedPercent));
 }
 

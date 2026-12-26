@@ -38,6 +38,25 @@ public sealed class DisplayFormatTests
             DiskHealthVm.UsedBrush(95).ToString(CultureInfo.InvariantCulture));
     }
 
+    [Theory]
+    [InlineData("tr", "46,2%")]
+    [InlineData("en", "46.2%")]
+    public void Drive_usage_bar_does_not_depend_on_how_the_number_is_written(string language, string text)
+    {
+        var before = UiText.Lang;
+        try
+        {
+            UiText.Lang = language;
+            var row = DiskHealthVm.From(new("C:\\", "", "NTFS", 953.2, 512.8, 46.2));
+            Assert.Equal(text, row.UsedPercentText);
+            Assert.Equal(46.2, row.UsedPercent);
+        }
+        finally
+        {
+            UiText.Lang = before;
+        }
+    }
+
     [Fact]
     public void Publisher_remarks_follow_the_app_language_and_names_stay()
     {

@@ -976,4 +976,23 @@
         </Setter>
     </Style>
 
+    <!-- A thin metal bar for a value from 0 to 100. -->
+    <Style x:Key="GaugeBar" TargetType="ProgressBar">
+        <Setter Property="Maximum" Value="100" />
+        <Setter Property="Height" Value="6" />
+        <Setter Property="Focusable" Value="False" />
+        <Setter Property="Foreground" Value="{DynamicResource ChromeBrush}" />
+        <Setter Property="Background" Value="{DynamicResource BgSelectedBrush}" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="ProgressBar">
+                    <Grid>
+                        <Border x:Name="PART_Track" Background="{TemplateBinding Background}" CornerRadius="3" />
+                        <Border x:Name="PART_Indicator" HorizontalAlignment="Left" Background="{TemplateBinding Foreground}" CornerRadius="3" />
+                    </Grid>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
 </ResourceDictionary>

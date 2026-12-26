@@ -1507,20 +1507,3 @@ public partial class ScanWindow
         Application.Current.Shutdown();
     }
 }
-
-public sealed class PercentStringToDoubleConverter : System.Windows.Data.IValueConverter
-{
-    public object Convert(object value, Type targetType, object parameter, System.Globalization.CultureInfo culture)
-    {
-        if (value is string s)
-        {
-            var cleaned = s.Replace("%", string.Empty, StringComparison.Ordinal).Trim();
-            if (double.TryParse(cleaned, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var num))
-                return Math.Clamp(num, 0.0, 100.0);
-        }
-        return 0.0;
-    }
-
-    public object ConvertBack(object value, Type targetType, object parameter, System.Globalization.CultureInfo culture)
-        => System.Windows.Data.Binding.DoNothing;
-}
