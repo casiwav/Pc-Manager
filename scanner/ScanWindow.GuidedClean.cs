@@ -18,6 +18,9 @@ public partial class ScanWindow
         Home.Asked += OnHomeAsked;
         PanelOverview.SizeChanged += (_, args) => Home.Fit(args.NewSize.Height);
         Home.HeroSized += SizeBackdrop;
+        // The details of a row never take more than two fifths of the page.
+        PanelFindings.SizeChanged += (_, args) => FindingDetailCard.MaxHeight = Math.Clamp(args.NewSize.Height * .4, 130, 260);
+        PanelEvidence.SizeChanged += (_, args) => EvidenceDetailCard.MaxHeight = Math.Clamp(args.NewSize.Height * .4, 130, 260);
     }
 
     private void ApplyGuidedLanguage()
