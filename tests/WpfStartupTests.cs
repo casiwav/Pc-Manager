@@ -45,19 +45,19 @@ public sealed class WpfStartupTests
             UiText.IsTurkish = false;
             window.ApplyLanguage();
             Assert.Equal("Run Scan", ((Button)window.FindName("RescanButton")!).Content);
-            Assert.Equal("SCAN & RESULTS", ((TextBlock)window.FindName("LblCatScanResults")!).Text);
+            Assert.Equal("Security", ((TextBlock)window.FindName("LblNavSecurityHub")!).Text);
             Assert.Equal("SEVERITY", ((DataGrid)window.FindName("FindingsGrid")!).Columns[0].Header);
 
             UiText.IsTurkish = true;
             window.ApplyLanguage();
             Assert.Equal("Tarama Yap", ((Button)window.FindName("RescanButton")!).Content);
-            Assert.Equal("TARAMA & SONUÇLAR", ((TextBlock)window.FindName("LblCatScanResults")!).Text);
+            Assert.Equal("Güvenlik", ((TextBlock)window.FindName("LblNavSecurityHub")!).Text);
             Assert.Equal("SEVİYE", ((DataGrid)window.FindName("FindingsGrid")!).Columns[0].Header);
 
             UiText.IsTurkish = false;
             window.ApplyLanguage();
             Assert.Equal("Run Scan", ((Button)window.FindName("RescanButton")!).Content);
-            Assert.Equal("SCAN & RESULTS", ((TextBlock)window.FindName("LblCatScanResults")!).Text);
+            Assert.Equal("Security", ((TextBlock)window.FindName("LblNavSecurityHub")!).Text);
             Assert.Equal("SEVERITY", ((DataGrid)window.FindName("FindingsGrid")!).Columns[0].Header);
 
             window.Close();

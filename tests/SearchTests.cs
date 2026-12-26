@@ -30,15 +30,15 @@ public sealed class SearchTests
                 UiText.Lang = "tr";
                 window.ApplyLanguage();
                 var pages = window.PageCommands().ToList();
-                var tabs = new[] { "SubNavSecurity", "SubNavClean", "SubNavSystem" }
+                var tabs = new[] { "SubNavSecurity", "SubNavClean", "SubNavSpeed", "SubNavSystem", "SubNavExpert", "SubNavSettings" }
                     .SelectMany(p => ((Panel)window.FindName(p)!).Children.OfType<RadioButton>()).ToList();
 
-                Assert.Equal(tabs.Count + 3, pages.Count);
+                Assert.Equal(tabs.Count + 2, pages.Count);
                 Assert.All(tabs, t => Assert.Contains(pages, p => p.Title == (string)t.Content));
-                Assert.All(pages.Skip(3), p => Assert.NotEmpty(p.Words));
+                Assert.All(pages.Skip(2), p => Assert.NotEmpty(p.Words));
 
-                Assert.Equal("Sistem Bütünlüğü", ScanWindow.FindCommands(pages, "valorant").Single().Title);
-                Assert.Equal("İmza Kılavuzu", ScanWindow.FindCommands(pages, "imza").First().Title);
+                Assert.Equal("Hile Koruması", ScanWindow.FindCommands(pages, "valorant").Single().Title);
+                Assert.Equal("İmzalar", ScanWindow.FindCommands(pages, "imza").First().Title);
                 Assert.Empty(ScanWindow.FindCommands(pages, "zzqq"));
             }
             finally { UiText.Lang = before; window.Close(); }

@@ -169,6 +169,7 @@ public partial class GuidedCleanPanel : UserControl
         _service = service ?? new GuidedCleanService();
         _history = history ?? new CleanHistoryStore();
         InitializeComponent();
+        Relic.Source = MercuryEffect.Picture("disk.png");
         ApplyLanguage();
     }
 

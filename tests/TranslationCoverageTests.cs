@@ -11,7 +11,7 @@ public sealed class TranslationCoverageTests
     /// <summary>Names, commands and words that are written the same way in Turkish.</summary>
     private static readonly HashSet<string> SameInBoth = new(StringComparer.Ordinal)
     {
-        "Fosheptic PC Manager", "FOSHEPTIC PC MANAGER", "Ctrl+K", "Switch Language (English / Türkçe)",
+        "Fosheptic PC Manager", "FOSHEPTIC PC MANAGER", "Ctrl+K", "Ctrl K", "Switch Language (English / Türkçe)",
         "VID / PID", "FORMAT", "MODEL", "PROTO", "PLATFORM", "BUGCHECK",
         "SFC /scannow", "DISM /RestoreHealth", "DISM /AnalyzeComponentStore"
     };

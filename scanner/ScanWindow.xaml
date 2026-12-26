@@ -410,12 +410,12 @@
                         </WrapPanel>
                         <WrapPanel x:Name="SubNavExpert" Visibility="Collapsed">
                             <RadioButton x:Name="SubSecEvidence" Content="All Records" Style="{StaticResource NavTabButton}" GroupName="ExpertSub" IsChecked="True" Checked="OnSubNavChecked" Tag="evidence" />
-                            <RadioButton x:Name="SubSecThirdParty" Content="Installed Software" Style="{StaticResource NavTabButton}" GroupName="ExpertSub" Checked="OnSubNavChecked" Tag="thirdparty" />
+                            <RadioButton x:Name="SubSecThirdParty" Content="Software" Style="{StaticResource NavTabButton}" GroupName="ExpertSub" Checked="OnSubNavChecked" Tag="thirdparty" />
                             <RadioButton x:Name="SubSecUsb" Content="USB" Style="{StaticResource NavTabButton}" GroupName="ExpertSub" Checked="OnSubNavChecked" Tag="usb" />
                             <RadioButton x:Name="SubSecIntegrity" Content="Anti-Cheat" Style="{StaticResource NavTabButton}" GroupName="ExpertSub" Checked="OnSubNavChecked" Tag="anticheat" />
                             <RadioButton x:Name="SubSecDeepInspect" Content="Deep Inspect" Style="{StaticResource NavTabButton}" GroupName="ExpertSub" Checked="OnSubNavChecked" Tag="deepinspect" />
                             <RadioButton x:Name="SubCleanTweaks" Content="Tweaks" Style="{StaticResource NavTabButton}" GroupName="ExpertSub" Checked="OnSubNavChecked" Tag="deeptweaks" />
-                            <RadioButton x:Name="SubSysNetDiag" Content="Crashes &amp; DNS" Style="{StaticResource NavTabButton}" GroupName="ExpertSub" Checked="OnSubNavChecked" Tag="netgamediag" />
+                            <RadioButton x:Name="SubSysNetDiag" Content="Crashes" Style="{StaticResource NavTabButton}" GroupName="ExpertSub" Checked="OnSubNavChecked" Tag="netgamediag" />
                             <RadioButton x:Name="SubSysHistory" Content="History" Style="{StaticResource NavTabButton}" GroupName="ExpertSub" Checked="OnSubNavChecked" Tag="history" />
                             <RadioButton x:Name="SubSysDiff" Content="Compare" Style="{StaticResource NavTabButton}" GroupName="ExpertSub" Checked="OnSubNavChecked" Tag="diff" />
                             <RadioButton x:Name="SubSecIntel" Content="Signatures" Style="{StaticResource NavTabButton}" GroupName="ExpertSub" Checked="OnSubNavChecked" Tag="intel" />
@@ -646,7 +646,7 @@
                                                                 </Border>
                                                             </Grid>
                                                             <TextBlock Grid.Row="1" Margin="0,5,0,0" FontSize="12" Foreground="#A3A3A3">
-                                                                <Run Text="Records: " />
+                                                                <Run Text="{Binding CountName, Mode=OneWay}" />
                                                                 <Run Text="{Binding Count, Mode=OneWay}" FontFamily="Consolas" Foreground="#D4D4D4" />
                                                             </TextBlock>
                                                         </Grid>
@@ -1485,7 +1485,7 @@
                                         <Button x:Name="BtnAutoCleanRamNow" Grid.Column="1" Content="Clean RAM Now" Style="{StaticResource PrimaryButton}" Height="34" Padding="16,6" VerticalAlignment="Center" Click="OnCleanRamNowClick" />
                                     </Grid>
 
-                                    <UniformGrid Columns="2" Margin="0,0,0,6">
+                                    <UniformGrid Columns="3" Margin="0,0,0,6">
                                         <Border Background="#38000000" BorderBrush="#1CFFFFFF" BorderThickness="1" CornerRadius="8" Padding="12,10" Margin="0,0,8,8">
                                             <StackPanel>
                                                 <Grid>
@@ -2018,10 +2018,10 @@
                                     <ColumnDefinition Width="Auto" />
                                 </Grid.ColumnDefinitions>
                                 <WrapPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,14,0">
-                                    <RadioButton x:Name="SubNetBtn" Content="Live Network" Style="{StaticResource NavTabButton}" GroupName="DeepSub" IsChecked="True" Padding="12,6" Margin="0,0,6,0" Checked="OnDeepSubTabChecked" Tag="net" />
-                                    <RadioButton x:Name="SubDriversBtn" Content="Kernel Drivers &amp; BYOVD" Style="{StaticResource NavTabButton}" GroupName="DeepSub" Padding="12,6" Margin="0,0,6,0" Checked="OnDeepSubTabChecked" Tag="drivers" />
-                                    <RadioButton x:Name="SubMemBtn" Content="Memory Anomalies" Style="{StaticResource NavTabButton}" GroupName="DeepSub" Padding="12,6" Margin="0,0,6,0" Checked="OnDeepSubTabChecked" Tag="memory" />
-                                    <RadioButton x:Name="SubProcBtn" Content="Process Tree &amp; File-Lock" Style="{StaticResource NavTabButton}" GroupName="DeepSub" Padding="12,6" Checked="OnDeepSubTabChecked" Tag="proctree" />
+                                    <RadioButton x:Name="SubNetBtn" Content="Connections" Style="{StaticResource NavTabButton}" GroupName="DeepSub" IsChecked="True" Padding="12,6" Margin="0,0,6,0" Checked="OnDeepSubTabChecked" Tag="net" />
+                                    <RadioButton x:Name="SubDriversBtn" Content="Drivers" Style="{StaticResource NavTabButton}" GroupName="DeepSub" Padding="12,6" Margin="0,0,6,0" Checked="OnDeepSubTabChecked" Tag="drivers" />
+                                    <RadioButton x:Name="SubMemBtn" Content="Memory" Style="{StaticResource NavTabButton}" GroupName="DeepSub" Padding="12,6" Margin="0,0,6,0" Checked="OnDeepSubTabChecked" Tag="memory" />
+                                    <RadioButton x:Name="SubProcBtn" Content="Processes" Style="{StaticResource NavTabButton}" GroupName="DeepSub" Padding="12,6" Checked="OnDeepSubTabChecked" Tag="proctree" />
                                 </WrapPanel>
                                 <TextBlock x:Name="DeepInspectStatusText" Grid.Column="1" Text="100% passive local inspection" FontSize="12" Foreground="#A3A3A3" VerticalAlignment="Center" />
                             </Grid>
@@ -2259,7 +2259,7 @@
                                     <ColumnDefinition Width="Auto" />
                                 </Grid.ColumnDefinitions>
                                 <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,16,0">
-                                    <TextBlock Style="{StaticResource CardTitle}" Text="SAFE, 100% REVERSIBLE DEEP PC OPTIMIZATION SUITE" />
+                                    <TextBlock Style="{StaticResource CardTitle}" Text="Every tweak can be undone" />
                                     <TextBlock x:Name="DeepTweaksStatusText" Text="Every tweak snapshots its exact prior value to deep-tweaks-backup.json. Never touches Defender, Windows Update, Audio, Bluetooth, Printing, or Pagefile." FontSize="12.5" Foreground="#A3A3A3" TextWrapping="Wrap" Margin="0,2,0,0" />
                                 </StackPanel>
                                 <WrapPanel Grid.Column="1" VerticalAlignment="Center">
@@ -2336,9 +2336,9 @@
                                 <StackPanel>
                                     <TextBlock Style="{StaticResource CardTitle}" Text="Scan with Windows Defender" Margin="0,0,0,8" />
                                     <WrapPanel Margin="0,0,0,10">
-                                        <Button x:Name="BtnDefenderUpdate" Content="Update Signatures" Style="{StaticResource PrimaryButton}" Height="30" Margin="0,0,8,6" Click="OnDefenderUpdateClick" />
-                                        <Button x:Name="BtnDefenderQuick" Content="Quick Scan" Style="{StaticResource GhostButton}" Height="30" Margin="0,0,8,6" Click="OnDefenderQuickScanClick" />
+                                        <Button x:Name="BtnDefenderQuick" Content="Quick Scan" Style="{StaticResource PrimaryButton}" Height="30" Margin="0,0,8,6" Click="OnDefenderQuickScanClick" />
                                         <Button x:Name="BtnDefenderFull" Content="Full Scan" Style="{StaticResource GhostButton}" Height="30" Margin="0,0,8,6" Click="OnDefenderFullScanClick" />
+                                        <Button x:Name="BtnDefenderUpdate" Content="Update Signatures" Style="{StaticResource GhostButton}" Height="30" Margin="0,0,8,6" Click="OnDefenderUpdateClick" />
                                         <Button x:Name="BtnDefenderCustom" Content="Custom Folder Scan..." Style="{StaticResource GhostButton}" Height="30" Margin="0,0,8,6" Click="OnDefenderCustomScanClick" />
                                         <Button x:Name="BtnDefenderExclRefresh" Content="Refresh Exclusions" Style="{StaticResource GhostButton}" Height="30" Margin="0,0,8,6" Click="OnDefenderRefreshExclusionsClick" />
                                         <Button x:Name="BtnDefenderExclRemove" Content="Remove Selected Exclusion" Style="{StaticResource DangerButton}" Height="30" Margin="0,0,0,6" Click="OnDefenderRemoveExclusionClick" />
@@ -2360,7 +2360,7 @@
                                 <StackPanel>
                                     <TextBlock Style="{StaticResource CardTitle}" Text="Hidden startup and hijacks" Margin="0,0,0,8" TextWrapping="Wrap" />
                                     <WrapPanel Margin="0,0,0,10">
-                                        <Button x:Name="BtnPersistScan" Content="Run Persistence Audit" Style="{StaticResource PrimaryButton}" Height="30" Margin="0,0,8,6" Click="OnPersistenceAuditClick" />
+                                        <Button x:Name="BtnPersistScan" Content="Look for Hidden Startup" Style="{StaticResource PrimaryButton}" Height="30" Margin="0,0,8,6" Click="OnPersistenceAuditClick" />
                                         <Button x:Name="BtnPersistRestoreDefaults" Content="Restore Winlogon &amp; AppInit Defaults" Style="{StaticResource GhostButton}" Height="30" Margin="0,0,8,6" Click="OnPersistenceRestoreDefaultsClick" />
                                         <Button x:Name="BtnPersistCleanIfeo" Content="Clean Selected IFEO" Style="{StaticResource DangerButton}" Height="30" Margin="0,0,8,6" Click="OnPersistenceCleanIfeoClick" />
                                         <Button x:Name="BtnPersistCleanWmi" Content="Clean Selected WMI" Style="{StaticResource DangerButton}" Margin="0,0,8,6" Click="OnPersistenceCleanWmiClick" />
@@ -2419,7 +2419,7 @@
                             <!-- 1. System Integrity Readiness Checklist -->
                             <Border Style="{StaticResource GlassCard}" Margin="0,0,0,12" Padding="16,14">
                                 <StackPanel>
-                                    <TextBlock Text="Are my games' anti-cheats happy with this PC?" FontSize="12" FontWeight="SemiBold" Foreground="#A3A3A3" Margin="0,0,0,8" />
+                                    <TextBlock Style="{StaticResource CardTitle}" Text="Are my games' anti-cheats happy with this PC?" Margin="0,0,0,8" />
                                     <WrapPanel Margin="0,0,0,10">
                                         <Button x:Name="BtnAcRunAudit" Content="Check This PC" Style="{StaticResource PrimaryButton}" Height="30" Margin="0,0,8,6" Click="OnAcRunAuditClick" />
                                         <Button x:Name="BtnAcSafeRestoreBcd" Content="Reset Boot Settings" Style="{StaticResource GhostButton}" Height="30" Margin="0,0,8,6" Click="OnAcSafeRestoreBcdClick" />
@@ -2501,7 +2501,7 @@
                             <!-- 0. Windows Update Remnants & Full System Corruption Repair -->
                             <Border x:Name="CardStorageUpdateRemnants" Style="{StaticResource GlassCard}" Margin="0,0,0,14" Padding="18,16">
                                 <StackPanel>
-                                    <TextBlock Style="{StaticResource CardTitle}" Text="Windows Update Cleanup &amp; System Repair" Margin="0,0,0,2" />
+                                    <TextBlock Style="{StaticResource CardTitle}" Text="Repair Windows" Margin="0,0,0,2" />
                                     <TextBlock Text="Safely remove old Windows Update files and repair corrupted system files." FontSize="12.5" Foreground="#A3A3A3" Margin="0,0,0,10" TextWrapping="Wrap" />
                                     <WrapPanel Margin="0,0,0,8">
                                         <Button x:Name="BtnScanUpdateRemnants" Content="Scan Update Remnants" Style="{StaticResource PrimaryButton}" Height="30" Margin="0,0,8,6" Click="OnScanUpdateRemnantsClick" />
@@ -2525,7 +2525,7 @@
                             <!-- 1. Disk & Large File Analyzer + Duplicate File Finder -->
                             <Border x:Name="CardStorageDisk" Style="{StaticResource GlassCard}" Margin="0,0,0,14" Padding="18,16">
                                 <StackPanel>
-                                    <TextBlock Style="{StaticResource CardTitle}" Text="Disk Space &amp; Duplicate Files" Margin="0,0,0,2" />
+                                    <TextBlock Style="{StaticResource CardTitle}" Text="What takes up space on the disk?" Margin="0,0,0,2" />
                                     <TextBlock Text="Find large folders, oversized files, and duplicate copies to reclaim disk space." FontSize="12.5" Foreground="#A3A3A3" Margin="0,0,0,10" TextWrapping="Wrap" />
                                     <Grid Margin="0,0,0,8">
                                         <Grid.ColumnDefinitions>
@@ -2589,7 +2589,7 @@
                             <!-- 2. Deep System Cleaner, Windows Repair & Restore Points -->
                             <Border x:Name="CardStorageDeepRepair" Style="{StaticResource GlassCard}" Margin="0,0,0,14" Padding="18,16">
                                 <StackPanel>
-                                    <TextBlock Style="{StaticResource CardTitle}" Text="Deep Cleaner &amp; Restore Points" Margin="0,0,0,2" />
+                                    <TextBlock Style="{StaticResource CardTitle}" Text="System tools and restore points" Margin="0,0,0,2" />
                                     <TextBlock Text="Clean shader and system caches, run SFC/DISM tools, and manage Windows Restore Points." FontSize="12.5" Foreground="#A3A3A3" Margin="0,0,0,10" TextWrapping="Wrap" />
                                     <WrapPanel Margin="0,0,0,8">
                                         <Button x:Name="BtnDeepCleanPreview" Content="Preview Clean Targets" Style="{StaticResource PrimaryButton}" Height="30" Margin="0,0,8,6" Click="OnDeepCleanPreviewClick" />
@@ -2701,7 +2701,7 @@
                                 <StackPanel>
                                     <TextBlock Style="{StaticResource CardTitle}" Text="Blue screens, hardware and drivers" Margin="0,0,0,8" />
                                     <WrapPanel Margin="0,0,0,8">
-                                        <Button x:Name="BtnAnalyzeBsod" Content="Analyze BSOD &amp; Crashes" Style="{StaticResource PrimaryButton}" Height="30" Margin="0,0,8,6" Click="OnAnalyzeBsodClick" />
+                                        <Button x:Name="BtnAnalyzeBsod" Content="Look at Crashes" Style="{StaticResource PrimaryButton}" Height="30" Margin="0,0,8,6" Click="OnAnalyzeBsodClick" />
                                         <Button x:Name="BtnLoadHwDrivers" Content="Load Hardware &amp; Drivers" Style="{StaticResource GhostButton}" Height="30" Margin="0,0,8,6" Click="OnLoadHardwareDriversClick" />
                                         <Button x:Name="BtnExportDrivers" Content="Export 3rd-Party Drivers..." Style="{StaticResource GhostButton}" Height="30" Margin="0,0,0,6" Click="OnExportDriversClick" />
                                     </WrapPanel>
@@ -2846,10 +2846,10 @@
                             <!-- 1. Startup & Hosts Guard -->
                             <Border x:Name="CardProStartupGuard" Style="{StaticResource GlassCard}" Margin="0,0,0,14" Padding="18,16">
                                 <StackPanel>
-                                    <TextBlock Style="{StaticResource CardTitle}" Text="Startup &amp; HOSTS Guard" Margin="0,0,0,2" />
+                                    <TextBlock Style="{StaticResource CardTitle}" Text="Has anything changed at startup or in HOSTS?" Margin="0,0,0,2" />
                                     <TextBlock Text="Monitor unauthorized startup entries or HOSTS file changes and restore backups in 1 click." FontSize="12.5" Foreground="#A3A3A3" Margin="0,0,0,10" TextWrapping="Wrap" />
                                     <WrapPanel Margin="0,0,0,8">
-                                        <Button x:Name="BtnGuardCapture" Content="Capture Baseline" Style="{StaticResource PrimaryButton}" Height="30" Margin="0,0,8,6" Click="OnGuardCaptureClick" />
+                                        <Button x:Name="BtnGuardCapture" Content="Remember How It Is Now" Style="{StaticResource PrimaryButton}" Height="30" Margin="0,0,8,6" Click="OnGuardCaptureClick" />
                                         <Button x:Name="BtnGuardCheck" Content="Check Changes" Style="{StaticResource GhostButton}" Height="30" Margin="0,0,8,6" Click="OnGuardCheckClick" />
                                         <Button x:Name="BtnGuardBlockSelected" Content="Block Selected Startup" Style="{StaticResource DangerButton}" Height="30" Margin="0,0,8,6" Click="OnGuardBlockSelectedClick" />
                                         <Button x:Name="BtnGuardRestoreHosts" Content="Restore HOSTS Backup" Style="{StaticResource GhostButton}" Height="30" Margin="0,0,0,6" Click="OnGuardRestoreHostsClick" />
@@ -2868,7 +2868,7 @@
                             <!-- 2. 1-Click Firewall Blocker -->
                             <Border x:Name="CardProFirewall" Style="{StaticResource GlassCard}" Margin="0,0,0,14" Padding="18,16">
                                 <StackPanel>
-                                    <TextBlock Style="{StaticResource CardTitle}" Text="1-Click Firewall Blocker" Margin="0,0,0,2" />
+                                    <TextBlock Style="{StaticResource CardTitle}" Text="Cut a program off the internet" Margin="0,0,0,2" />
                                     <TextBlock Text="Block or unblock internet access for any application via Windows Firewall." FontSize="12.5" Foreground="#A3A3A3" Margin="0,0,0,10" TextWrapping="Wrap" />
                                     <Grid Margin="0,0,0,8">
                                         <Grid.ColumnDefinitions>
@@ -2897,7 +2897,7 @@
                             <!-- 3. Camera & Mic Privacy Monitor + Browser Extensions -->
                             <Border x:Name="CardProCamMic" Style="{StaticResource GlassCard}" Margin="0,0,0,14" Padding="18,16">
                                 <StackPanel>
-                                    <TextBlock Style="{StaticResource CardTitle}" Text="Camera, Mic &amp; Browser Extensions" Margin="0,0,0,2" />
+                                    <TextBlock Style="{StaticResource CardTitle}" Text="Camera, microphone and extensions" Margin="0,0,0,2" />
                                     <TextBlock Text="See which apps access your camera or microphone and audit Chrome, Edge, and Brave extensions." FontSize="12.5" Foreground="#A3A3A3" Margin="0,0,0,10" TextWrapping="Wrap" />
                                     <WrapPanel Margin="0,0,0,8">
                                         <Button x:Name="BtnRefreshCamMic" Content="Refresh Camera &amp; Mic" Style="{StaticResource PrimaryButton}" Height="30" Margin="0,0,12,6" Click="OnRefreshCamMicClick" />
@@ -2949,7 +2949,7 @@
                             <!-- 4. Windows Privacy & Telemetry Shield + USB Shield + Thermal Alert -->
                             <Border x:Name="CardProPrivacyUsb" Style="{StaticResource GlassCard}" Margin="0,0,0,14" Padding="18,16">
                                 <StackPanel>
-                                    <TextBlock Style="{StaticResource CardTitle}" Text="Privacy Shield, USB Scan &amp; Thermal Alert" Margin="0,0,0,2" />
+                                    <TextBlock Style="{StaticResource CardTitle}" Text="Privacy shield, USB scan and heat warning" Margin="0,0,0,2" />
                                     <TextBlock Text="Disable Windows telemetry, scan USB drives for hidden threats, and toggle 85°C thermal alerts." FontSize="12.5" Foreground="#A3A3A3" Margin="0,0,0,10" TextWrapping="Wrap" />
                                     <WrapPanel Margin="0,0,0,8">
                                         <CheckBox x:Name="ChkPrivTelemetry" Content="Disable Telemetry" Foreground="#EDEDED" Margin="0,0,14,6" />
@@ -2978,7 +2978,7 @@
                             <!-- 5. Revo-Style Uninstaller & Leftover Cleaner -->
                             <Border x:Name="CardProUninstaller" Style="{StaticResource GlassCard}" Margin="0,0,0,14" Padding="18,16">
                                 <StackPanel>
-                                    <TextBlock Style="{StaticResource CardTitle}" Text="App Uninstaller &amp; Leftover Cleaner" Margin="0,0,0,2" />
+                                    <TextBlock Style="{StaticResource CardTitle}" Text="Remove a program with everything it left" Margin="0,0,0,2" />
                                     <TextBlock Text="Uninstall programs and safely move leftover AppData or ProgramData folders to the Recycle Bin." FontSize="12.5" Foreground="#A3A3A3" Margin="0,0,0,10" TextWrapping="Wrap" />
                                     <WrapPanel Margin="0,0,0,8">
                                         <Button x:Name="BtnLoadInstalledApps" Content="Refresh List" Style="{StaticResource PrimaryButton}" Height="30" Margin="0,0,8,6" Click="OnLoadInstalledAppsClick" />
@@ -3011,15 +3011,15 @@
                             <!-- 3. UWP/Appx Bloatware, Scheduled Tasks & Context Menu -->
                             <Border x:Name="CardStorageBloatware" Style="{StaticResource GlassCard}" Margin="0,0,0,14" Padding="18,16">
                                 <StackPanel>
-                                    <TextBlock Style="{StaticResource CardTitle}" Text="Windows Apps, Tasks &amp; Context Menu" Margin="0,0,0,2" />
+                                    <TextBlock Style="{StaticResource CardTitle}" Text="Store apps, tasks and right-click menu" Margin="0,0,0,2" />
                                     <TextBlock Text="Safely remove unused Microsoft Store apps and manage scheduled tasks or right-click menu entries." FontSize="12.5" Foreground="#A3A3A3" Margin="0,0,0,10" TextWrapping="Wrap" />
                                     <WrapPanel Margin="0,0,0,8">
-                                        <Button x:Name="BtnLoadAppx" Content="Load Appx Packages" Style="{StaticResource PrimaryButton}" Height="30" Margin="0,0,8,6" Click="OnLoadAppxClick" />
+                                        <Button x:Name="BtnLoadAppx" Content="Store Apps" Style="{StaticResource PrimaryButton}" Height="30" Margin="0,0,8,6" Click="OnLoadAppxClick" />
                                         <Button x:Name="BtnRemoveAppx" Content="Remove Selected Appx" Style="{StaticResource DangerButton}" Height="30" Margin="0,0,12,6" Click="OnRemoveAppxClick" />
                                         <CheckBox x:Name="ChkShowProtectedAppx" Content="Show protected Windows system packages" IsChecked="False" Foreground="#EDEDED" VerticalAlignment="Center" Margin="0,0,16,6" Checked="OnShowProtectedAppxChanged" Unchecked="OnShowProtectedAppxChanged" />
-                                        <Button x:Name="BtnLoadTasks" Content="Load Scheduled Tasks" Style="{StaticResource GhostButton}" Height="30" Margin="0,0,8,6" Click="OnLoadScheduledTasksClick" />
+                                        <Button x:Name="BtnLoadTasks" Content="Scheduled Tasks" Style="{StaticResource GhostButton}" Height="30" Margin="0,0,8,6" Click="OnLoadScheduledTasksClick" />
                                         <Button x:Name="BtnToggleTask" Content="Toggle Selected Task" Style="{StaticResource GhostButton}" Height="30" Margin="0,0,16,6" Click="OnToggleScheduledTaskClick" />
-                                        <Button x:Name="BtnLoadContextMenu" Content="Load Context Menu" Style="{StaticResource GhostButton}" Height="30" Margin="0,0,8,6" Click="OnLoadContextMenuClick" />
+                                        <Button x:Name="BtnLoadContextMenu" Content="Right-Click Menu" Style="{StaticResource GhostButton}" Height="30" Margin="0,0,8,6" Click="OnLoadContextMenuClick" />
                                         <Button x:Name="BtnToggleContextMenu" Content="Toggle Selected Extension" Style="{StaticResource GhostButton}" Height="30" Margin="0,0,0,6" Click="OnToggleContextMenuClick" />
                                     </WrapPanel>
                                     <TextBlock x:Name="BloatwareStatusText" Text="Ready." FontSize="12.5" Foreground="#D4D4D4" TextWrapping="Wrap" Margin="0,0,0,8" />
@@ -3096,7 +3096,7 @@
                             <!-- 7A. Game Server Live Ping & LAN Scanner -->
                             <Border x:Name="CardProNetTools" Style="{StaticResource GlassCard}" Margin="0,0,0,14" Padding="18,16">
                                 <StackPanel>
-                                    <TextBlock Style="{StaticResource CardTitle}" Text="Game Server Ping &amp; LAN Scanner" Margin="0,0,0,2" />
+                                    <TextBlock Style="{StaticResource CardTitle}" Text="Game ping and devices on your network" Margin="0,0,0,2" />
                                     <TextBlock Text="Measures ping to the five closest Counter-Strike 2 regions and lists the devices on your local network. Riot servers do not answer ping, so Valorant cannot be measured." FontSize="12.5" Foreground="#A3A3A3" Margin="0,0,0,10" TextWrapping="Wrap" />
                                     <WrapPanel Margin="0,0,0,8">
                                         <Button x:Name="BtnRunGamePing" Content="Run Game Ping" Style="{StaticResource PrimaryButton}" Margin="0,0,8,6" Click="OnRunGamePingClick" />
@@ -3126,7 +3126,7 @@
                             <!-- 7B. Boot Time Analyzer, Disk Speed Benchmark & Pre-Format Backup -->
                             <Border x:Name="CardProBootBench" Style="{StaticResource GlassCard}" Margin="0,0,0,14" Padding="18,16">
                                 <StackPanel>
-                                    <TextBlock Style="{StaticResource CardTitle}" Text="Boot Time, Disk Speed &amp; Pre-Format Backup" Margin="0,0,0,2" />
+                                    <TextBlock Style="{StaticResource CardTitle}" Text="Boot time, disk speed and backup" Margin="0,0,0,2" />
                                     <TextBlock Text="Check Windows boot duration, benchmark sequential disk read/write speeds, and export a pre-format backup." FontSize="12.5" Foreground="#A3A3A3" Margin="0,0,0,10" TextWrapping="Wrap" />
                                     <WrapPanel Margin="0,0,0,8">
                                         <Button x:Name="BtnAnalyzeBoot" Content="Analyze Boot Time" Style="{StaticResource PrimaryButton}" Margin="0,0,8,6" Click="OnAnalyzeBootClick" />
@@ -3153,7 +3153,7 @@
                             <!-- 1. Driver Check -->
                             <Border x:Name="UpdatesDriversCard" Style="{StaticResource GlassCard}" Margin="0,0,0,14" Padding="18,16" Visibility="Visible">
                                 <StackPanel>
-                                    <TextBlock Style="{StaticResource CardTitle}" Text="Driver Update Checker" Margin="0,0,0,2" />
+                                    <TextBlock Style="{StaticResource CardTitle}" Text="How old are your drivers?" Margin="0,0,0,2" />
                                     <TextBlock Text="Inspect driver dates and open official manufacturer download pages safely." FontSize="12.5" Foreground="#A3A3A3" Margin="0,0,0,10" TextWrapping="Wrap" />
                                     <WrapPanel Margin="0,0,0,8">
                                         <Button x:Name="BtnScanDriversUpd" Content="Scan Installed Drivers" Style="{StaticResource PrimaryButton}" Margin="0,0,8,6" Click="OnScanDriverUpdatesClick" />
@@ -3435,7 +3435,7 @@
                                         <ColumnDefinition Width="Auto" />
                                     </Grid.ColumnDefinitions>
                                     <StackPanel Grid.Column="0">
-                                        <TextBlock x:Name="LblThemeStudioTitle" Text="Custom Theme Studio" FontSize="15" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" />
+                                        <TextBlock x:Name="LblThemeStudioTitle" Text="Your own look" FontSize="15" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" />
                                         <TextBlock x:Name="LblThemeStudioSub" Text="Choose a curated preset or customize every color, glass opacity, and ambient glow in real time."
                                                    FontSize="12.5" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,3,0,0" TextWrapping="Wrap" />
                                     </StackPanel>
