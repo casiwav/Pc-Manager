@@ -533,35 +533,7 @@ internal sealed partial class AppUninstallerAndLeftoverService
             $"The following folders, with everything inside, will be moved to the Recycle Bin:\n\n{list}\n\nThey may contain your settings and saved data. Continue?");
     }
 
-    private static long MeasureDirectorySize(string dirPath)
-    {
-        long total = 0;
-        try
-        {
-            var opts = new System.IO.EnumerationOptions
-            {
-                RecurseSubdirectories = true,
-                IgnoreInaccessible = true,
-                AttributesToSkip = FileAttributes.ReparsePoint
-            };
-            foreach (var file in Directory.EnumerateFiles(dirPath, "*", opts))
-            {
-                try
-                {
-                    total += new FileInfo(file).Length;
-                }
-                catch
-                {
-                    // Ignore unreadable file.
-                }
-            }
-        }
-        catch
-        {
-            // Ignore unreadable directory.
-        }
-        return total;
-    }
+    private static long MeasureDirectorySize(string dirPath) => FolderSize.Measure(dirPath).Bytes;
 
     private static long ParseEstimatedSizeKb(object? value)
     {

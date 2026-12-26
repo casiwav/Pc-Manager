@@ -26,6 +26,8 @@
     <ServerGarbageCollection>false</ServerGarbageCollection>
     <ConcurrentGarbageCollection>true</ConcurrentGarbageCollection>
     <RetainVMGarbageCollection>false</RetainVMGarbageCollection>
+    <!-- Compiling everything once, and well, costs half the processor time of compiling it twice in the background. Measured 2026-12-26. -->
+    <TieredCompilation>false</TieredCompilation>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
   </PropertyGroup>

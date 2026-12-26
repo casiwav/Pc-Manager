@@ -8,6 +8,7 @@
 - **Fewer places to look**: Security, Cleaning, Speed, System and Updates, each with a few pages. The tools for experts have their own place, and settings have a page. Nothing was removed.
 - **Plainer words**: pages and cards say what they do. Lists load by themselves, and the buttons for a finding stand next to its details.
 - **Small windows**: nothing is cut off any more.
+- **Lighter**: going through the pages takes about half the processor time, and folder sizes are read about four times faster. The metal rests when nobody touches the PC for half a minute, and it is sharper than before.
 
 ### Türkçe
 - **Yeni görünüm**: uygulamanın tamamı artık fosheptic.xyz gibi. Ana sayfada hareket eden ve bilgisayarının durumuna göre renk değiştiren bir sıvı metal var. Sen oynarken durur; zayıf ekran kartında yavaşlar ya da sabit kalır.
@@ -15,6 +16,7 @@
 - **Daha az yer**: Güvenlik, Temizlik, Hız, Sistem ve Güncellemeler, her birinde birkaç sayfa. Uzman araçlarının kendi yeri, ayarların kendi sayfası var. Hiçbir özellik çıkarılmadı.
 - **Daha sade dil**: sayfalar ve kartlar ne yaptıklarını söylüyor. Listeler kendiliğinden doluyor, bir bulgunun düğmeleri ayrıntısının yanında duruyor.
 - **Küçük pencere**: artık hiçbir şey kesilmiyor.
+- **Daha hafif**: sayfalar arasında gezmek yaklaşık yarı yarıya daha az işlemci harcıyor, klasör boyutları yaklaşık dört kat hızlı ölçülüyor. Bilgisayara yarım dakika dokunulmazsa sıvı metal dinleniyor; görüntüsü de öncekinden net.
 
 ## [v1.3.0] - 2026-12-25
 

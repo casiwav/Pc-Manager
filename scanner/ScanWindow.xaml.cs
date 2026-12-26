@@ -911,7 +911,8 @@ public partial class ScanWindow : Window
             _ = RefreshFirewallRulesAsync();
         if (tag == "deepinspect")
             OnDeepInspectTabOpened();
-        if (tag is "performance" or "clean-cache" && !_perfLoaded) _ = RefreshPerformanceAsync();
+        if (tag == "performance" && !_perfLoaded) _ = RefreshPerformanceAsync();
+        if (tag == "clean-cache" && !_cachesRead) _ = RefreshCachesAsync();
         if (resolvedTag == "pro-privacy" && !_privacyLoaded) _ = RefreshPrivacyAndHostsAsync();
         FillPage(resolvedTag);
         if (tag == "deeptweaks" && !_deepTweaksLoaded)
