@@ -93,6 +93,30 @@ public sealed class HomeStatusTests : IDisposable
         Assert.Equal(columns, Tiles.ColumnsFor(width, count, most, 240, 10));
 
     [Fact]
+    public void The_metal_rests_when_nobody_is_there_and_wakes_at_once()
+    {
+        Assert.Equal(1, MercuryView.Drowse(1, 1000, .016));
+        Assert.Equal(1, MercuryView.Drowse(1, MercuryView.RestAfter, .016));
+        var awake = 1.0;
+        for (var i = 0; i < 31; i++) awake = MercuryView.Drowse(awake, MercuryView.RestAfter + 1, .1);
+        Assert.Equal(0, awake);
+        for (var i = 0; i < 6; i++) awake = MercuryView.Drowse(awake, 0, .1);
+        Assert.Equal(1, awake);
+    }
+
+    [Fact]
+    public void No_sphere_ever_leaves_the_part_that_is_drawn()
+    {
+        foreach (var splash in new[] { 0.0, 1.0 })
+            for (var t = 0.0; t < 7200; t += .37)
+                for (var i = 0; i < 7; i++)
+                {
+                    var s = MercuryView.Sphere(i, t, splash, new(9, 9), 0);
+                    Assert.True(Math.Abs(s.X) + s.W < MercuryView.Widest, $"sphere {i} at {t}");
+                }
+    }
+
+    [Fact]
     public void The_metal_steps_back_on_a_slow_card_but_not_for_a_single_hitch()
     {
         Assert.Equal(MercuryView.Pace.Full, MercuryView.Judge(MercuryView.Pace.Full, [16, 17, 900, 16, 17]));

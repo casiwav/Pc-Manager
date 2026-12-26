@@ -62,6 +62,7 @@ public partial class ScanWindow
     private void ReloadToolsAfterUndo()
     {
         _perfLoaded = false;
+        _cachesRead = false;
         _privacyLoaded = false;
         _deepTweaksLoaded = false;
         _startupLoaded = false;

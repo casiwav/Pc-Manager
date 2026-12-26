@@ -23,7 +23,6 @@ internal sealed record RamTrimResult(int ProcessesTrimmed, long FreedWorkingSetB
 internal sealed record PerfOperationOutcome(bool Success, string Message);
 internal sealed record PerfActionInfo(string Id, string Title, string WhatItChanges, string Effect, bool SupportsRevert);
 internal sealed record PerfStatusSnapshot(
-    IReadOnlyList<CacheCategoryPreview> Caches,
     IReadOnlyList<PowerPlanInfo> PowerPlans,
     bool? GameModeEnabled,
     bool? HagsEnabled,
@@ -141,7 +140,7 @@ internal sealed partial class PerformanceOptimizer
                 list.Add(new(id, label, desc, path, 0, 0, false));
                 continue;
             }
-            var (bytes, count) = MeasureDirectory(path);
+            var (bytes, count) = FolderSize.Measure(path);
             list.Add(new(id, label, desc, path, bytes, count, true));
         }
         return list;
@@ -511,7 +510,6 @@ internal sealed partial class PerformanceOptimizer
     {
         var backup = ReadBackup();
         return new(
-            PreviewCaches(),
             GetPowerPlans(),
             GetGameModeEnabled(),
             GetHagsEnabled(),
@@ -536,35 +534,6 @@ internal sealed partial class PerformanceOptimizer
         {
             return true;
         }
-    }
-
-    private static (long Bytes, int Count) MeasureDirectory(string dir)
-    {
-        if (IsReparsePoint(dir)) return (0, 0);
-        long total = 0;
-        var count = 0;
-        var opts = new EnumerationOptions
-        {
-            IgnoreInaccessible = true,
-            RecurseSubdirectories = true,
-            AttributesToSkip = FileAttributes.ReparsePoint
-        };
-        try
-        {
-            foreach (var file in Directory.EnumerateFiles(dir, "*", opts))
-            {
-                try
-                {
-                    var fi = new FileInfo(file);
-                    if ((fi.Attributes & FileAttributes.ReparsePoint) != 0) continue;
-                    total += fi.Length;
-                    count++;
-                }
-                catch { }
-            }
-        }
-        catch { }
-        return (total, count);
     }
 
     private static (long Freed, int Deleted, int Skipped) CleanDirectoryContents(
