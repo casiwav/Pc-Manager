@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Security.Cryptography;
 using System.Text.Json;
+using Fosheptic.Scanner.Analysis;
 using Fosheptic.Scanner.UI;
 using Microsoft.Win32;
 
@@ -68,12 +69,30 @@ internal sealed class DefenderAndQuarantineService
     private readonly string _exclusionsBackupDir;
     private readonly string _defenderPlatformRoot;
     private readonly object _vaultLock = new();
+    private readonly IRemovedItemStore? _removed;
+    private readonly Func<string, string, (bool Ok, string Error)> _removeExclusion;
+    private readonly Func<string, string, bool> _exclusionExists;
+    private readonly Action<string> _deleteFile;
+    private readonly Func<string, IReadOnlyList<string>> _holders;
 
     internal DefenderAndQuarantineService(
         string? quarantineRoot = null,
         string? defenderPlatformRoot = null,
-        string? exclusionsBackupDir = null)
+        string? exclusionsBackupDir = null,
+        IRemovedItemStore? removedItems = null,
+        Func<string, string, (bool Ok, string Error)>? removeExclusion = null,
+        Func<string, string, bool>? exclusionExists = null,
+        Action<string>? deleteFile = null,
+        Func<string, IReadOnlyList<string>>? holders = null)
     {
+        // A substitute removal means a test: nothing is noted in the real registry.
+        _removed = removedItems ?? (removeExclusion is null ? RegistryRemovedItemStore.Instance : null);
+        _removeExclusion = removeExclusion ?? RemoveExclusion;
+        _exclusionExists = exclusionExists ?? ExclusionExists;
+        _deleteFile = deleteFile ?? File.Delete;
+        _holders = holders ?? (path => ProcessTreeAndLockAnalyzer.FindLockingProcesses(path)
+            .Select(p => $"{p.AppName} (PID {p.Pid})").ToList());
+
         var localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
         _quarantineRoot = string.IsNullOrWhiteSpace(quarantineRoot)
             ? Path.Combine(localAppData, "Fosheptic", "Quarantine")
@@ -269,13 +288,8 @@ internal sealed class DefenderAndQuarantineService
 
             var stdout = await stdoutTask.ConfigureAwait(false);
             var stderr = await stderrTask.ConfigureAwait(false);
-            var ok = proc.ExitCode == 0 || proc.ExitCode == 2; // 2 = threat found by MpCmdRun
-            var msg = proc.ExitCode switch
-            {
-                0 => UiText.Pick("Windows Defender işlemi tamamladı, tehdit bulunmadı.", "Windows Defender command completed cleanly."),
-                2 => UiText.Pick("Windows Defender taramayı bitirdi ve en az bir tehdit buldu.", "Windows Defender scan completed and detected one or more threats."),
-                _ => $"MpCmdRun.exe exited with code {proc.ExitCode}."
-            };
+            var ok = proc.ExitCode == 0 || proc.ExitCode == 2;
+            var msg = DescribeExit(proc.ExitCode, ParseThreatNames(stdout));
 
             return new DefenderCommandResult(ok, proc.ExitCode, psi.FileName, stdout, stderr, msg);
         }
@@ -285,8 +299,44 @@ internal sealed class DefenderAndQuarantineService
         }
     }
 
+    /// <summary>
+    /// MpCmdRun answers 0 when nothing is left to do (also after removing what it found) and 2 when something is
+    /// left or the run had errors.
+    /// </summary>
+    internal static string DescribeExit(int code, IReadOnlyList<string> threats)
+    {
+        var message = code switch
+        {
+            0 when threats.Count == 0 => UiText.Pick(
+                "Windows Defender işlemi tamamladı; ilgilenmeniz gereken bir tehdit kalmadı.",
+                "Windows Defender finished; no threat is left for you to handle."),
+            0 => UiText.Pick("Windows Defender tehdit buldu ve işlemini yaptı.", "Windows Defender found threats and dealt with them."),
+            2 => UiText.Pick(
+                "Windows Defender işi tamamlayamadı: bir tehdit hâlâ işlem bekliyor ya da taramada hata oldu. Windows Güvenliği > Koruma geçmişi sayfasına bakın.",
+                "Windows Defender could not finish: a threat still needs action, or the scan had errors. See Windows Security > Protection history."),
+            _ => UiText.Pick($"MpCmdRun.exe {code} koduyla kapandı.", $"MpCmdRun.exe exited with code {code}.")
+        };
+        return threats.Count == 0
+            ? message
+            : message + " " + UiText.Pick("Bulunanlar: ", "Found: ") + string.Join(", ", threats);
+    }
+
+    internal static IReadOnlyList<string> ParseThreatNames(string output) =>
+        output.Split('\n')
+            .Select(line => line.Split(':', 2))
+            .Where(parts => parts.Length == 2 && parts[0].Trim().Equals("Threat", StringComparison.OrdinalIgnoreCase))
+            .Select(parts => parts[1].Trim())
+            .Where(name => name.Length > 0)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+
+    /// <summary>The categories whose list could not be read at the last <see cref="ReadDefenderExclusions"/>.</summary>
+    internal IReadOnlyList<string> UnreadExclusionCategories { get; private set; } = [];
+
     internal IReadOnlyList<DefenderExclusionEntry> ReadDefenderExclusions()
     {
+        var unread = new List<string>();
+        UnreadExclusionCategories = unread;
         if (!OperatingSystem.IsWindows())
             return [];
 
@@ -307,9 +357,9 @@ internal sealed class DefenderAndQuarantineService
                     results.Add(ClassifyExclusion(category, valueName));
                 }
             }
-            catch
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.SecurityException)
             {
-                // Registry read may be restricted without elevated permissions
+                unread.Add(category);
             }
         }
 
@@ -376,9 +426,6 @@ internal sealed class DefenderAndQuarantineService
             return (false, UiText.Pick($"Yedek yazılamadığı için dışlama kaldırılmadı: {ex.Message}", $"Failed to write exclusion backup before removal: {ex.Message}"), null);
         }
 
-        if (!OperatingSystem.IsWindows())
-            return (false, "Removing Windows Defender exclusions is supported on Windows only.", backupPath);
-
         var removed = 0;
         var errors = new List<string>();
         foreach (var item in items)
@@ -389,30 +436,31 @@ internal sealed class DefenderAndQuarantineService
                 continue;
             }
 
-            var paramName = item.Category switch
+            string? record = null;
+            if (_removed is not null)
             {
-                "Paths" => "-ExclusionPath",
-                "Extensions" => "-ExclusionExtension",
-                "Processes" => "-ExclusionProcess",
-                "IpAddresses" => "-ExclusionIpAddress",
-                _ => null
-            };
+                var removal = new RemovedItem(RemovedItem.NewId(), RemovedKind.DefenderExclusion,
+                    UiText.Pick($"Defender dışlaması: {item.Value}", $"Defender exclusion: {item.Value}"),
+                    item.Category, DateTimeOffset.UtcNow, Path: item.Category, Data: item.Value);
+                if (!_removed.Add(removal))
+                {
+                    errors.Add(UiText.Pick($"{item.Value}: geri alma kaydı yazılamadığı için kaldırılmadı.", $"{item.Value}: left in place, because the undo record could not be written."));
+                    continue;
+                }
+                record = removal.Id;
+            }
 
-            if (paramName is null)
+            var (ok, err) = _removeExclusion(item.Category, item.Value);
+            if (ok && !_exclusionExists(item.Category, item.Value))
             {
-                errors.Add(UiText.Pick($"Desteklenmeyen dışlama türü: {item.Category}", $"Unsupported exclusion category: {item.Category}"));
+                removed++;
                 continue;
             }
 
-            if (TryRemoveExclusionViaMpPreference(paramName, item.Value, out var err) ||
-                TryDeleteExclusionRegistryValue(item.Category, item.Value, out err))
-            {
-                removed++;
-            }
-            else if (!string.IsNullOrWhiteSpace(err))
-            {
-                errors.Add($"{item.Category}:{item.Value} -> {err}");
-            }
+            if (record is not null) _removed!.Remove(record);
+            errors.Add($"{item.Category}:{item.Value} -> " + (ok
+                ? UiText.Pick("Windows dışlamayı koruyor; hâlâ listede (Kurcalama Koruması ya da grup ilkesi olabilir).", "Windows keeps the exclusion; it is still listed (Tamper Protection or group policy may be the reason).")
+                : err));
         }
 
         if (errors.Count > 0)
@@ -423,77 +471,68 @@ internal sealed class DefenderAndQuarantineService
         return (true, UiText.Pick($"{removed} Defender dışlaması kaldırıldı.", $"Removed {removed} Defender exclusion(s)."), backupPath);
     }
 
-    private static bool TryRemoveExclusionViaMpPreference(string paramName, string value, out string? error)
+    private static string? ExclusionParameter(string category) => category switch
     {
-        error = null;
+        "Paths" => "-ExclusionPath",
+        "Extensions" => "-ExclusionExtension",
+        "Processes" => "-ExclusionProcess",
+        "IpAddresses" => "-ExclusionIpAddress",
+        _ => null
+    };
+
+    private static (bool Ok, string Error) RemoveExclusion(string category, string value) => RunMpPreference("Remove-MpPreference", category, value);
+
+    internal static (bool Ok, string Error) AddExclusion(string category, string value) =>
+        value.Length == 0 || value.Any(char.IsControl)
+            ? (false, UiText.Pick("Kayıt geçersiz.", "The record is not valid."))
+            : RunMpPreference("Add-MpPreference", category, value);
+
+    private static bool ExclusionExists(string category, string value)
+    {
         try
         {
-            var powershellExe = Path.Combine(
-                Environment.GetFolderPath(Environment.SpecialFolder.System),
-                "WindowsPowerShell",
-                "v1.0",
-                "powershell.exe");
+            using var key = Registry.LocalMachine.OpenSubKey($@"{ExclusionsRootSubKey}\{category}");
+            return key?.GetValue(value) is not null;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.SecurityException)
+        {
+            // Unreadable is not proof that it is gone.
+            return true;
+        }
+    }
 
-            if (!File.Exists(powershellExe))
-            {
-                error = "powershell.exe not found.";
-                return false;
-            }
+    private static (bool Ok, string Error) RunMpPreference(string command, string category, string value)
+    {
+        if (ExclusionParameter(category) is not { } parameter)
+            return (false, UiText.Pick($"Desteklenmeyen dışlama türü: {category}", $"Unsupported exclusion category: {category}"));
 
-            var escaped = value.Replace("'", "''");
+        try
+        {
             var psi = new ProcessStartInfo
             {
-                FileName = powershellExe,
+                FileName = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), "WindowsPowerShell", "v1.0", "powershell.exe"),
                 UseShellExecute = false,
                 CreateNoWindow = true,
-                RedirectStandardOutput = true,
                 RedirectStandardError = true,
-                StandardOutputEncoding = ToolOutput.Utf8,
                 StandardErrorEncoding = ToolOutput.Utf8
             };
             psi.ArgumentList.Add("-NoProfile");
             psi.ArgumentList.Add("-NonInteractive");
             psi.ArgumentList.Add("-Command");
-            psi.ArgumentList.Add(ToolOutput.PowerShellUtf8 + $"Remove-MpPreference {paramName} '{escaped}' -ErrorAction Stop");
+            psi.ArgumentList.Add(ToolOutput.PowerShellUtf8 + $"{command} {parameter} '{value.Replace("'", "''")}' -ErrorAction Stop");
 
             using var proc = Process.Start(psi);
             if (proc is null)
-            {
-                error = UiText.Pick("PowerShell başlatılamadı.", "Failed to launch PowerShell.");
-                return false;
-            }
+                return (false, UiText.Pick("PowerShell başlatılamadı.", "Failed to launch PowerShell."));
 
-            proc.WaitForExit(10_000);
-            if (proc.ExitCode == 0)
-                return true;
-
-            error = proc.StandardError.ReadToEnd().Trim();
-            return false;
+            var error = proc.StandardError.ReadToEndAsync();
+            if (!proc.WaitForExit(30_000))
+                return (false, UiText.Pick("Windows zamanında yanıt vermedi.", "Windows did not answer in time."));
+            return proc.ExitCode == 0 ? (true, string.Empty) : (false, error.GetAwaiter().GetResult().Trim());
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception or InvalidOperationException)
         {
-            error = ex.Message;
-            return false;
-        }
-    }
-
-    private static bool TryDeleteExclusionRegistryValue(string category, string valueName, out string? error)
-    {
-        error = null;
-        try
-        {
-            using var key = Registry.LocalMachine.OpenSubKey($@"{ExclusionsRootSubKey}\{category}", writable: true);
-            if (key is null)
-                return true;
-
-            if (key.GetValue(valueName) is not null)
-                key.DeleteValue(valueName, throwOnMissingValue: false);
-            return true;
-        }
-        catch (Exception ex)
-        {
-            error = ex.Message;
-            return false;
+            return (false, ex.Message);
         }
     }
 
@@ -557,7 +596,30 @@ internal sealed class DefenderAndQuarantineService
                 SaveManifestUnlocked(entries);
                 unlistedPayload = null;
 
-                File.Delete(fullSource);
+                string? stillThere = null;
+                try
+                {
+                    _deleteFile(fullSource);
+                    if (File.Exists(fullSource))
+                        stillThere = UiText.Pick("dosya hâlâ diskte.", "the file is still on disk.");
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                    stillThere = ex.Message;
+                }
+
+                if (stillThere is not null)
+                {
+                    // The original could not be removed, so there is nothing in quarantine: take the copy back out.
+                    entries.Remove(entry);
+                    SaveManifestUnlocked(entries);
+                    File.Delete(vaultPath);
+                    var programs = _holders(fullSource);
+                    if (programs.Count > 0)
+                        stillThere = UiText.Pick($"dosyayı {string.Join(", ", programs)} kullanıyor. Kapatıp yeniden deneyin.", $"the file is in use by {string.Join(", ", programs)}. Close it and try again.");
+                    return new QuarantineOperationResult(false, UiText.Pick($"{entry.FileName} karantinaya alınamadı: {stillThere}", $"{entry.FileName} was not quarantined: {stillThere}"));
+                }
+
                 return new QuarantineOperationResult(true, UiText.Pick($"{entry.FileName} karantinaya alındı.", $"Quarantined {entry.FileName} to vault."), entry);
             }
             catch (Exception ex)

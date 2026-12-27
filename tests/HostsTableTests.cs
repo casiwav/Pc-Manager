@@ -54,15 +54,18 @@ public sealed class HostsTableTests
                 Press("BtnHostsBlock");
                 box.Text = "www.example.com";
                 Press("BtnHostsBlock");
-                Assert.Equal(["example.com", "www.example.com"], grid.Items.Cast<EditableHostsRowVm>().Select(r => r.Hostname));
+                // Each name is blocked for IPv4 and IPv6.
+                Assert.Equal(
+                    ["example.com 0.0.0.0", "example.com ::", "www.example.com 0.0.0.0", "www.example.com ::"],
+                    grid.Items.Cast<EditableHostsRowVm>().Select(r => $"{r.Hostname} {r.IpAddress}"));
 
                 UiText.Lang = before == "tr" ? "en" : "tr";
                 window.ApplyLanguage();
-                Assert.Equal(2, grid.Items.Count);
+                Assert.Equal(4, grid.Items.Count);
 
                 grid.SelectedIndex = 0;
                 Press("BtnHostsRemove");
-                Assert.Equal("www.example.com", Assert.Single(grid.Items.Cast<EditableHostsRowVm>()).Hostname);
+                Assert.Equal(["www.example.com", "www.example.com"], grid.Items.Cast<EditableHostsRowVm>().Select(r => r.Hostname));
             }
             finally { UiText.Lang = before; window.Close(); }
         });

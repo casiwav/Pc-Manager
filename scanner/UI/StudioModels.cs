@@ -885,7 +885,9 @@ internal sealed record PersistenceFindingRowVm(
     string Detail,
     string Reason,
     IfeoHijackEntry? Ifeo = null,
-    WmiSubscriptionEntry? Wmi = null);
+    WmiSubscriptionEntry? Wmi = null,
+    BrowserShortcutHijackEntry? Shortcut = null,
+    BrowserPolicyHijackEntry? Policy = null);
 
 internal sealed record IocScanRowVm(
     string FilePath,

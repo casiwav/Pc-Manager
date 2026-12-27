@@ -28,7 +28,8 @@ internal sealed record WinlogonHijackEntry(
     string ValueName,
     string CurrentValue,
     string ExpectedDefault,
-    string Reason);
+    string Reason,
+    string Hive = "HKLM");
 
 internal sealed record AppInitDllEntry(
     string SubKeyPath,
@@ -57,7 +58,8 @@ internal sealed record PersistenceAuditReport(
     IReadOnlyList<WinlogonHijackEntry> WinlogonHijacks,
     IReadOnlyList<AppInitDllEntry> AppInitDlls,
     IReadOnlyList<BrowserShortcutHijackEntry> BrowserShortcutHijacks,
-    IReadOnlyList<BrowserPolicyHijackEntry> BrowserPolicyHijacks)
+    IReadOnlyList<BrowserPolicyHijackEntry> BrowserPolicyHijacks,
+    IReadOnlyList<string>? Unchecked = null)
 {
     internal int TotalFindings =>
         IfeoHijacks.Count +
@@ -83,11 +85,41 @@ internal interface IPersistenceRegistryStore
     bool TrySetString(bool localMachine, string subKeyPath, string valueName, string value, out string? error);
     bool TrySetDword(bool localMachine, string subKeyPath, string valueName, int value, out string? error);
     bool TryDeleteValue(bool localMachine, string subKeyPath, string valueName, out string? error);
+    string Kind(bool localMachine, string subKeyPath, string valueName) => nameof(RegistryValueKind.String);
+
+    /// <summary>Keys that exist but could not be read since the last call.</summary>
+    IReadOnlyList<string> TakeUnreadable() => [];
 }
 
 internal sealed class WindowsPersistenceRegistryStore : IPersistenceRegistryStore
 {
     internal static readonly WindowsPersistenceRegistryStore Instance = new();
+
+    private readonly System.Collections.Concurrent.ConcurrentQueue<string> _unreadable = new();
+
+    private void Failed(bool localMachine, string subKeyPath) =>
+        _unreadable.Enqueue($@"{(localMachine ? "HKLM" : "HKCU")}\{subKeyPath}");
+
+    public IReadOnlyList<string> TakeUnreadable()
+    {
+        var keys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        while (_unreadable.TryDequeue(out var key)) keys.Add(key);
+        return [.. keys];
+    }
+
+    public string Kind(bool localMachine, string subKeyPath, string valueName)
+    {
+        try
+        {
+            var root = localMachine ? Registry.LocalMachine : Registry.CurrentUser;
+            using var key = root.OpenSubKey(subKeyPath);
+            return key?.GetValueKind(valueName).ToString() ?? nameof(RegistryValueKind.String);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.SecurityException)
+        {
+            return nameof(RegistryValueKind.String);
+        }
+    }
 
     public IReadOnlyList<string> GetSubKeyNames(bool localMachine, string subKeyPath)
     {
@@ -100,6 +132,7 @@ internal sealed class WindowsPersistenceRegistryStore : IPersistenceRegistryStor
         }
         catch
         {
+            Failed(localMachine, subKeyPath);
             return [];
         }
     }
@@ -115,6 +148,7 @@ internal sealed class WindowsPersistenceRegistryStore : IPersistenceRegistryStor
         }
         catch
         {
+            Failed(localMachine, subKeyPath);
             return [];
         }
     }
@@ -126,10 +160,15 @@ internal sealed class WindowsPersistenceRegistryStore : IPersistenceRegistryStor
         {
             var root = localMachine ? Registry.LocalMachine : Registry.CurrentUser;
             using var key = root.OpenSubKey(subKeyPath);
-            return key?.GetValue(valueName)?.ToString();
+            return key?.GetValue(valueName) switch
+            {
+                string[] lines => string.Join('\n', lines),
+                var value => value?.ToString()
+            };
         }
         catch
         {
+            Failed(localMachine, subKeyPath);
             return null;
         }
     }
@@ -146,6 +185,7 @@ internal sealed class WindowsPersistenceRegistryStore : IPersistenceRegistryStor
         }
         catch
         {
+            Failed(localMachine, subKeyPath);
             return null;
         }
     }
@@ -238,7 +278,9 @@ internal sealed class PersistenceAndHijackCleaner
     [
         ("Chrome", @"SOFTWARE\Policies\Google\Chrome"),
         ("Edge", @"SOFTWARE\Policies\Microsoft\Edge"),
-        ("Brave", @"SOFTWARE\Policies\BraveSoftware\Brave")
+        ("Brave", @"SOFTWARE\Policies\BraveSoftware\Brave"),
+        ("Firefox", @"SOFTWARE\Policies\Mozilla\Firefox\Homepage"),
+        ("Firefox", @"SOFTWARE\Policies\Mozilla\Firefox\Proxy")
     ];
 
     private static readonly string[] SuspiciousPolicyValues =
@@ -248,7 +290,12 @@ internal sealed class PersistenceAndHijackCleaner
         "ProxyServer",
         "ProxyPacUrl",
         "HomepageLocation",
-        "RestoreOnStartupURLs"
+        "RestoreOnStartupURLs",
+        "NewTabPageLocation",
+        "DefaultSearchProviderSearchURL",
+        "ExtensionSettings",
+        "URL",
+        "HTTPProxy"
     ];
 
     private static readonly string[] SuspiciousBrowserFlags =
@@ -268,11 +315,18 @@ internal sealed class PersistenceAndHijackCleaner
 
     private readonly IPersistenceRegistryStore _registry;
     private readonly string _backupDir;
+    private readonly IRemovedItemStore? _removed;
+    private readonly Func<string, string, (bool Ok, string Error)> _setShortcutArguments;
 
     internal PersistenceAndHijackCleaner(
         IPersistenceRegistryStore? registryStore = null,
-        string? backupDir = null)
+        string? backupDir = null,
+        IRemovedItemStore? removedItems = null,
+        Func<string, string, (bool Ok, string Error)>? setShortcutArguments = null)
     {
+        // With a substitute registry nothing is noted in the real one.
+        _removed = removedItems ?? (registryStore is null ? RegistryRemovedItemStore.Instance : null);
+        _setShortcutArguments = setShortcutArguments ?? ShellShortcut.SetArguments;
         _registry = registryStore ?? WindowsPersistenceRegistryStore.Instance;
         _backupDir = string.IsNullOrWhiteSpace(backupDir)
             ? Path.Combine(
@@ -284,14 +338,21 @@ internal sealed class PersistenceAndHijackCleaner
 
     internal PersistenceAuditReport ScanAll(IEnumerable<string>? shortcutDirectoriesOverride = null)
     {
-        return new PersistenceAuditReport(
+        _registry.TakeUnreadable();
+        _wmiError = null;
+        var report = new PersistenceAuditReport(
             IfeoHijacks: DetectIfeoHijacks(),
             WmiSubscriptions: DetectWmiSubscriptions(),
             WinlogonHijacks: DetectWinlogonHijacks(),
             AppInitDlls: DetectAppInitDlls(),
             BrowserShortcutHijacks: DetectBrowserShortcutHijacks(shortcutDirectoriesOverride),
             BrowserPolicyHijacks: DetectBrowserPolicyHijacks());
+        var missed = _registry.TakeUnreadable().ToList();
+        if (_wmiError is not null) missed.Add($"WMI root\\subscription: {_wmiError}");
+        return report with { Unchecked = missed };
     }
+
+    private string? _wmiError;
 
     internal IReadOnlyList<IfeoHijackEntry> DetectIfeoHijacks()
     {
@@ -346,7 +407,17 @@ internal sealed class PersistenceAndHijackCleaner
 
         foreach (var entry in entries)
         {
-            if (_registry.TryDeleteValue(true, entry.SubKeyPath, entry.ValueName, out var err))
+            var names = entry.HijackType == "SilentProcessExit" ? new[] { entry.ValueName, "ReportingMode" } : [entry.ValueName];
+            var record = Record($"{entry.HijackType}: {entry.ExecutableName}", entry.ValueData,
+                names.Select(n => Capture(true, entry.SubKeyPath, n)).Where(v => v.Existed || v.Name == entry.ValueName).ToList());
+            if (record is null)
+            {
+                errors.Add($"{entry.ExecutableName}: {NoUndoRecord}");
+                continue;
+            }
+
+            if (_registry.TryDeleteValue(true, entry.SubKeyPath, entry.ValueName, out var err) &&
+                _registry.ReadString(true, entry.SubKeyPath, entry.ValueName) is null)
             {
                 cleaned++;
                 if (entry.HijackType == "SilentProcessExit")
@@ -354,15 +425,37 @@ internal sealed class PersistenceAndHijackCleaner
                     _registry.TryDeleteValue(true, entry.SubKeyPath, "ReportingMode", out _);
                 }
             }
-            else if (!string.IsNullOrWhiteSpace(err))
+            else
             {
-                errors.Add($"{entry.ExecutableName}: {err}");
+                _removed?.Remove(record);
+                errors.Add($"{entry.ExecutableName}: {err ?? StillThere}");
             }
         }
 
         return errors.Count == 0
             ? new PersistenceRestoreResult(true, cleaned, UiText.Pick($"{cleaned} IFEO/SilentProcessExit kaydı temizlendi.", $"Cleaned {cleaned} IFEO/SilentProcessExit hijack(s)."), backupPath)
-            : new PersistenceRestoreResult(cleaned > 0, cleaned, $"Cleaned {cleaned}/{entries.Count}. Errors: {string.Join("; ", errors)}", backupPath);
+            : new PersistenceRestoreResult(cleaned > 0, cleaned, UiText.Pick(
+                $"{entries.Count} kayıttan {cleaned} tanesi temizlendi. Hatalar: {string.Join("; ", errors)}",
+                $"Cleaned {cleaned}/{entries.Count}. Errors: {string.Join("; ", errors)}"), backupPath);
+    }
+
+    private static string NoUndoRecord => UiText.Pick(
+        "geri alma kaydı yazılamadığı için dokunulmadı.", "left alone, because the undo record could not be written.");
+
+    private static string StillThere => UiText.Pick("kayıt hâlâ yerinde.", "the entry is still there.");
+
+    private RegistryValueBackup Capture(bool localMachine, string subKey, string name)
+    {
+        var data = _registry.ReadString(localMachine, subKey, name);
+        return new(localMachine, subKey, name, data is not null, data is null ? null : _registry.Kind(localMachine, subKey, name), data);
+    }
+
+    /// <summary>The record's id; an empty one where nothing keeps records; null when it could not be written.</summary>
+    private string? Record(string title, string detail, IReadOnlyList<RegistryValueBackup> values, RemovedKind kind = RemovedKind.Registry, string? path = null, string? data = null)
+    {
+        if (_removed is null) return string.Empty;
+        var item = new RemovedItem(RemovedItem.NewId(), kind, title, detail, DateTimeOffset.UtcNow, Values: values, Path: path, Data: data);
+        return _removed.Add(item) ? item.Id : null;
     }
 
     internal IReadOnlyList<WmiSubscriptionEntry> DetectWmiSubscriptions()
@@ -381,15 +474,15 @@ internal sealed class PersistenceAndHijackCleaner
             CollectWmiClass(scope, "ActiveScriptEventConsumer", "ScriptText", results);
             CollectWmiClass(scope, "__FilterToConsumerBinding", "Consumer", results);
         }
-        catch
+        catch (Exception ex) when (ex is ManagementException or System.Runtime.InteropServices.COMException or UnauthorizedAccessException)
         {
-            // WMI root\subscription may be unavailable or restricted
+            _wmiError = ex.Message;
         }
 
         return results;
     }
 
-    private static void CollectWmiClass(
+    private void CollectWmiClass(
         ManagementScope scope,
         string className,
         string detailProperty,
@@ -409,9 +502,9 @@ internal sealed class PersistenceAndHijackCleaner
                 }
             }
         }
-        catch
+        catch (Exception ex) when (ex is ManagementException or System.Runtime.InteropServices.COMException or UnauthorizedAccessException)
         {
-            // Ignore individual WMI class query failures
+            _wmiError = ex.Message;
         }
     }
 
@@ -477,6 +570,8 @@ internal sealed class PersistenceAndHijackCleaner
     {
         // Classified again here, so that a part of Windows is never deleted, whoever asks.
         entries = entries.Where(e => ClassifyWmiSubscription(e.ClassName, e.Name, e.RelativePath, e.Detail).IsSuspicious).ToList();
+        if (entries.Count > 0)
+            entries = WithBindings(entries, DetectWmiSubscriptions());
         if (entries.Count == 0)
             return new PersistenceRestoreResult(true, 0, UiText.Pick("Temizlenecek WMI kaydı yok.", "No WMI subscriptions to clean."), null);
 
@@ -499,8 +594,23 @@ internal sealed class PersistenceAndHijackCleaner
                 try
                 {
                     using var obj = new ManagementObject(scope, new ManagementPath(entry.RelativePath), new ObjectGetOptions());
-                    obj.Delete();
-                    cleaned++;
+                    obj.Get();
+                    var record = Record($"WMI {entry.ClassName}: {entry.Name}", entry.Detail, [], RemovedKind.Wmi, data: obj.GetText(TextFormat.Mof));
+                    if (record is null)
+                    {
+                        errors.Add($"{entry.Name}: {NoUndoRecord}");
+                        continue;
+                    }
+                    try
+                    {
+                        obj.Delete();
+                        cleaned++;
+                    }
+                    catch
+                    {
+                        _removed?.Remove(record);
+                        throw;
+                    }
                 }
                 catch (Exception ex)
                 {
@@ -516,6 +626,16 @@ internal sealed class PersistenceAndHijackCleaner
         return errors.Count == 0
             ? new PersistenceRestoreResult(true, cleaned, UiText.Pick($"{cleaned} WMI kaydı silindi.", $"Removed {cleaned} WMI subscription object(s)."), backupPath)
             : new PersistenceRestoreResult(cleaned > 0, cleaned, UiText.Pick($"{entries.Count} kayıttan {cleaned} tanesi silindi. Hatalar: {string.Join("; ", errors)}", $"Removed {cleaned}/{entries.Count}. Errors: {string.Join("; ", errors)}"), backupPath);
+    }
+
+    /// <summary>A binding to a filter or consumer that goes away is dead weight, so it goes with it.</summary>
+    internal static IReadOnlyList<WmiSubscriptionEntry> WithBindings(
+        IReadOnlyList<WmiSubscriptionEntry> chosen, IReadOnlyList<WmiSubscriptionEntry> all)
+    {
+        var bindings = all.Where(b => b.ClassName == "__FilterToConsumerBinding" && b.IsSuspicious &&
+            chosen.Any(c => c.ClassName != "__FilterToConsumerBinding" &&
+                            (b.Name + " " + b.Detail).Replace("\\", string.Empty).Contains($"{c.ClassName}.Name=\"{c.Name}\"", StringComparison.OrdinalIgnoreCase)));
+        return bindings.Concat(chosen).DistinctBy(e => e.RelativePath).ToList();
     }
 
     internal IReadOnlyList<WinlogonHijackEntry> DetectWinlogonHijacks()
@@ -540,6 +660,18 @@ internal sealed class PersistenceAndHijackCleaner
                 userinit.Trim(),
                 DefaultWinlogonUserinit,
                 UiText.Pick("Oturum açılışında (Userinit) fazladan program çalışıyor.", "Winlogon Userinit contains extra or non-standard executables.")));
+        }
+
+        // A user's own Shell value is not there on a normal PC and wins over the system's.
+        var userShell = _registry.ReadString(false, WinlogonSubKey, "Shell");
+        if (!string.IsNullOrWhiteSpace(userShell) && !IsDefaultWinlogonShell(userShell))
+        {
+            findings.Add(new WinlogonHijackEntry(
+                "Shell",
+                userShell.Trim(),
+                string.Empty,
+                UiText.Pick("Bu kullanıcı için Windows kabuğu (Shell) başka bir programa ayarlı.", "The Windows shell is set to another program for this user."),
+                "HKCU"));
         }
 
         return findings;
@@ -707,8 +839,7 @@ internal sealed class PersistenceAndHijackCleaner
                 detected.Add(flag);
         }
 
-        if (lowerArgs.Contains("http://", StringComparison.Ordinal) ||
-            lowerArgs.Contains("https://", StringComparison.Ordinal))
+        if (ArgumentTokens(lowerArgs).Any(t => IsStartAddress(t.Replace("\"", string.Empty, StringComparison.Ordinal))))
         {
             // Only flag external URLs when not a standard --app= or when combined with hijack flags
             if (detected.Count > 0 || !lowerArgs.Contains("--profile-directory=", StringComparison.Ordinal))
@@ -747,14 +878,39 @@ internal sealed class PersistenceAndHijackCleaner
 
         foreach (var w in winlogon)
         {
-            if (_registry.TrySetString(true, WinlogonSubKey, w.ValueName, w.ExpectedDefault, out var err))
+            var machine = w.Hive != "HKCU";
+            var record = Record($"Winlogon {w.ValueName} ({w.Hive})", w.CurrentValue, [Capture(machine, WinlogonSubKey, w.ValueName)]);
+            if (record is null)
+            {
+                errors.Add($"Winlogon.{w.ValueName}: {NoUndoRecord}");
+                continue;
+            }
+
+            string? err;
+            var ok = machine
+                ? _registry.TrySetString(true, WinlogonSubKey, w.ValueName, w.ExpectedDefault, out err)
+                : _registry.TryDeleteValue(false, WinlogonSubKey, w.ValueName, out err);
+            if (ok)
+            {
                 restored++;
-            else if (!string.IsNullOrWhiteSpace(err))
+            }
+            else
+            {
+                _removed?.Remove(record);
                 errors.Add($"Winlogon.{w.ValueName}: {err}");
+            }
         }
 
         foreach (var a in appInit)
         {
+            var record = Record("AppInit_DLLs", a.DllList,
+                [Capture(true, a.SubKeyPath, "AppInit_DLLs"), Capture(true, a.SubKeyPath, "LoadAppInit_DLLs")]);
+            if (record is null)
+            {
+                errors.Add($"{a.SubKeyPath}: {NoUndoRecord}");
+                continue;
+            }
+
             var ok1 = _registry.TrySetString(true, a.SubKeyPath, "AppInit_DLLs", string.Empty, out var err1);
             var ok2 = _registry.TrySetDword(true, a.SubKeyPath, "LoadAppInit_DLLs", 0, out var err2);
             if (ok1 && ok2)
@@ -789,10 +945,23 @@ internal sealed class PersistenceAndHijackCleaner
         foreach (var p in policies)
         {
             var isHklm = p.Hive.Equals("HKLM", StringComparison.OrdinalIgnoreCase);
-            if (_registry.TryDeleteValue(isHklm, p.SubKeyPath, p.ValueName, out var err))
+            var record = Record($"{p.BrowserName}: {p.ValueName}", p.ValueData, [Capture(isHklm, p.SubKeyPath, p.ValueName)]);
+            if (record is null)
+            {
+                errors.Add($"{p.Hive}\\{p.SubKeyPath}\\{p.ValueName}: {NoUndoRecord}");
+                continue;
+            }
+
+            if (_registry.TryDeleteValue(isHklm, p.SubKeyPath, p.ValueName, out var err) &&
+                _registry.ReadString(isHklm, p.SubKeyPath, p.ValueName) is null)
+            {
                 removed++;
-            else if (!string.IsNullOrWhiteSpace(err))
-                errors.Add($"{p.Hive}\\{p.SubKeyPath}\\{p.ValueName}: {err}");
+            }
+            else
+            {
+                _removed?.Remove(record);
+                errors.Add($"{p.Hive}\\{p.SubKeyPath}\\{p.ValueName}: {err ?? StillThere}");
+            }
         }
 
         return errors.Count == 0
@@ -804,12 +973,87 @@ internal sealed class PersistenceAndHijackCleaner
                 $"Removed {removed} policy value(s). Errors: {string.Join("; ", errors)} Backup: {backupPath}"), backupPath);
     }
 
+    /// <summary>Takes the hijacking switches and addresses out of the chosen browser shortcuts; the rest stays.</summary>
+    internal PersistenceRestoreResult RepairShortcuts(IReadOnlyList<BrowserShortcutHijackEntry> shortcuts)
+    {
+        ArgumentNullException.ThrowIfNull(shortcuts);
+        if (shortcuts.Count == 0)
+            return new PersistenceRestoreResult(true, 0, UiText.Pick("Onarılacak kısayol yok.", "No shortcuts to repair."), null);
+
+        var backupPath = WriteBackup("shortcut-backup", shortcuts);
+        var repaired = 0;
+        var errors = new List<string>();
+
+        foreach (var s in shortcuts)
+        {
+            var name = Path.GetFileName(s.ShortcutPath);
+            var record = Record($"{s.BrowserName}: {name}", s.Arguments, [], RemovedKind.Shortcut, s.ShortcutPath, s.Arguments);
+            if (record is null)
+            {
+                errors.Add($"{name}: {NoUndoRecord}");
+                continue;
+            }
+
+            var (ok, error) = _setShortcutArguments(s.ShortcutPath, CleanShortcutArguments(s.Arguments));
+            if (ok)
+            {
+                repaired++;
+            }
+            else
+            {
+                _removed?.Remove(record);
+                errors.Add($"{name}: {error}");
+            }
+        }
+
+        return errors.Count == 0
+            ? new PersistenceRestoreResult(true, repaired, UiText.Pick($"{repaired} kısayol onarıldı.", $"Repaired {repaired} shortcut(s)."), backupPath)
+            : new PersistenceRestoreResult(repaired > 0, repaired, UiText.Pick(
+                $"{shortcuts.Count} kısayoldan {repaired} tanesi onarıldı. Hatalar: {string.Join("; ", errors)}",
+                $"Repaired {repaired}/{shortcuts.Count} shortcut(s). Errors: {string.Join("; ", errors)}"), backupPath);
+    }
+
+    internal static string CleanShortcutArguments(string arguments)
+    {
+        var kept = ArgumentTokens(arguments).Where(token =>
+        {
+            var bare = token.Replace("\"", string.Empty, StringComparison.Ordinal);
+            return !SuspiciousBrowserFlags.Any(f => bare.StartsWith(f, StringComparison.OrdinalIgnoreCase)) && !IsStartAddress(bare);
+        });
+        return string.Join(' ', kept);
+    }
+
+    // An address on its own opens at every start; "--app=" and other switches carry theirs on purpose.
+    private static bool IsStartAddress(string token) =>
+        !token.StartsWith('-') &&
+        (token.Contains("http://", StringComparison.OrdinalIgnoreCase) || token.Contains("https://", StringComparison.OrdinalIgnoreCase));
+
+    private static IEnumerable<string> ArgumentTokens(string arguments)
+    {
+        var token = new StringBuilder();
+        var quoted = false;
+        foreach (var c in arguments.TrimEnd('\0'))
+        {
+            if (c == '"') quoted = !quoted;
+            if (char.IsWhiteSpace(c) && !quoted)
+            {
+                if (token.Length > 0) yield return token.ToString();
+                token.Clear();
+            }
+            else
+            {
+                token.Append(c);
+            }
+        }
+        if (token.Length > 0) yield return token.ToString();
+    }
+
     internal static string BuildRestoreConfirmation(
         IReadOnlyList<WinlogonHijackEntry> winlogon,
         IReadOnlyList<AppInitDllEntry> appInit)
     {
         var lines = winlogon
-            .Select(w => $"HKLM\\{WinlogonSubKey}\\{w.ValueName}: \"{w.CurrentValue}\" -> \"{w.ExpectedDefault}\"")
+            .Select(w => $"{w.Hive}\\{WinlogonSubKey}\\{w.ValueName}: \"{w.CurrentValue}\" -> \"{w.ExpectedDefault}\"")
             .Concat(appInit.SelectMany(a => new[]
             {
                 $"HKLM\\{a.SubKeyPath}\\AppInit_DLLs: \"{a.DllList}\" -> \"\"",

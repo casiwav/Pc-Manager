@@ -29,7 +29,6 @@ public partial class ScanWindow
     private CommandDockWindow? _commandDock;
     private bool _isAttachedToDock;
     private string? _attachedDockTab;
-    private bool _proSuiteLoaded;
     private IReadOnlyList<CommandPaletteItem> _allCommands = [];
 
     internal sealed record CommandPaletteItem(string Title, Action Execute, string Words = "")
@@ -55,8 +54,6 @@ public partial class ScanWindow
 
     private void OnProSuiteOpened()
     {
-        if (_proSuiteLoaded) return;
-        _proSuiteLoaded = true;
         LoadPrivacyShieldState();
     }
 
@@ -310,7 +307,7 @@ public partial class ScanWindow
             ExtensionsStatusText.Say("Tarayıcı eklentileri taranıyor...", "Scanning browser extensions...");
             var exts = await Task.Run(() => _privacyAuditService.ScanBrowserExtensions());
             ExtensionsGrid.ItemsSource = exts.Select(e => new BrowserExtRowVm(
-                e.Browser,
+                e.Profile.Length == 0 ? e.Browser : $"{e.Browser} ({e.Profile})",
                 e.Name,
                 e.Version,
                 e.IsHighRisk ? UiText.Pick("Yüksek Risk", "High Risk") : UiText.Pick("Normal", "Normal"),
@@ -327,12 +324,21 @@ public partial class ScanWindow
             ShowToast(UiText.Pick("Kaldırılacak eklenti seçin.", "Select browser extension(s) to remove."));
             return;
         }
-        var ok = 0;
-        foreach (var row in selected)
-        {
-            if (PrivacyAndBrowserAuditService.RemoveExtensionToRecycleBin(row.Raw.FolderPath).Success) ok++;
-        }
-        ShowToast(UiText.Pick($"{ok}/{selected.Count} eklenti geri dönüşüme taşındı.", $"Moved {ok}/{selected.Count} extension(s) to Recycle Bin."));
+        var names = string.Join("\n", selected.Select(r => $"• {r.Name} — {r.Browser}"));
+        if (!ConfirmChange(
+                UiText.Pick(
+                    $"Bu eklentilerin dosyaları Geri Dönüşüm Kutusu'na taşınacak. Tarayıcı kapalı olmalı.\n\n{names}\n\nDevam edilsin mi?",
+                    $"The files of these extensions will be moved to the Recycle Bin. The browser has to be closed.\n\n{names}\n\nContinue?"),
+                UiText.Pick("Eklenti kaldırma onayı", "Confirm extension removal")))
+            return;
+
+        var results = selected.Select(row => (row.Name, Result: PrivacyAndBrowserAuditService.RemoveExtension(row.Raw))).ToList();
+        var ok = results.Count(r => r.Result.Success);
+        MessageBox.Show(
+            this,
+            UiText.Pick($"{ok}/{selected.Count} eklentinin dosyaları geri dönüşüme taşındı.", $"Moved the files of {ok}/{selected.Count} extension(s) to the Recycle Bin.") +
+            "\n\n" + string.Join("\n", results.Select(r => r.Result.Success ? "• " + r.Result.Message : $"• {r.Name}: {r.Result.Message}")),
+            "Fosheptic", MessageBoxButton.OK, MessageBoxImage.Information);
         OnScanExtensionsClick(sender, args);
     }
 
@@ -355,6 +361,7 @@ public partial class ScanWindow
             ChkPrivTailored.IsChecked == true,
             ChkPrivBing.IsChecked == true);
         var res = _privacyAuditService.ApplyPrivacyToggles(st);
+        LoadPrivacyShieldState();
         ShowToast(res.Message);
     }
 
@@ -375,12 +382,44 @@ public partial class ScanWindow
                 ShowToast(UiText.Pick($"Sürücü bulunamadı: {drive}", $"Drive not found: {drive}"));
                 return;
             }
-            var findings = await Task.Run(() => PrivacyAndBrowserAuditService.ScanRemovableDrive(drive));
+            var notScanned = new List<string>();
+            var findings = await Task.Run(() => PrivacyAndBrowserAuditService.ScanRemovableDrive(drive, notScanned));
             UsbFindingsGrid.ItemsSource = findings;
-            ShowToast(findings.Count == 0
-                ? UiText.Pick("Sürücüde şüpheli bir öğe bulunmadı.", "Nothing suspicious was found on the drive.")
-                : UiText.Pick($"{findings.Count} şüpheli USB öğesi bulundu.", $"Found {findings.Count} suspicious USB item(s)."));
+            var message = findings.Count == 0
+                ? UiText.Pick("Bakılan yerlerde şüpheli bir öğe bulunmadı.", "Nothing suspicious was found where the scan looked.")
+                : UiText.Pick($"{findings.Count} şüpheli USB öğesi bulundu.", $"Found {findings.Count} suspicious USB item(s).");
+            if (notScanned.Count == 0)
+                ShowToast(message);
+            else
+                MessageBox.Show(this, message + "\n\n" + UiText.Pick("Taranmayanlar:", "Not scanned:") + "\n" + string.Join("\n", Shortened(notScanned)),
+                    "Fosheptic", MessageBoxButton.OK, MessageBoxImage.Information);
         }, BtnScanUsb);
+
+    private void OnQuarantineUsbClick(object sender, RoutedEventArgs args)
+    {
+        var selected = UsbFindingsGrid.SelectedItems.OfType<UsbThreatFinding>().ToList();
+        if (selected.Count == 0)
+        {
+            ShowToast(UiText.Pick("Karantinaya alınacak bir USB satırı seçin.", "Select a USB row to quarantine."));
+            return;
+        }
+        if (!ConfirmChange(
+                UiText.Pick("Şu dosyalar karantinaya taşınacak (geri alınabilir):", "These files will be moved to quarantine (reversible):") +
+                "\n\n" + string.Join("\n", Shortened(selected.Select(f => f.FilePath).ToList())),
+                UiText.Pick("Karantina Onayı", "Confirm Quarantine")))
+            return;
+
+        var results = selected.Select(f => (f.FilePath, Result: _defender.QuarantineFile(f.FilePath, "USB: " + f.Category))).ToList();
+        var gone = results.Where(r => r.Result.Success).Select(r => r.FilePath).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        if (UsbFindingsGrid.ItemsSource is IEnumerable<UsbThreatFinding> rows)
+            UsbFindingsGrid.ItemsSource = rows.Where(f => !gone.Contains(f.FilePath)).ToList();
+        MessageBox.Show(
+            this,
+            UiText.Pick($"{gone.Count}/{results.Count} dosya karantinaya alındı.", $"Quarantined {gone.Count}/{results.Count} file(s).") +
+            string.Concat(results.Where(r => !r.Result.Success).Select(r => $"\n{r.FilePath}: {r.Result.Message}")),
+            "Fosheptic", MessageBoxButton.OK, MessageBoxImage.Information);
+        RefreshQuarantineVaultList();
+    }
 
     private Task RunUninstallerJobAsync(Func<Task> work) =>
         RunExclusiveAsync("uninstaller", work, BtnLoadInstalledApps, BtnScanLeftovers, BtnCleanLeftovers);

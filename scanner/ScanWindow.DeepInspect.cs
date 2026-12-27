@@ -569,7 +569,11 @@ public partial class ScanWindow
     private async Task RefreshPrivacyAsync()
     {
         var status = await Task.Run(() => _privacyManager.GetPrivacyStatus());
-        PrivacyTelemetryState.Text = status.TelemetryDisabled == true ? UiText.Pick("Kapalı (Gizli)", "Disabled (Private)") : UiText.Pick("Varsayılan (Açık)", "Default (Enabled)");
+        PrivacyTelemetryState.Text = status.TelemetryDisabled == true
+            ? WindowsEdition.AllowsTelemetryOff
+                ? UiText.Pick("Kapalı (Gizli)", "Disabled (Private)")
+                : UiText.Pick("En az (yalnızca gerekli veriler)", "Minimum (required data only)")
+            : UiText.Pick("Varsayılan (Açık)", "Default (Enabled)");
         PrivacyAdIdState.Text = status.AdvertisingIdDisabled == true ? UiText.Pick("Kapalı (Gizli)", "Disabled (Private)") : UiText.Pick("Varsayılan (Açık)", "Default (Enabled)");
         PrivacyDiagTrackState.Text = status.DiagTrackDisabled == true ? UiText.Pick("Devre Dışı", "Disabled") : UiText.Pick("Etkin / Varsayılan", "Enabled / Default");
     }
@@ -607,7 +611,12 @@ public partial class ScanWindow
             return;
         }
 
-        foreach (var name in added) _hostsItems.Add(new() { IsEnabled = true, IpAddress = "0.0.0.0", Hostname = name });
+        // "::" too: a site with an IPv6 address would otherwise still open.
+        foreach (var name in added)
+        {
+            _hostsItems.Add(new() { IsEnabled = true, IpAddress = "0.0.0.0", Hostname = name });
+            _hostsItems.Add(new() { IsEnabled = true, IpAddress = "::", Hostname = name });
+        }
         TxtHostsSite.Clear();
         HostsStatusText.Say($"{host} listeye eklendi. Geçerli olması için HOSTS dosyasını kaydedin.", $"{host} is in the list. Save HOSTS for it to take effect.");
     }
@@ -622,8 +631,17 @@ public partial class ScanWindow
 
         HostsGrid.CancelEdit(System.Windows.Controls.DataGridEditingUnit.Row);
         _hostsItems.Remove(row);
+        // A blocked site is one line per address family; taking one out unblocks the site, so its pair goes too.
+        if (IsBlockAddress(row.IpAddress))
+        {
+            foreach (var twin in _hostsItems.Where(i => IsBlockAddress(i.IpAddress) &&
+                         string.Equals(i.Hostname.Trim(), row.Hostname.Trim(), StringComparison.OrdinalIgnoreCase)).ToList())
+                _hostsItems.Remove(twin);
+        }
         HostsStatusText.Say($"{row.Hostname} listeden çıkarıldı. Geçerli olması için HOSTS dosyasını kaydedin.", $"{row.Hostname} is out of the list. Save HOSTS for it to take effect.");
     }
+
+    private static bool IsBlockAddress(string address) => address.Trim() is "0.0.0.0" or "::";
 
     private async void OnToggleTelemetryClick(object sender, RoutedEventArgs args)
     {

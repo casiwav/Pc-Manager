@@ -385,15 +385,9 @@ public partial class ScanWindow
 
     private void OnDiffRecycleSelectedClick(object sender, RoutedEventArgs args)
     {
-        var selected = DiffEvidenceGrid.SelectedItems.OfType<DiffEvidenceVm>().ToList();
-        var paths = selected.Select(r => r.FullPath).Where(p => FindingCleaner.CanSafelyClean(p, out _)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
-        if (paths.Count == 0)
-        {
-            ShowToast(UiText.Pick("Seçili satırlarda geri dönüşüme taşınabilir dosya yok.", "No safely recyclable files in selection."));
-            return;
-        }
-        var moved = paths.Count(p => FindingCleaner.MoveFindingToRecycleBin(p).Success);
-        ShowToast(UiText.Pick($"{moved}/{paths.Count} dosya geri dönüşüme taşındı.", $"Moved {moved}/{paths.Count} file(s) to Recycle Bin."));
+        var gone = RecycleSelected(DiffEvidenceGrid.SelectedItems.OfType<DiffEvidenceVm>().Select(r => (string?)r.FullPath).ToList());
+        if (gone.Count > 0 && DiffEvidenceGrid.ItemsSource is IEnumerable<DiffEvidenceVm> rows)
+            DiffEvidenceGrid.ItemsSource = rows.Where(r => !gone.Contains(r.FullPath, StringComparer.OrdinalIgnoreCase)).ToList();
     }
 
     private void OnDiffCleanLogsSelectedClick(object sender, RoutedEventArgs args)
@@ -410,10 +404,7 @@ public partial class ScanWindow
             r.Name,
             r.SourceLabel)).ToList();
         var batchRes = FindingCleaner.CleanFindingTracesBatch(targets, resetUsn);
-        if (batchRes.ClearedKeys.Count > 0)
-            _store.RemoveItemsFromAllStoredScans(batchRes.ClearedKeys);
-        ReloadActiveRecordAfterStoreClean();
-        ShowToast(UiText.Pick($"{batchRes.CleanedItemsCount} iz temizlendi.", $"Cleaned {batchRes.CleanedItemsCount} trace(s)."));
+        ApplyBatchTraceCleanResult(batchRes);
     }
 
     // =========================================================================

@@ -16,7 +16,9 @@ public sealed record DnsProviderPreset(
     string Name,
     string PrimaryIpv4,
     string SecondaryIpv4,
-    string Description);
+    string Description,
+    string PrimaryIpv6 = "",
+    string SecondaryIpv6 = "");
 
 public sealed record DnsBenchmarkResult(
     DnsProviderPreset Provider,
@@ -34,12 +36,14 @@ public sealed record NetworkAdapterDnsInfo(
     string Description,
     string InterfaceType,
     bool IsDhcpDns,
-    IReadOnlyList<string> CurrentDnsServers);
+    IReadOnlyList<string> CurrentDnsServers,
+    IReadOnlyList<string>? ConfiguredIpv6 = null);
 
 public sealed record DnsAdapterBackupEntry(
     string InterfaceName,
     bool WasDhcp,
-    IReadOnlyList<string> PreviousDnsServers);
+    IReadOnlyList<string> PreviousDnsServers,
+    IReadOnlyList<string>? PreviousIpv6Servers = null);
 
 public sealed record DnsBackupState(
     DateTimeOffset SavedAt,
@@ -64,11 +68,11 @@ public sealed class NetworkAndDnsTool
 
     public static IReadOnlyList<DnsProviderPreset> BuiltInProviders { get; } =
     [
-        new("cloudflare", "Cloudflare", "1.1.1.1", "1.0.0.1", "Fast privacy-focused public DNS."),
-        new("google", "Google Public DNS", "8.8.8.8", "8.8.4.4", "Global anycast public DNS by Google."),
-        new("quad9", "Quad9", "9.9.9.9", "149.112.112.112", "Security-focused DNS with malicious domain blocking."),
-        new("adguard", "AdGuard DNS", "94.140.14.14", "94.140.15.15", "Blocks ads, trackers, and phishing domains."),
-        new("opendns", "OpenDNS", "208.67.222.222", "208.67.220.220", "Cisco OpenDNS with reliable anycast routing.")
+        new("cloudflare", "Cloudflare", "1.1.1.1", "1.0.0.1", "Fast privacy-focused public DNS.", "2606:4700:4700::1111", "2606:4700:4700::1001"),
+        new("google", "Google Public DNS", "8.8.8.8", "8.8.4.4", "Global anycast public DNS by Google.", "2001:4860:4860::8888", "2001:4860:4860::8844"),
+        new("quad9", "Quad9", "9.9.9.9", "149.112.112.112", "Security-focused DNS with malicious domain blocking.", "2620:fe::fe", "2620:fe::9"),
+        new("adguard", "AdGuard DNS", "94.140.14.14", "94.140.15.15", "Blocks ads, trackers, and phishing domains.", "2a10:50c0::ad1:ff", "2a10:50c0::ad2:ff"),
+        new("opendns", "OpenDNS", "208.67.222.222", "208.67.220.220", "Cisco OpenDNS with reliable anycast routing.", "2620:119:35::35", "2620:119:53::53")
     ];
 
     public string BackupPath { get; }
@@ -76,6 +80,7 @@ public sealed class NetworkAndDnsTool
     private readonly Func<string, string?> _readNameServer;
     private readonly Func<string, string, int, (bool Success, string StdOut, string StdErr)> _runTool;
     private readonly Func<IReadOnlyList<NetworkAdapterDnsInfo>> _adapters;
+    private readonly Func<string, string?>? _readNameServer6;
 
     public NetworkAndDnsTool(string? backupPath = null)
         : this(backupPath, null, null, null)
@@ -86,8 +91,11 @@ public sealed class NetworkAndDnsTool
         string? backupPath,
         Func<string, string?>? readNameServer,
         Func<string, string, int, (bool Success, string StdOut, string StdErr)>? runTool,
-        Func<IReadOnlyList<NetworkAdapterDnsInfo>>? adapters)
+        Func<IReadOnlyList<NetworkAdapterDnsInfo>>? adapters,
+        Func<string, string?>? readNameServer6 = null)
     {
+        // With a substitute IPv4 reader and no IPv6 one, IPv6 is unknown and left alone.
+        _readNameServer6 = readNameServer6 ?? (readNameServer is null ? ReadRegistryNameServer6 : null);
         _readNameServer = readNameServer ?? ReadRegistryNameServer;
         _runTool = runTool ?? RunSystemTool;
         _adapters = adapters ?? EnumerateActiveAdapters;
@@ -236,8 +244,33 @@ public sealed class NetworkAndDnsTool
             Description: description,
             InterfaceType: interfaceType,
             IsDhcpDns: configured.Count == 0,
-            CurrentDnsServers: configured.Count == 0 ? effectiveServers : configured);
+            CurrentDnsServers: configured.Count == 0 ? effectiveServers : configured,
+            ConfiguredIpv6: _readNameServer6 is null
+                ? null
+                : (_readNameServer6(interfaceId) ?? string.Empty)
+                    .Split([',', ' ', ';', '\0'], StringSplitOptions.RemoveEmptyEntries)
+                    .Where(IsValidIpv6)
+                    .ToList());
     }
+
+    private static string? ReadRegistryNameServer6(string interfaceId)
+    {
+        try
+        {
+            using var key = Registry.LocalMachine.OpenSubKey(
+                $@"SYSTEM\CurrentControlSet\Services\Tcpip6\Parameters\Interfaces\{interfaceId}");
+            return key?.GetValue("NameServer") as string;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.SecurityException)
+        {
+            return null;
+        }
+    }
+
+    private static bool IsValidIpv6(string? address) =>
+        !string.IsNullOrWhiteSpace(address) &&
+        IPAddress.TryParse(address.Trim(), out var ip) &&
+        ip.AddressFamily == AddressFamily.InterNetworkV6;
 
     private static string? ReadRegistryNameServer(string interfaceId)
     {
@@ -304,19 +337,25 @@ public sealed class NetworkAndDnsTool
                 // Keep the original entries; only add adapters seen for the first time.
                 var added = GetActiveAdapters()
                     .Where(a => !existing.Adapters.Any(e => e.InterfaceName.Equals(a.InterfaceName, StringComparison.OrdinalIgnoreCase)))
-                    .Select(a => new DnsAdapterBackupEntry(a.InterfaceName, a.IsDhcpDns, a.CurrentDnsServers))
+                    .Select(a => new DnsAdapterBackupEntry(a.InterfaceName, a.IsDhcpDns, a.CurrentDnsServers, a.ConfiguredIpv6))
                     .ToList();
-                if (added.Count == 0)
+                // Older backups have no IPv6 part; nothing had changed IPv6 then, so what is there now is the original.
+                var adapters = GetActiveAdapters();
+                var completed = existing.Adapters.Select(e => e.PreviousIpv6Servers is null &&
+                        adapters.FirstOrDefault(a => a.InterfaceName.Equals(e.InterfaceName, StringComparison.OrdinalIgnoreCase))?.ConfiguredIpv6 is { } v6
+                    ? e with { PreviousIpv6Servers = v6 }
+                    : e).ToList();
+                if (added.Count == 0 && completed.SequenceEqual(existing.Adapters))
                     return existing;
 
-                var merged = existing with { Adapters = [.. existing.Adapters, .. added] };
+                var merged = existing with { Adapters = [.. completed, .. added] };
                 SaveDnsBackup(merged);
                 return merged;
             }
         }
 
         var entries = GetActiveAdapters()
-            .Select(a => new DnsAdapterBackupEntry(a.InterfaceName, a.IsDhcpDns, a.CurrentDnsServers))
+            .Select(a => new DnsAdapterBackupEntry(a.InterfaceName, a.IsDhcpDns, a.CurrentDnsServers, a.ConfiguredIpv6))
             .ToList();
 
         var state = new DnsBackupState(DateTimeOffset.UtcNow, entries);
@@ -373,7 +412,37 @@ public sealed class NetworkAndDnsTool
     public NetworkOperationResult ApplyDnsPreset(string interfaceName, DnsProviderPreset preset)
     {
         ArgumentNullException.ThrowIfNull(preset);
-        return ApplyCustomDns(interfaceName, preset.PrimaryIpv4, preset.SecondaryIpv4);
+        var result = ApplyCustomDns(interfaceName, preset.PrimaryIpv4, preset.SecondaryIpv4);
+        if (!result.Success || preset.PrimaryIpv6.Length == 0)
+            return result;
+
+        // A network with IPv6 would otherwise keep asking the old server.
+        var error = SetIpv6Dns(interfaceName, [preset.PrimaryIpv6, preset.SecondaryIpv6]);
+        return error is null
+            ? result
+            : result with
+            {
+                Message = result.Message + " " + UiText.Pick(
+                    $"IPv6 DNS ayarlanamadı; IPv6 üzerinden eski sunucu kullanılmaya devam edebilir. {error}",
+                    $"The IPv6 DNS could not be set; the old server may still be used over IPv6. {error}")
+            };
+    }
+
+    /// <summary>An empty list means automatic. Null when it worked, else what netsh said.</summary>
+    private string? SetIpv6Dns(string interfaceName, IReadOnlyList<string> servers)
+    {
+        var safeName = interfaceName.Replace("\"", string.Empty, StringComparison.Ordinal).Trim();
+        var commands = servers.Count == 0
+            ? [$"interface ipv6 set dnsservers name=\"{safeName}\" source=dhcp"]
+            : servers.Where(IsValidIpv6).Select((server, i) => i == 0
+                ? $"interface ipv6 set dnsservers name=\"{safeName}\" source=static address={server} validate=no"
+                : $"interface ipv6 add dnsservers name=\"{safeName}\" address={server} index={i + 1} validate=no").ToList();
+        foreach (var command in commands)
+        {
+            var (ok, output, err) = _runTool("netsh.exe", command, 4000);
+            if (!ok) return (string.IsNullOrWhiteSpace(err) ? output : err).Trim();
+        }
+        return null;
     }
 
     public NetworkOperationResult ApplyCustomDns(string interfaceName, string primaryIpv4, string? secondaryIpv4 = null)
@@ -388,13 +457,14 @@ public sealed class NetworkAndDnsTool
         CaptureAndSaveDnsBackup(overwrite: false);
 
         var safeName = interfaceName.Replace("\"", string.Empty, StringComparison.Ordinal).Trim();
-        var (ok1, _, err1) = _runTool(
+        var (ok1, out1, err1) = _runTool(
             "netsh.exe",
             $"interface ipv4 set dnsservers name=\"{safeName}\" source=static address={primaryIpv4.Trim()} validate=no",
             4000);
 
         if (!ok1)
         {
+            if (string.IsNullOrWhiteSpace(err1)) err1 = out1;
             return new NetworkOperationResult(
                 false,
                 string.IsNullOrWhiteSpace(err1)
@@ -426,10 +496,11 @@ public sealed class NetworkAndDnsTool
             return new NetworkOperationResult(false, UiText.Pick("Ağ bağdaştırıcısı seçilmedi.", "Network interface name is required."));
 
         var safeName = interfaceName.Replace("\"", string.Empty, StringComparison.Ordinal).Trim();
-        var (ok, _, err) = _runTool(
+        var (ok, output, err) = _runTool(
             "netsh.exe",
             $"interface ipv4 set dnsservers name=\"{safeName}\" source=dhcp",
             4000);
+        if (string.IsNullOrWhiteSpace(err)) err = output;
 
         return ok
             ? new NetworkOperationResult(true, UiText.Pick($"\"{safeName}\" yeniden otomatik (DHCP) DNS kullanıyor.", $"Restored automatic (DHCP) DNS on \"{safeName}\"."))
@@ -437,8 +508,8 @@ public sealed class NetworkAndDnsTool
     }
 
     /// <summary>
-    /// Puts back the DNS settings saved before the first change. With an interface name only that adapter is
-    /// restored, falling back to automatic (DHCP) DNS when no backup entry exists for it.
+    /// Puts back the DNS settings saved before the first change. Without a saved entry nothing is touched: the
+    /// servers there now may be ones the user typed in.
     /// </summary>
     public NetworkOperationResult RestoreDnsFromBackup(string? interfaceName = null)
     {
@@ -449,12 +520,9 @@ public sealed class NetworkAndDnsTool
             entries = entries.Where(e => e.InterfaceName.Equals(interfaceName, StringComparison.OrdinalIgnoreCase)).Take(1).ToList();
             if (entries.Count == 0)
             {
-                var fallback = RestoreDhcpDns(interfaceName);
-                return fallback.Success
-                    ? fallback with { Message = UiText.Pick(
-                        $"\"{interfaceName}\" için yedek yok; DNS otomatik (DHCP) olarak ayarlandı.",
-                        $"No backup for \"{interfaceName}\"; DNS was set to automatic (DHCP).") }
-                    : fallback;
+                return new NetworkOperationResult(false, UiText.Pick(
+                    $"\"{interfaceName}\" için kayıtlı eski DNS yok; hiçbir şey değiştirilmedi.",
+                    $"There is no saved DNS for \"{interfaceName}\"; nothing was changed."));
             }
         }
 
@@ -473,6 +541,9 @@ public sealed class NetworkAndDnsTool
                     entry.InterfaceName,
                     entry.PreviousDnsServers[0],
                     entry.PreviousDnsServers.Count > 1 ? entry.PreviousDnsServers[1] : null);
+
+            if (res.Success && entry.PreviousIpv6Servers is { } previous6 && SetIpv6Dns(entry.InterfaceName, previous6) is { } error6)
+                res = new NetworkOperationResult(false, "IPv6: " + error6);
 
             if (res.Success)
             {
@@ -502,26 +573,27 @@ public sealed class NetworkAndDnsTool
 
         var (dnsOk, dnsOut, dnsErr) = _runTool("ipconfig.exe", "/flushdns", 4000);
         steps.Add(new NetworkRepairStepResult(
-            "Flush DNS Resolver Cache",
+            UiText.Pick("DNS önbelleğini boşaltma", "Flush DNS Resolver Cache"),
             dnsOk,
             string.IsNullOrWhiteSpace(dnsOut) ? dnsErr.Trim() : dnsOut.Trim()));
 
         var (winsockOk, wsOut, wsErr) = _runTool("netsh.exe", "winsock reset", 5000);
         steps.Add(new NetworkRepairStepResult(
-            "Reset Winsock Catalog",
+            UiText.Pick("Winsock sıfırlama", "Reset Winsock Catalog"),
             winsockOk,
             string.IsNullOrWhiteSpace(wsOut) ? wsErr.Trim() : wsOut.Trim()));
 
         var (arpOk, arpOut, arpErr) = _runTool("netsh.exe", "interface ip delete arpcache", 4000);
         steps.Add(new NetworkRepairStepResult(
-            "Flush ARP Cache",
+            UiText.Pick("ARP önbelleğini boşaltma", "Flush ARP Cache"),
             arpOk,
             string.IsNullOrWhiteSpace(arpOut) ? arpErr.Trim() : arpOut.Trim()));
 
         var allOk = steps.All(s => s.Success);
+        var failed = string.Join("; ", steps.Where(s => !s.Success).Select(s => $"{s.StepName}: {s.Output}"));
         var summary = allOk
             ? UiText.Pick("Ağ onarımı bitti (DNS önbelleği, Winsock, ARP). Winsock için bilgisayarı yeniden başlatın.", "Network repair completed (DNS cache, Winsock, ARP cache). A reboot is recommended for Winsock changes.")
-            : UiText.Pick("Ağ onarımı bitti ama bazı adımlar yönetici izni istiyor.", "Network repair finished with some steps requiring administrator privileges.");
+            : UiText.Pick($"Ağ onarımının bazı adımları başarısız oldu: {failed}", $"Some network repair steps failed: {failed}");
 
         return new NetworkRepairResult(allOk, RebootRecommended: winsockOk, steps, summary);
     }

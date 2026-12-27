@@ -4,6 +4,8 @@ using System.IO;
 using System.Net;
 using System.Net.NetworkInformation;
 using System.Runtime.InteropServices;
+using System.Security.Cryptography;
+using System.Text;
 using System.Text.RegularExpressions;
 using Fosheptic.Scanner.UI;
 
@@ -83,9 +85,46 @@ internal sealed partial class FirewallAndNetworkGuardService
 
     private readonly Func<IEnumerable<FirewallComRule>> _readRules;
 
-    internal FirewallAndNetworkGuardService(Func<IEnumerable<FirewallComRule>>? readRules = null)
+    private readonly Func<bool?> _firewallOn;
+    private readonly Func<ProcessStartInfo, CancellationToken, Task<(bool Success, string StdOut, string StdErr)>> _run;
+
+    internal FirewallAndNetworkGuardService(
+        Func<IEnumerable<FirewallComRule>>? readRules = null,
+        Func<bool?>? firewallOn = null,
+        Func<ProcessStartInfo, CancellationToken, Task<(bool Success, string StdOut, string StdErr)>>? run = null)
     {
         _readRules = readRules ?? ReadWindowsFirewallRules;
+        _firewallOn = firewallOn ?? ReadFirewallOn;
+        _run = run ?? RunProcessAsync;
+    }
+
+    /// <summary>False when the firewall is off for any network the PC is on now; null when Windows does not say.</summary>
+    private static bool? ReadFirewallOn()
+    {
+        var type = Type.GetTypeFromProgID("HNetCfg.FwPolicy2");
+        if (type is null) return null;
+        object? policy = null;
+        try
+        {
+            policy = Activator.CreateInstance(type);
+            if (policy is null) return null;
+            dynamic firewall = policy;
+            int current = firewall.CurrentProfileTypes;
+            foreach (var profile in new[] { 1, 2, 4 })
+            {
+                if ((current & profile) != 0 && !(bool)firewall.FirewallEnabled[profile]) return false;
+            }
+            return true;
+        }
+        catch (Exception ex) when (ex is COMException or UnauthorizedAccessException or InvalidCastException
+            or Microsoft.CSharp.RuntimeBinder.RuntimeBinderException)
+        {
+            return null;
+        }
+        finally
+        {
+            if (policy is not null) Marshal.FinalReleaseComObject(policy);
+        }
     }
 
     internal static bool IsCriticalWindowsBinary(string? exePath)
@@ -194,14 +233,27 @@ internal sealed partial class FirewallAndNetworkGuardService
         if (!File.Exists(fullPath))
             return new FirewallOperationResult(false, string.Empty, UiText.Pick("Program diskte yok.", "Target executable does not exist on disk."));
 
+        var rules = await ListFoshepticFirewallRulesAsync(cancellationToken).ConfigureAwait(false);
+        var existing = rules.FirstOrDefault(r => r.Action == "Block" && r.Direction == "Out" && r.Enabled &&
+            r.Program.Equals(fullPath, StringComparison.OrdinalIgnoreCase));
+        if (existing is not null)
+        {
+            return new FirewallOperationResult(true, existing.RuleName, WithFirewallState(UiText.Pick(
+                $"{Path.GetFileName(fullPath)} zaten engelli ({existing.RuleName}).",
+                $"{Path.GetFileName(fullPath)} is already blocked ({existing.RuleName}).")));
+        }
+
+        // Two programs with the same file name need two names, or unblocking one would free both.
         var ruleName = BuildRuleName(fullPath);
+        if (rules.Any(r => r.RuleName.Equals(ruleName, StringComparison.OrdinalIgnoreCase)))
+            ruleName += "-" + Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(fullPath.ToUpperInvariant())))[..8];
         var psi = BuildBlockFirewallStartInfo(fullPath, ruleName);
         if (psi is null)
             return new FirewallOperationResult(false, ruleName, UiText.Pick("Güvenlik duvarı komutu oluşturulamadı.", "Failed to construct netsh command."));
 
-        var (ok, stdout, stderr) = await RunProcessAsync(psi, cancellationToken).ConfigureAwait(false);
+        var (ok, stdout, stderr) = await _run(psi, cancellationToken).ConfigureAwait(false);
         return ok
-            ? new FirewallOperationResult(true, ruleName, UiText.Pick($"{Path.GetFileName(fullPath)} artık internete çıkamaz ({ruleName}).", $"Blocked outbound internet for {Path.GetFileName(fullPath)} ({ruleName})."))
+            ? new FirewallOperationResult(true, ruleName, WithFirewallState(UiText.Pick($"{Path.GetFileName(fullPath)} artık internete çıkamaz ({ruleName}).", $"Blocked outbound internet for {Path.GetFileName(fullPath)} ({ruleName}).")))
             : new FirewallOperationResult(false, ruleName, string.IsNullOrWhiteSpace(stderr) ? stdout : stderr);
     }
 
@@ -213,11 +265,17 @@ internal sealed partial class FirewallAndNetworkGuardService
         if (psi is null)
             return new FirewallOperationResult(false, ruleName ?? string.Empty, UiText.Pick("Bu kural Fosheptic'e ait değil.", "Invalid or non-Fosheptic firewall rule name."));
 
-        var (ok, stdout, stderr) = await RunProcessAsync(psi, cancellationToken).ConfigureAwait(false);
+        var (ok, stdout, stderr) = await _run(psi, cancellationToken).ConfigureAwait(false);
         return ok
             ? new FirewallOperationResult(true, ruleName, UiText.Pick($"Güvenlik duvarı kuralı silindi: {ruleName}.", $"Removed firewall rule {ruleName}."))
             : new FirewallOperationResult(false, ruleName, string.IsNullOrWhiteSpace(stderr) ? stdout : stderr);
     }
+
+    private string WithFirewallState(string message) => _firewallOn() == false
+        ? UiText.Pick(
+            "Kural yazıldı ama Windows Güvenlik Duvarı kapalı: açılana kadar hiçbir şey engellenmez.",
+            "The rule is saved, but Windows Firewall is off: nothing is blocked until it is turned on.")
+        : message;
 
     // netsh translates its labels with the Windows display language, so rules are read through the
     // firewall's COM API (HNetCfg.FwPolicy2) instead. Reading does not require elevation.
@@ -317,6 +375,9 @@ internal sealed partial class FirewallAndNetworkGuardService
         };
         psi.ArgumentList.Add("-a");
 
+        // The address table only knows devices this PC has talked to, so the local network is asked first.
+        await PingLocalNetworkAsync(cancellationToken).ConfigureAwait(false);
+
         var (_, stdout, _) = await RunProcessAsync(psi, cancellationToken).ConfigureAwait(false);
         var entries = ParseArpOutput(stdout);
 
@@ -330,25 +391,56 @@ internal sealed partial class FirewallAndNetworkGuardService
             async (idx, ct) =>
             {
                 var entry = entries[idx];
-                string? host = null;
-                try
-                {
-                    using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
-                    timeoutCts.CancelAfter(400);
-                    var dnsTask = Dns.GetHostEntryAsync(entry.IpAddress);
-                    var completed = await Task.WhenAny(dnsTask, Task.Delay(400, timeoutCts.Token)).ConfigureAwait(false);
-                    if (completed == dnsTask && dnsTask.IsCompletedSuccessfully)
-                        host = dnsTask.Result.HostName;
-                }
-                catch
-                {
-                    // Reverse DNS is best-effort
-                }
+                var host = await HostNameWithinAsync(Dns.GetHostEntryAsync(entry.IpAddress), TimeSpan.FromMilliseconds(400), ct)
+                    .ConfigureAwait(false);
 
                 enriched[idx] = entry with { Hostname = host };
             }).ConfigureAwait(false);
 
         return enriched;
+    }
+
+    /// <summary>
+    /// The name, or null after the limit. A lookup that fails later is still observed, so an address with no name
+    /// does not end up in the crash log.
+    /// </summary>
+    internal static async Task<string?> HostNameWithinAsync(Task<IPHostEntry> lookup, TimeSpan limit, CancellationToken cancellationToken = default)
+    {
+        _ = lookup.ContinueWith(static t => _ = t.Exception, CancellationToken.None,
+            TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
+        try
+        {
+            return (await lookup.WaitAsync(limit, cancellationToken).ConfigureAwait(false)).HostName;
+        }
+        catch (Exception ex) when (ex is TimeoutException or System.Net.Sockets.SocketException or ArgumentException)
+        {
+            return null;
+        }
+    }
+
+    private static async Task PingLocalNetworkAsync(CancellationToken cancellationToken)
+    {
+        // Only home-sized networks (/24) around each adapter with a gateway.
+        var addresses = NetworkInterface.GetAllNetworkInterfaces()
+            .Where(n => n.OperationalStatus == OperationalStatus.Up && n.GetIPProperties().GatewayAddresses.Count > 0)
+            .SelectMany(n => n.GetIPProperties().UnicastAddresses)
+            .Where(a => a.Address.AddressFamily == System.Net.Sockets.AddressFamily.InterNetwork)
+            .SelectMany(a =>
+            {
+                var bytes = a.Address.GetAddressBytes();
+                return Enumerable.Range(1, 254).Select(last => new IPAddress([bytes[0], bytes[1], bytes[2], (byte)last]));
+            })
+            .Distinct();
+
+        await Parallel.ForEachAsync(
+            addresses,
+            new ParallelOptions { MaxDegreeOfParallelism = 64, CancellationToken = cancellationToken },
+            async (address, _) =>
+            {
+                using var ping = new Ping();
+                try { await ping.SendPingAsync(address, 300).ConfigureAwait(false); }
+                catch (PingException) { }
+            }).ConfigureAwait(false);
     }
 
     internal static IReadOnlyList<LanDeviceEntry> ParseArpOutput(string? output)

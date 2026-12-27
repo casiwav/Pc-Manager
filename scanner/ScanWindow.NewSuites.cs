@@ -116,9 +116,7 @@ public partial class ScanWindow
         DefenderStatusText.Say($"Windows Defender {kind} taraması çalışıyor...", $"Running Windows Defender {kind} scan...");
         var res = await Task.Run(() => _defender.RunScanAsync(kind, folder));
         DefenderStatusText.Text = $"{res.Message} (Exit: {res.ExitCode})";
-        ShowToast(res.Success
-            ? UiText.Pick("Defender taraması tamamlandı.", "Defender scan completed.")
-            : UiText.Pick("Defender taraması tamamlanamadı.", "Defender scan failed."));
+        ShowToast(res.Message);
     });
 
     private void OnDefenderRefreshExclusionsClick(object sender, RoutedEventArgs args) => RefreshDefenderExclusionsList();
@@ -127,9 +125,12 @@ public partial class ScanWindow
     {
         var exclusions = _defender.ReadDefenderExclusions();
         DefenderExclusionsGrid.ItemsSource = exclusions;
+        var unread = string.Join(", ", _defender.UnreadExclusionCategories);
         DefenderStatusText.Say(
-            $"{exclusions.Count} Defender dışlama kaydı listelendi ({exclusions.Count(e => e.IsSuspicious)} şüpheli).",
-            $"Loaded {exclusions.Count} Defender exclusions ({exclusions.Count(e => e.IsSuspicious)} suspicious).");
+            $"{exclusions.Count} Defender dışlama kaydı listelendi ({exclusions.Count(e => e.IsSuspicious)} şüpheli)." +
+            (unread.Length == 0 ? "" : $" Okunamayan listeler: {unread}."),
+            $"Loaded {exclusions.Count} Defender exclusions ({exclusions.Count(e => e.IsSuspicious)} suspicious)." +
+            (unread.Length == 0 ? "" : $" Lists that could not be read: {unread}."));
     }
 
     private void OnDefenderRemoveExclusionClick(object sender, RoutedEventArgs args)
@@ -145,15 +146,21 @@ public partial class ScanWindow
                 UiText.Pick("Dışlama Kaldırma Onayı", "Confirm Exclusion Removal")))
             return;
         var res = _defender.RemoveDefenderExclusions(selected);
+        RefreshDefenderExclusionsList();
         DefenderStatusText.Text = res.Message;
         ShowToast(res.Message);
-        RefreshDefenderExclusionsList();
     }
 
     private async void OnPersistenceAuditClick(object sender, RoutedEventArgs args)
     {
         using var busy = BusyButton.Hold(sender);
         if (busy is null) return;
+        await LoadPersistenceRowsAsync();
+    }
+
+    /// <summary>Lists what is there now; an action sets its own message afterwards.</summary>
+    private async Task LoadPersistenceRowsAsync()
+    {
         PersistenceStatusText.Say("Kalıcılık ve ele geçirme noktaları taranıyor...", "Auditing persistence & hijack entries...");
         try
         {
@@ -168,14 +175,21 @@ public partial class ScanWindow
             foreach (var x in report.AppInitDlls)
                 rows.Add(new PersistenceFindingRowVm("AppInit", x.SubKeyPath, x.DllList, x.Reason));
             foreach (var x in report.BrowserShortcutHijacks)
-                rows.Add(new PersistenceFindingRowVm("Shortcut", x.BrowserName, $"{x.ShortcutPath} ({x.Arguments})", string.Join(", ", x.DetectedFlags)));
+                rows.Add(new PersistenceFindingRowVm("Shortcut", x.BrowserName, $"{x.ShortcutPath} ({x.Arguments})", string.Join(", ", x.DetectedFlags), Shortcut: x));
             foreach (var x in report.BrowserPolicyHijacks)
-                rows.Add(new PersistenceFindingRowVm("BrowserPolicy", x.BrowserName, $"{x.Hive}\\{x.SubKeyPath}\\{x.ValueName}={x.ValueData}", x.Reason));
+                rows.Add(new PersistenceFindingRowVm("BrowserPolicy", x.BrowserName, $"{x.Hive}\\{x.SubKeyPath}\\{x.ValueName}={x.ValueData}", x.Reason, Policy: x));
 
             PersistenceGrid.ItemsSource = rows;
             PersistenceStatusText.Say(
                 $"Denetim tamamlandı: {report.TotalFindings} bulgu ({rows.Count} toplam satır).",
                 $"Audit complete: {report.TotalFindings} findings ({rows.Count} total rows).");
+            if (report.Unchecked is { Count: > 0 } missed)
+            {
+                var places = string.Join("; ", missed);
+                PersistenceStatusText.Say(
+                    $"Denetim eksik: {report.TotalFindings} bulgu. Kontrol edilemeyen yerler: {places}",
+                    $"The audit is incomplete: {report.TotalFindings} findings. Could not check: {places}");
+            }
         }
         catch (Exception ex)
         {
@@ -185,44 +199,70 @@ public partial class ScanWindow
         }
     }
 
-    private void OnPersistenceRestoreDefaultsClick(object sender, RoutedEventArgs args)
+    private async void OnPersistenceRestoreDefaultsClick(object sender, RoutedEventArgs args)
     {
         var winlogon = _persistence.DetectWinlogonHijacks();
         var appInit = _persistence.DetectAppInitDlls();
-        var policies = _persistence.DetectBrowserPolicyHijacks();
-        if (winlogon.Count == 0 && appInit.Count == 0 && policies.Count == 0)
+        if (winlogon.Count == 0 && appInit.Count == 0)
         {
             var none = UiText.Pick("Değiştirilecek bir şey yok.", "There is nothing to change.");
             PersistenceStatusText.Text = none;
             ShowToast(none);
             return;
         }
-
-        var messages = new List<string>();
-        if ((winlogon.Count > 0 || appInit.Count > 0) && ConfirmChange(
+        if (!ConfirmChange(
                 PersistenceAndHijackCleaner.BuildRestoreConfirmation(winlogon, appInit),
                 UiText.Pick("Winlogon ve AppInit Onayı", "Confirm Winlogon & AppInit Restore")))
-        {
-            messages.Add(_persistence.RestoreWinlogonAndAppInitDefaults(winlogon, appInit).Message);
-        }
+            return;
+        await ShowPersistenceResultAsync(_persistence.RestoreWinlogonAndAppInitDefaults(winlogon, appInit));
+    }
 
-        // Asked separately: these policies are often set on purpose.
-        if (policies.Count > 0 && ConfirmChange(
-                PersistenceAndHijackCleaner.BuildBrowserPolicyConfirmation(policies),
+    // A policy is often set on purpose (a work PC), so only the chosen rows are removed, after their own question.
+    private async void OnPersistenceRemovePoliciesClick(object sender, RoutedEventArgs args)
+    {
+        var selected = PersistenceGrid.SelectedItems.OfType<PersistenceFindingRowVm>()
+            .Where(r => r.Policy is not null).Select(r => r.Policy!).ToList();
+        if (selected.Count == 0)
+        {
+            ShowToast(UiText.Pick("Kaldırmak için BrowserPolicy satırı seçin.", "Select BrowserPolicy row(s) to remove."));
+            return;
+        }
+        if (!ConfirmChange(
+                PersistenceAndHijackCleaner.BuildBrowserPolicyConfirmation(selected),
                 UiText.Pick("Tarayıcı İlkesi Onayı", "Confirm Browser Policy Removal")))
-        {
-            messages.Add(_persistence.RemoveBrowserPolicies(policies).Message);
-        }
+            return;
+        await ShowPersistenceResultAsync(_persistence.RemoveBrowserPolicies(selected));
+    }
 
-        if (messages.Count == 0) return;
-        PersistenceStatusText.Text = string.Join(" ", messages);
-        ShowToast(PersistenceStatusText.Text);
+    private async void OnPersistenceRepairShortcutsClick(object sender, RoutedEventArgs args)
+    {
+        var selected = PersistenceGrid.SelectedItems.OfType<PersistenceFindingRowVm>()
+            .Where(r => r.Shortcut is not null).Select(r => r.Shortcut!).ToList();
+        if (selected.Count == 0)
+        {
+            ShowToast(UiText.Pick("Onarmak için Shortcut satırı seçin.", "Select Shortcut row(s) to repair."));
+            return;
+        }
+        var changes = string.Join("\n", selected.Select(s =>
+            $"• {s.ShortcutPath}\n    {s.Arguments} → {PersistenceAndHijackCleaner.CleanShortcutArguments(s.Arguments)}"));
+        if (!ConfirmChange(
+                UiText.Pick("Bu kısayollardaki zararlı ayarlar ve adresler çıkarılacak:", "The hijacking switches and addresses will be taken out of these shortcuts:") + "\n\n" + changes,
+                UiText.Pick("Kısayol Onarım Onayı", "Confirm Shortcut Repair")))
+            return;
+        await ShowPersistenceResultAsync(_persistence.RepairShortcuts(selected));
+    }
+
+    private async Task ShowPersistenceResultAsync(PersistenceRestoreResult result)
+    {
+        ShowToast(result.Message);
+        await LoadPersistenceRowsAsync();
+        PersistenceStatusText.Text = result.Message;
     }
 
     private bool ConfirmChange(string message, string caption) =>
         MessageBox.Show(this, message, caption, MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) == MessageBoxResult.Yes;
 
-    private void OnPersistenceCleanIfeoClick(object sender, RoutedEventArgs args)
+    private async void OnPersistenceCleanIfeoClick(object sender, RoutedEventArgs args)
     {
         var selected = PersistenceGrid.SelectedItems.OfType<PersistenceFindingRowVm>()
             .Where(r => r.Ifeo is not null).Select(r => r.Ifeo!).ToList();
@@ -235,12 +275,10 @@ public partial class ScanWindow
                 ToolConfirmations.CleanIfeo(selected.Select(x => $"{x.RegistryHive}\\{x.SubKeyPath} ({x.ValueName})").ToList()),
                 UiText.Pick("IFEO Temizleme Onayı", "Confirm IFEO Cleanup")))
             return;
-        var res = _persistence.CleanIfeoHijacks(selected);
-        PersistenceStatusText.Text = res.Message;
-        ShowToast(res.Message);
+        await ShowPersistenceResultAsync(_persistence.CleanIfeoHijacks(selected));
     }
 
-    private void OnPersistenceCleanWmiClick(object sender, RoutedEventArgs args)
+    private async void OnPersistenceCleanWmiClick(object sender, RoutedEventArgs args)
     {
         var selected = PersistenceGrid.SelectedItems.OfType<PersistenceFindingRowVm>()
             .Where(r => r.Wmi is not null).Select(r => r.Wmi!).ToList();
@@ -253,9 +291,7 @@ public partial class ScanWindow
                 ToolConfirmations.CleanWmi(selected.Select(x => $"{x.ClassName}: {x.Name}").ToList()),
                 UiText.Pick("WMI Temizleme Onayı", "Confirm WMI Cleanup")))
             return;
-        var res = _persistence.CleanWmiSubscriptions(selected);
-        PersistenceStatusText.Text = res.Message;
-        ShowToast(res.Message);
+        await ShowPersistenceResultAsync(_persistence.CleanWmiSubscriptions(selected));
     }
 
     private async void OnIocScanFileClick(object sender, RoutedEventArgs args)
@@ -328,17 +364,17 @@ public partial class ScanWindow
             ShowToast(UiText.Pick("Karantinaya alınacak bir IOC satırı seçin.", "Select an IOC row to quarantine."));
             return;
         }
-        var okCount = 0;
-        string? lastMsg = null;
-        foreach (var row in selected)
-        {
-            var res = _defender.QuarantineFile(row.FilePath, $"IOC: {row.RuleName}");
-            lastMsg = res.Message;
-            if (res.Success) okCount++;
-        }
-        IocStatusText.Text = selected.Count == 1
-            ? (lastMsg ?? string.Empty)
-            : UiText.Pick($"{okCount}/{selected.Count} dosya karantinaya alındı.", $"Quarantined {okCount}/{selected.Count} file(s).");
+        // One file has a row per rule that matched; it is one file to quarantine.
+        var files = selected.GroupBy(r => r.FilePath, StringComparer.OrdinalIgnoreCase).ToList();
+        var results = files.Select(file => (file.Key, Result: _defender.QuarantineFile(file.Key, "IOC: " + string.Join(", ", file.Select(r => r.RuleName).Distinct())))).ToList();
+        var gone = results.Where(r => r.Result.Success).Select(r => r.Key).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        if (IocResultsGrid.ItemsSource is IEnumerable<IocScanRowVm> rows)
+            IocResultsGrid.ItemsSource = rows.Where(r => !gone.Contains(r.FilePath)).ToList();
+
+        IocStatusText.Text = results.Count == 1
+            ? results[0].Result.Message
+            : UiText.Pick($"{gone.Count}/{results.Count} dosya karantinaya alındı.", $"Quarantined {gone.Count}/{results.Count} file(s).") +
+              string.Concat(results.Where(r => !r.Result.Success).Select(r => $"\n{r.Key}: {r.Result.Message}"));
         ShowToast(IocStatusText.Text);
         RefreshQuarantineVaultList();
     }
@@ -468,6 +504,11 @@ public partial class ScanWindow
     {
         using var busy = BusyButton.Hold(sender);
         if (busy is null) return;
+        await LoadKernelServiceRowsAsync();
+    }
+
+    private async Task LoadKernelServiceRowsAsync()
+    {
         AcServicesStatusText.Say("Çekirdek sürücü servisleri ve Olay 7045 taranıyor...", "Scanning kernel driver services & Event 7045...");
         var entries = await Task.Run(() => CheatRemnantCleaner.ScanKernelDriverServices(includeEvent7045: true));
         var rows = entries.Select(e =>
@@ -483,7 +524,7 @@ public partial class ScanWindow
         AcServicesStatusText.Say($"{rows.Count} çekirdek servisi bulgusu listelendi.", $"Found {rows.Count} kernel service findings.");
     }
 
-    private void OnAcRemoveServiceClick(object sender, RoutedEventArgs args)
+    private async void OnAcRemoveServiceClick(object sender, RoutedEventArgs args)
     {
         var selected = AcServicesGrid.SelectedItems.OfType<KernelServiceRowVm>().ToList();
         if (selected.Count == 0)
@@ -497,22 +538,24 @@ public partial class ScanWindow
             return;
 
         var okCount = 0;
-        string? lastMsg = null;
+        var messages = new List<string>();
         string? backupDir = null;
         foreach (var row in selected)
         {
             var res = CheatRemnantCleaner.RemoveOrphanedService(row.ServiceName, row.FindingReason);
-            lastMsg = res.Message;
+            messages.Add(res.Message);
             if (res.Success) okCount++;
             if (res.BackupPath is not null) backupDir = Path.GetDirectoryName(res.BackupPath);
         }
         var backupNote = backupDir is null
             ? string.Empty
             : UiText.Pick($" Yedekler: {backupDir}", $" Backups: {backupDir}");
-        AcServicesStatusText.Text = selected.Count == 1
-            ? (lastMsg ?? string.Empty)
-            : UiText.Pick($"{okCount}/{selected.Count} servis kaldırıldı.", $"Removed {okCount}/{selected.Count} service(s).") + backupNote;
-        ShowToast(AcServicesStatusText.Text);
+        var summary = selected.Count == 1
+            ? messages[0]
+            : UiText.Pick($"{okCount}/{selected.Count} servis kaldırıldı.", $"Removed {okCount}/{selected.Count} service(s).") + backupNote + "\n" + string.Join("\n", messages);
+        ShowToast(summary);
+        await LoadKernelServiceRowsAsync();
+        AcServicesStatusText.Text = summary;
     }
 
     private async void OnAcScanGameFoldersClick(object sender, RoutedEventArgs args)
@@ -556,17 +599,14 @@ public partial class ScanWindow
             ShowToast(UiText.Pick("Önce bir oyun kalıntısı seçin.", "Select a game remnant first."));
             return;
         }
-        var okCount = 0;
-        string? lastMsg = null;
-        foreach (var row in selected)
-        {
-            var res = CheatRemnantCleaner.RemoveGameRemnant(row.FilePath, mode, row.Reason);
-            lastMsg = res.Message;
-            if (res.Success) okCount++;
-        }
-        AcRemnantsStatusText.Text = selected.Count == 1
-            ? (lastMsg ?? string.Empty)
-            : UiText.Pick($"{okCount}/{selected.Count} kalıntı işlendi.", $"Processed {okCount}/{selected.Count} remnant(s).");
+        var results = selected.Select(row => (row.FilePath, Result: CheatRemnantCleaner.RemoveGameRemnant(row.FilePath, mode, row.Reason))).ToList();
+        var okCount = results.Count(r => r.Result.Success);
+        if (AcRemnantsGrid.ItemsSource is IEnumerable<GameRemnantRowVm> rows)
+            AcRemnantsGrid.ItemsSource = rows.Where(r => File.Exists(r.FilePath)).ToList();
+        AcRemnantsStatusText.Text = results.Count == 1
+            ? results[0].Result.Message
+            : UiText.Pick($"{okCount}/{results.Count} kalıntı işlendi.", $"Processed {okCount}/{results.Count} remnant(s).") +
+              string.Concat(results.Where(r => !r.Result.Success).Select(r => $"\n{r.FilePath}: {r.Result.Message}"));
         ShowToast(AcRemnantsStatusText.Text);
         RefreshRollbackLogList();
     }
@@ -1262,7 +1302,14 @@ public partial class ScanWindow
             ShowToast(UiText.Pick("Bir ağ bağdaştırıcısı seçin.", "Select a network adapter."));
             return;
         }
-        var res = _netDns.RestoreDnsFromBackup(iface);
+        var saved = _netDns.ReadDnsBackup()?.Adapters.Any(a => a.InterfaceName.Equals(iface, StringComparison.OrdinalIgnoreCase)) == true;
+        if (!saved && !ConfirmChange(
+                UiText.Pick(
+                    $"\"{iface}\" için kayıtlı eski DNS yok. DNS otomatik (DHCP) yapılsın mı? Elle girdiğiniz sunucular varsa silinir.",
+                    $"There is no saved DNS for \"{iface}\". Set DNS to automatic (DHCP)? Servers you typed in yourself would be removed."),
+                UiText.Pick("Otomatik DNS Onayı", "Confirm Automatic DNS")))
+            return;
+        var res = saved ? _netDns.RestoreDnsFromBackup(iface) : _netDns.RestoreDhcpDns(iface);
         NetDnsStatusText.Text = res.Message;
         ShowToast(res.Message);
     }

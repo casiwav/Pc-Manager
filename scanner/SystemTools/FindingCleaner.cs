@@ -11,7 +11,11 @@ using Microsoft.Win32;
 
 namespace Fosheptic.Scanner.SystemTools;
 
-internal sealed record FindingCleanResult(bool Success, string Message, string NormalizedPath);
+internal sealed record FindingCleanResult(bool Success, string Message, string NormalizedPath, bool CanDeletePermanently = false);
+
+internal sealed record RecycleFailure(string Path, string Reason, bool CanDeletePermanently);
+
+internal sealed record RecycleBatch(IReadOnlyList<string> Moved, IReadOnlyList<RecycleFailure> Failed);
 
 internal sealed record FindingTraceTarget(string? Path, string? Name, string? Source);
 
@@ -26,7 +30,50 @@ internal sealed record BatchTraceCleanResult(
     bool ActuallyCleanedOnOs = false,
     int CleanedArtifactsCount = 0,
     string? RemainingLockedReason = null,
-    string Summary = "");
+    string Summary = "",
+    IReadOnlyList<string>? KeptOnDisk = null);
+
+/// <summary>The registry places that remember what ran. Reading a missing key gives nothing.</summary>
+internal interface ITraceRegistry
+{
+    string[] SubKeyNames(bool localMachine, string path);
+    string[] ValueNames(bool localMachine, string path);
+    object? Value(bool localMachine, string path, string name);
+
+    /// <summary>Throws when Windows keeps the value.</summary>
+    void DeleteValue(bool localMachine, string path, string name);
+}
+
+internal sealed class WindowsTraceRegistry : ITraceRegistry
+{
+    private static RegistryKey Root(bool localMachine) => localMachine ? Registry.LocalMachine : Registry.CurrentUser;
+
+    private static T Read<T>(bool localMachine, string path, Func<RegistryKey, T> read, T none)
+    {
+        try
+        {
+            using var key = Root(localMachine).OpenSubKey(path);
+            return key is null ? none : read(key);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.SecurityException)
+        {
+            return none;
+        }
+    }
+
+    public string[] SubKeyNames(bool localMachine, string path) => Read(localMachine, path, k => k.GetSubKeyNames(), []);
+
+    public string[] ValueNames(bool localMachine, string path) => Read(localMachine, path, k => k.GetValueNames(), []);
+
+    public object? Value(bool localMachine, string path, string name) => Read(localMachine, path, k => k.GetValue(name), null);
+
+    public void DeleteValue(bool localMachine, string path, string name)
+    {
+        using var key = Root(localMachine).OpenSubKey(path, writable: true)
+            ?? throw new UnauthorizedAccessException(path);
+        key.DeleteValue(name, throwOnMissingValue: false);
+    }
+}
 
 internal sealed record CleanedTraceEntry(
     string Key,
@@ -148,7 +195,66 @@ internal static partial class FindingCleaner
         var outcome = SafeRecycleBin.Move(normalized);
         return outcome.Success
             ? new(true, UiText.Pick($"'{fileName}' Windows Geri Dönüşüm Kutusu'na taşındı.", $"Moved '{fileName}' to Windows Recycle Bin."), normalized)
-            : new(false, UiText.Pick($"'{fileName}' Geri Dönüşüm Kutusu'na taşınamadı: {outcome.Error}", $"Could not move '{fileName}' to Recycle Bin: {outcome.Error}"), normalized);
+            : new(false, UiText.Pick($"'{fileName}' Geri Dönüşüm Kutusu'na taşınamadı: {outcome.Error}", $"Could not move '{fileName}' to Recycle Bin: {outcome.Error}"), normalized, outcome.TooLargeForBin);
+    }
+
+    /// <summary>Moves each path and keeps the reason for every one that stays, with the program that holds it.</summary>
+    internal static RecycleBatch RecycleAll(
+        IEnumerable<string> paths,
+        Func<string, FindingCleanResult>? move = null,
+        Func<string, IReadOnlyList<string>>? holders = null)
+    {
+        move ??= MoveFindingToRecycleBin;
+        holders ??= ProgramsHolding;
+        var moved = new List<string>();
+        var failed = new List<RecycleFailure>();
+        foreach (var path in paths.Where(p => !string.IsNullOrWhiteSpace(p)).Distinct(StringComparer.OrdinalIgnoreCase))
+        {
+            var result = move(path);
+            if (result.Success)
+            {
+                moved.Add(path);
+                continue;
+            }
+
+            var reason = result.Message;
+            var programs = holders(path);
+            if (programs.Count > 0)
+            {
+                var names = string.Join(", ", programs);
+                reason += " " + UiText.Pick($"Dosyayı şu program kullanıyor: {names}. Kapatıp yeniden deneyin.", $"The file is in use by: {names}. Close it and try again.");
+            }
+            failed.Add(new(path, reason, result.CanDeletePermanently));
+        }
+        return new(moved, failed);
+    }
+
+    private static IReadOnlyList<string> ProgramsHolding(string path) =>
+        ProcessTreeAndLockAnalyzer.FindLockingProcesses(path)
+            .Select(p => $"{(p.AppName.Length > 0 ? p.AppName : Path.GetFileName(p.ExecutablePath))} (PID {p.Pid})")
+            .ToList();
+
+    /// <summary>Only for a file the Recycle Bin cannot take, after the user has said yes to losing it.</summary>
+    internal static FindingCleanResult DeletePermanently(string path)
+    {
+        if (!CanSafelyClean(path, out var reason))
+            return new(false, reason, TryNormalize(path));
+
+        var full = Path.GetFullPath(path.Trim().Trim('"'));
+        var name = Path.GetFileName(full);
+        try
+        {
+            if (!File.Exists(full))
+                return new(false, UiText.Pick("Yalnızca tek dosyalar kalıcı olarak silinebilir.", "Only single files can be deleted permanently."), full);
+            File.Delete(full);
+            return File.Exists(full)
+                ? new(false, UiText.Pick($"'{name}' silinemedi; hâlâ diskte.", $"'{name}' could not be deleted; it is still on disk."), full)
+                : new(true, UiText.Pick($"'{name}' kalıcı olarak silindi.", $"'{name}' was deleted permanently."), full);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return new(false, UiText.Pick($"'{name}' silinemedi: {ex.Message}", $"Could not delete '{name}': {ex.Message}"), full);
+        }
     }
 
     internal static bool CanCleanTrace(string? path, string? name, string? source, FileClassification cls) =>
@@ -245,7 +351,8 @@ internal static partial class FindingCleaner
         string? cleanedTracesPathOverride,
         string? prefetchDirOverride,
         string? recentDirOverride,
-        bool skipRegistryAndUsn = false)
+        bool skipRegistryAndUsn = false,
+        ITraceRegistry? registryOverride = null)
     {
         ArgumentNullException.ThrowIfNull(targets);
 
@@ -260,6 +367,8 @@ internal static partial class FindingCleaner
         var seenClearedKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var errors = new List<string>();
         var lockedReasons = new List<string>();
+        var keptOnDisk = new List<string>();
+        var registry = registryOverride ?? new WindowsTraceRegistry();
         var pendingUsnTargets = new List<(FindingTraceTarget Target, string BaseName, string TraceKey)>();
 
         void AddClearedKey(string? k)
@@ -275,14 +384,20 @@ internal static partial class FindingCleaner
             var tracesPath = string.IsNullOrWhiteSpace(cleanedTracesPathOverride) ? DefaultCleanedTracesPath : cleanedTracesPathOverride;
             RecordCleanedTrace(tracesPath, new CleanedTraceEntry(traceKey, baseName, target.Source, target.Path, DateTimeOffset.UtcNow));
 
+            cleanedItems++;
+
+            // The record of a file that is still there stays in the list: only its traces are gone.
+            var path = target.Path?.Trim().Trim('"');
+            if (!string.IsNullOrEmpty(path) && Path.IsPathFullyQualified(path) && (File.Exists(path) || Directory.Exists(path)))
+            {
+                keptOnDisk.Add(path);
+                return;
+            }
+
             AddClearedKey(BuildClearedLogKey(target.Source, target.Name, target.Path));
             AddClearedKey(traceKey);
-            if (!string.IsNullOrWhiteSpace(target.Path))
-                AddClearedKey(target.Path);
-            if (!string.IsNullOrWhiteSpace(target.Name))
-                AddClearedKey(target.Name);
-
-            cleanedItems++;
+            // A name alone would also drop the records of other files that are called the same.
+            AddClearedKey(string.IsNullOrEmpty(path) ? target.Name : path);
         }
 
         foreach (var target in targetList)
@@ -315,10 +430,13 @@ internal static partial class FindingCleaner
             var isUsnTarget = target.Source is not null && target.Source.Contains("usn", StringComparison.OrdinalIgnoreCase);
             var baseName = ExtractTraceBaseName(target.Path, target.Name)!;
 
+            var removedFiles = new List<string>();
             var (pfCount, lnkCount, skippedFiles) = CleanPrefetchAndRecentFiles(
                 baseName,
                 prefetchDirOverride,
-                recentDirOverride);
+                recentDirOverride,
+                removedFiles);
+            foreach (var removed in removedFiles) AddClearedKey(removed);
 
             deletedPrefetch += pfCount;
             deletedRecent += lnkCount;
@@ -329,8 +447,18 @@ internal static partial class FindingCleaner
                 lockedReasons.Add(skipMsg);
             }
 
-            var regCount = !skipRegistryAndUsn ? CleanRegistryExecutionTraces(baseName, target.Path) : 0;
+            var (regCount, refused) = skipRegistryAndUsn
+                ? (0, [])
+                : CleanRegistryExecutionTraces(baseName, target.Path, target.Name, registry);
             deletedRegTraces += regCount;
+            foreach (var (store, count) in refused)
+            {
+                var message = UiText.Pick(
+                    $"'{baseName}': Windows {store} kaydını tutuyor; silinemedi ({count} kayıt).",
+                    $"'{baseName}': Windows keeps this {store} record; it could not be removed ({count}).");
+                errors.Add(message);
+                lockedReasons.Add(message);
+            }
 
             var traceKey = BuildTraceKey(target.Path, target.Name, target.Source);
             var targetOsCount = pfCount + lnkCount + regCount;
@@ -342,9 +470,10 @@ internal static partial class FindingCleaner
             {
                 pendingUsnTargets.Add((target, baseName, traceKey));
             }
-            else
+            else if (refused.Count == 0 && skippedFiles == 0)
             {
                 var noMatchMsg = UiText.Pick($"'{baseName}' için temizlenebilir iz yok (kilitli olabilir ya da yönetici izni gerekir).", $"No removable OS trace artifacts found for '{baseName}' (may be locked or require elevation).");
+                errors.Add(noMatchMsg);
                 lockedReasons.Add(noMatchMsg);
             }
         }
@@ -372,9 +501,11 @@ internal static partial class FindingCleaner
         var actuallyCleaned = totalArtifacts > 0;
         var remainingReason = lockedReasons.Count > 0 ? string.Join(" ", lockedReasons.Distinct(StringComparer.Ordinal)) : null;
         var summary = actuallyCleaned
-            ? $"OS traces cleaned: {deletedPrefetch} Prefetch, {deletedRecent} Recent, {deletedRegTraces} Registry" +
-              (dpsRestartedCount > 0 ? ", DPS flushed" : "") +
-              (usnReset ? ", USN journal reset" : "") + "."
+            ? UiText.Pick(
+                $"Silinen izler: {deletedPrefetch} Prefetch, {deletedRecent} son kullanılan kısayolu, {deletedRegTraces} kayıt defteri girdisi",
+                $"Traces removed: {deletedPrefetch} Prefetch, {deletedRecent} recent shortcuts, {deletedRegTraces} registry entries") +
+              (dpsRestartedCount > 0 ? UiText.Pick(", DPS hizmeti yeniden başlatıldı", ", DPS service restarted") : "") +
+              (usnReset ? UiText.Pick(", USN günlüğü sıfırlandı", ", USN journal reset") : "") + "."
             : remainingReason ?? UiText.Pick("Hiçbir iz silinmedi.", "No OS traces were removed.");
 
         return new BatchTraceCleanResult(
@@ -388,7 +519,8 @@ internal static partial class FindingCleaner
             actuallyCleaned,
             totalArtifacts,
             remainingReason,
-            summary);
+            summary,
+            keptOnDisk);
     }
 
     internal static bool TryResetNtfsUsnJournal(string driveLetter, out string message)
@@ -475,7 +607,8 @@ internal static partial class FindingCleaner
     private static (int PrefetchCount, int RecentCount, int SkippedCount) CleanPrefetchAndRecentFiles(
         string baseName,
         string? prefetchDirOverride,
-        string? recentDirOverride)
+        string? recentDirOverride,
+        List<string>? removed = null)
     {
         var winDir = Environment.GetFolderPath(Environment.SpecialFolder.Windows);
         if (string.IsNullOrWhiteSpace(winDir)) winDir = @"C:\Windows";
@@ -513,7 +646,7 @@ internal static partial class FindingCleaner
 
                     if (OperatingSystem.IsWindows())
                     {
-                        if (SafeRecycleBin.Move(file).Success) recycledPrefetch++;
+                        if (SafeRecycleBin.Move(file).Success) { recycledPrefetch++; removed?.Add(file); }
                         else skipped++;
                     }
                 }
@@ -545,7 +678,7 @@ internal static partial class FindingCleaner
 
                     if (OperatingSystem.IsWindows())
                     {
-                        if (SafeRecycleBin.Move(file).Success) recycledRecent++;
+                        if (SafeRecycleBin.Move(file).Success) { recycledRecent++; removed?.Add(file); }
                         else skipped++;
                     }
                 }
@@ -559,200 +692,144 @@ internal static partial class FindingCleaner
         return (recycledPrefetch, recycledRecent, skipped);
     }
 
-    private static int CleanRegistryExecutionTraces(string baseName, string? targetPath)
+    /// <summary>
+    /// Removes what Windows noted about this one file. With a full path only entries for that path match; without one,
+    /// only the whole file name. Entries Windows will not let go of are counted by place.
+    /// </summary>
+    internal static (int Removed, IReadOnlyList<(string Store, int Count)> Refused) CleanRegistryExecutionTraces(
+        string baseName, string? targetPath, string? targetName, ITraceRegistry registry)
     {
-        if (!OperatingSystem.IsWindows())
-            return 0;
+        var path = targetPath?.Trim().Trim('"').Replace('/', '\\') ?? string.Empty;
+        var full = path.Length > 3 && path[1] == ':' ? path : null;
+        var fileName = full is not null ? Path.GetFileName(full) : Path.GetFileName(path.Length > 0 ? path : targetName ?? baseName);
+        // A title or a bare name stands for the program of that name.
+        if (!Path.HasExtension(fileName) || !fileName.StartsWith(baseName, StringComparison.OrdinalIgnoreCase))
+            fileName = baseName + ".exe";
 
         var removed = 0;
-        var normPath = string.IsNullOrWhiteSpace(targetPath)
-            ? string.Empty
-            : targetPath.Trim().Replace('/', '\\');
-        var pathWithoutDrive = normPath.Length >= 3 && normPath[1] == ':' ? normPath[2..] : normPath;
-        var exeMatch = "\\" + baseName + ".exe";
+        var refused = new Dictionary<string, int>();
 
-        bool MatchesExecutionEntry(string valueName)
-        {
-            if (string.IsNullOrWhiteSpace(valueName)) return false;
-            var normVal = valueName.Replace('/', '\\');
-
-            if (!string.IsNullOrEmpty(normPath) &&
-                (normVal.Contains(normPath, StringComparison.OrdinalIgnoreCase) ||
-                 (!string.IsNullOrEmpty(pathWithoutDrive) && normVal.EndsWith(pathWithoutDrive, StringComparison.OrdinalIgnoreCase))))
-            {
-                return true;
-            }
-
-            return normVal.EndsWith(exeMatch, StringComparison.OrdinalIgnoreCase) ||
-                   normVal.Contains(exeMatch + ".", StringComparison.OrdinalIgnoreCase);
-        }
-
-        // 1. BAM / DAM UserSettings (HKLM - requires elevation; skips gracefully if non-admin)
-        string[] bamRoots =
-        [
-            @"SYSTEM\CurrentControlSet\Services\bam\State\UserSettings",
-            @"SYSTEM\CurrentControlSet\Services\dam\State\UserSettings"
-        ];
-        foreach (var bamRootPath in bamRoots)
+        void Delete(string store, bool localMachine, string key, string valueName)
         {
             try
             {
-                using var bamRoot = Registry.LocalMachine.OpenSubKey(bamRootPath);
-                if (bamRoot is null) continue;
-                foreach (var sid in bamRoot.GetSubKeyNames())
-                {
-                    try
-                    {
-                        using var sidKey = bamRoot.OpenSubKey(sid, writable: true);
-                        if (sidKey is null) continue;
-                        foreach (var valName in sidKey.GetValueNames())
-                        {
-                            if (!MatchesExecutionEntry(valName)) continue;
-                            try
-                            {
-                                sidKey.DeleteValue(valName, throwOnMissingValue: false);
-                                removed++;
-                            }
-                            catch { }
-                        }
-                    }
-                    catch { }
-                }
+                registry.DeleteValue(localMachine, key, valueName);
+                removed++;
             }
-            catch { }
-        }
-
-        // 2. HKCU MuiCache, AppCompatFlags Store, AppSwitched
-        string[] hkcuValueNameKeys =
-        [
-            @"Software\Classes\Local Settings\Software\Microsoft\Windows\Shell\MuiCache",
-            @"Software\Microsoft\Windows NT\CurrentVersion\AppCompatFlags\Compatibility Assistant\Store",
-            @"Software\Microsoft\Windows\CurrentVersion\Explorer\FeatureUsage\AppSwitched"
-        ];
-        foreach (var regPath in hkcuValueNameKeys)
-        {
-            try
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.SecurityException)
             {
-                using var key = Registry.CurrentUser.OpenSubKey(regPath, writable: true);
-                if (key is null) continue;
-                foreach (var valName in key.GetValueNames())
-                {
-                    if (!MatchesExecutionEntry(valName)) continue;
-                    try
-                    {
-                        key.DeleteValue(valName, throwOnMissingValue: false);
-                        removed++;
-                    }
-                    catch { }
-                }
+                refused[store] = refused.GetValueOrDefault(store) + 1;
             }
-            catch { }
         }
 
-        // 3. HKCU UserAssist (ROT13-encoded value names)
-        try
+        void Sweep(string store, bool localMachine, string key, Func<string, bool> matches)
         {
-            const string userAssistRoot = @"Software\Microsoft\Windows\CurrentVersion\Explorer\UserAssist";
-            using var uaRoot = Registry.CurrentUser.OpenSubKey(userAssistRoot);
-            if (uaRoot is not null)
+            foreach (var valueName in registry.ValueNames(localMachine, key))
             {
-                foreach (var guidSub in uaRoot.GetSubKeyNames())
-                {
-                    try
-                    {
-                        using var countKey = uaRoot.OpenSubKey($@"{guidSub}\Count", writable: true);
-                        if (countKey is null) continue;
-                        foreach (var valName in countKey.GetValueNames())
-                        {
-                            var decoded = DecodeRot13(valName);
-                            if (!MatchesExecutionEntry(decoded)) continue;
-                            try
-                            {
-                                countKey.DeleteValue(valName, throwOnMissingValue: false);
-                                removed++;
-                            }
-                            catch { }
-                        }
-                    }
-                    catch { }
-                }
+                if (matches(valueName)) Delete(store, localMachine, key, valueName);
             }
         }
-        catch { }
 
-        // 4. HKCU RunMRU (matches value data)
-        try
+        bool Entry(string valueName) => MatchesTraceEntry(valueName, full, fileName);
+
+        // Background activity (BAM/DAM), one key per user.
+        foreach (var root in new[]
+                 {
+                     @"SYSTEM\CurrentControlSet\Services\bam\State\UserSettings",
+                     @"SYSTEM\CurrentControlSet\Services\dam\State\UserSettings"
+                 })
         {
-            const string runMruPath = @"Software\Microsoft\Windows\CurrentVersion\Explorer\RunMRU";
-            using var runMruKey = Registry.CurrentUser.OpenSubKey(runMruPath, writable: true);
-            if (runMruKey is not null)
-            {
-                foreach (var valName in runMruKey.GetValueNames())
-                {
-                    if (valName.Equals("MRUList", StringComparison.OrdinalIgnoreCase)) continue;
-                    var data = runMruKey.GetValue(valName)?.ToString();
-                    if (string.IsNullOrWhiteSpace(data)) continue;
-                    if (!data.Contains(baseName, StringComparison.OrdinalIgnoreCase) &&
-                        (string.IsNullOrEmpty(normPath) || !data.Contains(normPath, StringComparison.OrdinalIgnoreCase)))
-                    {
-                        continue;
-                    }
-
-                    try
-                    {
-                        runMruKey.DeleteValue(valName, throwOnMissingValue: false);
-                        removed++;
-                    }
-                    catch { }
-                }
-            }
+            foreach (var sid in registry.SubKeyNames(true, root))
+                Sweep("BAM/DAM", true, $@"{root}\{sid}", Entry);
         }
-        catch { }
 
-        // 5. HKCU RecentDocs (UTF-16LE null-terminated filename inside REG_BINARY)
-        try
+        Sweep("MuiCache", false, @"Software\Classes\Local Settings\Software\Microsoft\Windows\Shell\MuiCache", Entry);
+        Sweep("Compatibility Store", false, @"Software\Microsoft\Windows NT\CurrentVersion\AppCompatFlags\Compatibility Assistant\Store", Entry);
+        Sweep("AppSwitched", false, @"Software\Microsoft\Windows\CurrentVersion\Explorer\FeatureUsage\AppSwitched", Entry);
+
+        const string userAssist = @"Software\Microsoft\Windows\CurrentVersion\Explorer\UserAssist";
+        foreach (var guid in registry.SubKeyNames(false, userAssist))
+            Sweep("UserAssist", false, $@"{userAssist}\{guid}\Count", value => Entry(DecodeRot13(value)));
+
+        const string runMru = @"Software\Microsoft\Windows\CurrentVersion\Explorer\RunMRU";
+        Sweep("RunMRU", false, runMru, value =>
+            !value.Equals("MRUList", StringComparison.OrdinalIgnoreCase) &&
+            MatchesRunCommand(registry.Value(false, runMru, value)?.ToString(), full, fileName));
+
+        const string recentDocs = @"Software\Microsoft\Windows\CurrentVersion\Explorer\RecentDocs";
+        foreach (var key in registry.SubKeyNames(false, recentDocs).Select(sub => $@"{recentDocs}\{sub}").Prepend(recentDocs))
         {
-            const string recentDocsPath = @"Software\Microsoft\Windows\CurrentVersion\Explorer\RecentDocs";
-            using var rdRoot = Registry.CurrentUser.OpenSubKey(recentDocsPath, writable: true);
-            if (rdRoot is not null)
+            Sweep("RecentDocs", false, key, value =>
             {
-                removed += CleanRecentDocsKey(rdRoot, baseName);
-                foreach (var extSub in rdRoot.GetSubKeyNames())
-                {
-                    try
-                    {
-                        using var sub = rdRoot.OpenSubKey(extSub, writable: true);
-                        if (sub is not null)
-                            removed += CleanRecentDocsKey(sub, baseName);
-                    }
-                    catch { }
-                }
-            }
+                if (value.Equals("MRUListEx", StringComparison.OrdinalIgnoreCase)) return false;
+                if (registry.Value(false, key, value) is not byte[] bytes || bytes.Length < 4) return false;
+                var text = System.Text.Encoding.Unicode.GetString(bytes);
+                var end = text.IndexOf('\0');
+                if (end > 0) text = text[..end];
+                return text.Equals(fileName, StringComparison.OrdinalIgnoreCase) ||
+                       text.Equals(fileName + ".lnk", StringComparison.OrdinalIgnoreCase);
+            });
         }
-        catch { }
 
-        return removed;
+        return (removed, refused.Select(r => (r.Key, r.Value)).ToList());
     }
 
-    private static int CleanRecentDocsKey(RegistryKey key, string baseName)
+    /// <summary>A value name that stands for a program: a path, a device path or a known-folder path.</summary>
+    internal static bool MatchesTraceEntry(string valueName, string? fullPath, string fileName)
     {
-        var count = 0;
-        foreach (var valName in key.GetValueNames())
+        if (string.IsNullOrWhiteSpace(valueName)) return false;
+        var value = TraceSuffixRegex().Replace(valueName.Replace('/', '\\'), string.Empty);
+
+        if (fullPath is null)
         {
-            if (valName.Equals("MRUListEx", StringComparison.OrdinalIgnoreCase)) continue;
-            if (key.GetValue(valName) is not byte[] bytes || bytes.Length < 4) continue;
-            var decoded = System.Text.Encoding.Unicode.GetString(bytes);
-            var nullIdx = decoded.IndexOf('\0');
-            if (nullIdx > 0) decoded = decoded[..nullIdx];
-            if (!decoded.Contains(baseName, StringComparison.OrdinalIgnoreCase)) continue;
-            try
-            {
-                key.DeleteValue(valName, throwOnMissingValue: false);
-                count++;
-            }
-            catch { }
+            return value.Equals(fileName, StringComparison.OrdinalIgnoreCase) ||
+                   value.EndsWith("\\" + fileName, StringComparison.OrdinalIgnoreCase);
         }
-        return count;
+
+        if (value.Equals(fullPath, StringComparison.OrdinalIgnoreCase)) return true;
+
+        if (value.StartsWith(@"\Device\", StringComparison.OrdinalIgnoreCase))
+        {
+            var slash = value.IndexOf('\\', @"\Device\".Length);
+            return slash > 0 && value[slash..].Equals(fullPath[2..], StringComparison.OrdinalIgnoreCase);
+        }
+
+        // {KnownFolderId}\rest, as UserAssist and AppSwitched write it.
+        var brace = value.IndexOf("}\\", StringComparison.Ordinal);
+        return value.StartsWith('{') && brace > 0 &&
+               fullPath.EndsWith(value[(brace + 1)..], StringComparison.OrdinalIgnoreCase) &&
+               value[(brace + 2)..].Contains('\\');
+    }
+
+    /// <summary>A line of the Run box: the program it starts has to be this file.</summary>
+    internal static bool MatchesRunCommand(string? data, string? fullPath, string fileName)
+    {
+        if (string.IsNullOrWhiteSpace(data)) return false;
+        var command = data.EndsWith("\\1", StringComparison.Ordinal) ? data[..^2] : data;
+        command = command.Trim();
+        if (command.Length == 0) return false;
+
+        if (fullPath is not null &&
+            (command.Equals(fullPath, StringComparison.OrdinalIgnoreCase) ||
+             command.StartsWith(fullPath + " ", StringComparison.OrdinalIgnoreCase)))
+        {
+            return true;
+        }
+
+        var end = command[0] == '"' ? command.IndexOf('"', 1) : command.IndexOf(' ');
+        var program = command[0] == '"'
+            ? command[1..(end > 0 ? end : command.Length)]
+            : command[..(end > 0 ? end : command.Length)];
+
+        if (program.Contains('\\'))
+        {
+            return fullPath is null
+                ? Path.GetFileName(program).Equals(fileName, StringComparison.OrdinalIgnoreCase)
+                : program.Equals(fullPath, StringComparison.OrdinalIgnoreCase);
+        }
+
+        return program.Equals(fileName, StringComparison.OrdinalIgnoreCase) ||
+               fileName.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) && program.Equals(fileName[..^4], StringComparison.OrdinalIgnoreCase);
     }
 
     internal static string DecodeRot13(string input)
@@ -879,9 +956,11 @@ internal static partial class FindingCleaner
 
     internal static string? ExtractTraceBaseName(string? path, string? name)
     {
-        var candidate = !string.IsNullOrWhiteSpace(name)
-            ? name.Trim()
-            : (!string.IsNullOrWhiteSpace(path) ? Path.GetFileName(path.Trim().Trim('"')) : string.Empty);
+        // A finding's name can be the title of a rule ("Cheat Engine"); the file is what the path says it is.
+        var file = path?.Trim().Trim('"') ?? string.Empty;
+        var fileOfPath = file.Length == 0 ? string.Empty : Path.GetFileName(file.Replace('/', '\\'));
+        var usePath = fileOfPath.Length > 0 && (Path.IsPathRooted(file) || Path.HasExtension(fileOfPath));
+        var candidate = usePath || string.IsNullOrWhiteSpace(name) ? fileOfPath : name.Trim();
 
         if (string.IsNullOrWhiteSpace(candidate))
             return null;
@@ -933,6 +1012,9 @@ internal static partial class FindingCleaner
             if (File.Exists(tmp)) { try { File.Delete(tmp); } catch { } }
         }
     }
+
+    [GeneratedRegex(@"\.(FriendlyAppName|ApplicationCompany)$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex TraceSuffixRegex();
 
     [GeneratedRegex(@"^(.+?)-[0-9A-Fa-f]{8}\.pf$", RegexOptions.CultureInvariant)]
     private static partial Regex PrefetchNameRegex();
@@ -1023,7 +1105,7 @@ internal sealed record RecycleBinVolumeState(
     bool NukeOnDelete,
     long? MaxCapacityBytes);
 
-internal sealed record RecycleOutcome(bool Success, string? Error);
+internal sealed record RecycleOutcome(bool Success, string? Error, bool TooLargeForBin = false);
 
 /// <summary>
 /// The only SHFileOperation delete path. It refuses whenever Windows would delete permanently instead of recycling,
@@ -1055,14 +1137,19 @@ internal static class SafeRecycleBin
         {
             return new(false, UiText.Pick(
                 "Yol, Geri Dönüşüm Kutusu için fazla uzun; dosyaya dokunulmadı.",
-                "The path is too long for the Recycle Bin; nothing was deleted."));
+                "The path is too long for the Recycle Bin; nothing was deleted."), TooLargeForBin: true);
         }
 
         var state = (probeOverride ?? ReadVolumeState)(fullPath);
         var itemBytes = state?.MaxCapacityBytes is long capacity ? MeasureUpTo(fullPath, capacity) : 0L;
         var refusal = RefusalReason(state, itemBytes);
         if (refusal is not null)
-            return new(false, refusal);
+        {
+            // Only "it does not fit" may be answered with a permanent delete; an unmeasured item may not.
+            var tooLarge = state is { DriveType: DriveType.Fixed, DisabledByPolicy: false, NukeOnDelete: false } &&
+                           itemBytes != long.MaxValue && itemBytes > state.MaxCapacityBytes;
+            return new(false, refusal, tooLarge);
+        }
 
         var longPath = ToLongPath(fullPath);
         var startedUtc = DateTime.UtcNow;

@@ -1,3 +1,4 @@
+using System.IO;
 using System.Globalization;
 using System.Windows;
 using System.Windows.Controls;
@@ -535,28 +536,40 @@ public partial class ScanWindow
             ReloadActiveRecordAfterStoreClean();
         }
 
-        if (batchRes.ActuallyCleanedOnOs)
-        {
-            var msg = !string.IsNullOrWhiteSpace(batchRes.Summary)
-                ? batchRes.Summary
-                : UiText.Pick(
-                    $"{batchRes.CleanedArtifactsCount} OS izi temizlendi (Prefetch: {batchRes.DeletedPrefetchCount}, Recent: {batchRes.DeletedRecentCount}, Kayıt Defteri: {batchRes.DeletedRegistryTraceCount}).",
-                    $"Cleaned {batchRes.CleanedArtifactsCount} OS artifact(s) (Prefetch: {batchRes.DeletedPrefetchCount}, Recent: {batchRes.DeletedRecentCount}, Registry: {batchRes.DeletedRegistryTraceCount}).");
-            ShowToast(msg);
-            return;
-        }
-
-        var lockedMsg = !string.IsNullOrWhiteSpace(batchRes.RemainingLockedReason)
-            ? UiText.Pick(
-                $"PC üzerinde iz temizlenemedi ({batchRes.RemainingLockedReason}) — bulgu listede tutuldu.",
-                $"No OS trace removed ({batchRes.RemainingLockedReason}) — finding kept in list.")
-            : (!string.IsNullOrWhiteSpace(batchRes.Summary)
-                ? batchRes.Summary
-                : UiText.Pick(
-                    "PC üzerinde silinecek aktif iz bulunamadı — bulgu listede tutuldu.",
-                    "No removable OS traces found — finding kept in list."));
-        ShowToast(lockedMsg);
+        var report = DescribeTraceResult(batchRes);
+        if (batchRes.Errors.Count == 0 && batchRes.KeptOnDisk is not { Count: > 0 })
+            ShowToast(report);
+        else
+            MessageBox.Show(this, report, "Fosheptic", MessageBoxButton.OK, MessageBoxImage.Information);
     }
+
+    /// <summary>What was removed, what was not and why, and which files are still on disk.</summary>
+    internal static string DescribeTraceResult(BatchTraceCleanResult result)
+    {
+        var lines = new List<string>
+        {
+            result.ActuallyCleanedOnOs ? result.Summary : UiText.Pick("Hiçbir iz silinmedi; kayıtlar listede kaldı.", "No trace was removed; the records stay in the list.")
+        };
+        if (result.Errors.Count > 0)
+        {
+            lines.Add(string.Empty);
+            lines.Add(UiText.Pick("Silinemeyenler:", "Not removed:"));
+            lines.AddRange(Shortened(result.Errors.Distinct(StringComparer.Ordinal).ToList()));
+        }
+        if (result.KeptOnDisk is { Count: > 0 } kept)
+        {
+            lines.Add(string.Empty);
+            lines.Add(UiText.Pick(
+                "Yalnızca izler silindi; şu dosyalar hâlâ diskte, bu yüzden listede kalıyor:",
+                "Only the traces were removed; these files are still on disk, so they stay in the list:"));
+            lines.AddRange(Shortened(kept));
+        }
+        return string.Join(Environment.NewLine, lines);
+    }
+
+    private static IEnumerable<string> Shortened(IReadOnlyList<string> items) => items.Count <= 12
+        ? items.Select(i => "• " + i)
+        : items.Take(12).Select(i => "• " + i).Append(UiText.Pick($"… ve {items.Count - 12} öğe daha", $"… and {items.Count - 12} more"));
 
     private bool ConfirmAndRecyclePath(string? path)
     {
@@ -575,11 +588,53 @@ public partial class ScanWindow
             MessageBoxButton.YesNo,
             MessageBoxImage.Warning);
 
-        if (confirm != MessageBoxResult.Yes) return false;
+        return confirm == MessageBoxResult.Yes && RecycleAndReport([path!]).Count > 0;
+    }
 
-        var res = FindingCleaner.MoveFindingToRecycleBin(path);
-        ShowToast(res.Message);
-        return res.Success;
+    /// <summary>
+    /// Recycles the paths, takes what is gone out of the stored scans, and names every file that stayed and why.
+    /// Files the Recycle Bin cannot hold are offered for permanent deletion, after a question of their own.
+    /// </summary>
+    private IReadOnlyList<string> RecycleAndReport(IReadOnlyList<string> paths)
+    {
+        var batch = FindingCleaner.RecycleAll(paths);
+        var gone = batch.Moved.ToList();
+        var failed = batch.Failed.ToList();
+
+        var tooLarge = failed.Where(f => f.CanDeletePermanently).ToList();
+        if (tooLarge.Count > 0 && MessageBox.Show(
+                this,
+                UiText.Pick(
+                    "Şu dosyalar Geri Dönüşüm Kutusu'na sığmıyor. KALICI olarak silinsinler mi? Geri getirilemezler.",
+                    "These files do not fit in the Recycle Bin. Delete them PERMANENTLY? They cannot be brought back.") +
+                "\n\n" + string.Join("\n", Shortened(tooLarge.Select(f => f.Path).ToList())),
+                "Fosheptic",
+                MessageBoxButton.YesNo,
+                MessageBoxImage.Warning,
+                MessageBoxResult.No) == MessageBoxResult.Yes)
+        {
+            foreach (var item in tooLarge)
+            {
+                var result = FindingCleaner.DeletePermanently(item.Path);
+                failed.Remove(item);
+                if (result.Success) gone.Add(item.Path);
+                else failed.Add(item with { Reason = result.Message });
+            }
+        }
+
+        if (gone.Count > 0)
+        {
+            _store.RemoveItemsFromAllStoredScans(gone);
+            ReloadActiveRecordAfterStoreClean();
+        }
+
+        var summary = UiText.Pick($"{gone.Count}/{paths.Count} dosya kaldırıldı.", $"Removed {gone.Count}/{paths.Count} file(s).");
+        if (failed.Count == 0)
+            ShowToast(summary);
+        else
+            MessageBox.Show(this, summary + "\n\n" + string.Join("\n", Shortened(failed.Select(f => $"{f.Path}: {f.Reason}").ToList())),
+                "Fosheptic", MessageBoxButton.OK, MessageBoxImage.Warning);
+        return gone;
     }
 
     private void OnRecycleSelectedFindingClick(object sender, RoutedEventArgs args)
@@ -587,63 +642,33 @@ public partial class ScanWindow
         var selected = FindingsGrid.SelectedItems.OfType<FindingRowVm>().Where(f => !f.IsIndicator).ToList();
         if (selected.Count == 0 && _selectedFinding is { IsIndicator: false })
             selected.Add(_selectedFinding);
-        if (selected.Count == 0) return;
-
-        var paths = selected.Select(f => f.Path).Where(p => FindingCleaner.CanSafelyClean(p, out _)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
-        if (paths.Count == 0)
-        {
-            ShowToast(UiText.Pick("Seçili öğeler arasında geri dönüşüme taşınabilir dosya yok.", "No safely recyclable files in selection."));
-            return;
-        }
-
-        var confirm = MessageBox.Show(
-            this,
-            UiText.Pick(
-                $"{paths.Count} dosya Windows Geri Dönüşüm Kutusu'na taşınacak (geri alınabilir). Onaylıyor musunuz?",
-                $"Move {paths.Count} file(s) to the Windows Recycle Bin (reversible)?"),
-            "Fosheptic",
-            MessageBoxButton.YesNo,
-            MessageBoxImage.Warning);
-        if (confirm != MessageBoxResult.Yes) return;
-
-        var moved = 0;
-        foreach (var p in paths)
-        {
-            if (FindingCleaner.MoveFindingToRecycleBin(p).Success) moved++;
-        }
-        RefreshFindingsGrid();
-        ShowToast(UiText.Pick($"{moved}/{paths.Count} dosya geri dönüşüme taşındı.", $"Moved {moved}/{paths.Count} file(s) to Recycle Bin."));
+        RecycleSelected(selected.Select(f => f.Path).ToList());
     }
 
-    private void OnRecycleSelectedEvidenceClick(object sender, RoutedEventArgs args)
-    {
-        var selected = EvidenceGrid.SelectedItems.OfType<EvidenceRowVm>().ToList();
-        if (selected.Count == 0) return;
+    private void OnRecycleSelectedEvidenceClick(object sender, RoutedEventArgs args) =>
+        RecycleSelected(EvidenceGrid.SelectedItems.OfType<EvidenceRowVm>().Select(e => e.FullPath).ToList());
 
-        var paths = selected.Select(e => e.FullPath).Where(p => FindingCleaner.CanSafelyClean(p, out _)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+    private IReadOnlyList<string> RecycleSelected(IReadOnlyList<string?> selected)
+    {
+        // Rows without a full path name no file. Everything else is tried, and a refusal is reported with its reason.
+        var paths = selected.OfType<string>().Where(p => Path.IsPathRooted(p)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
         if (paths.Count == 0)
         {
-            ShowToast(UiText.Pick("Seçili öğeler arasında geri dönüşüme taşınabilir dosya yok.", "No safely recyclable files in selection."));
-            return;
+            if (selected.Count > 0)
+                ShowToast(UiText.Pick("Seçili öğeler arasında geri dönüşüme taşınabilir dosya yok.", "No safely recyclable files in selection."));
+            return [];
         }
 
         var confirm = MessageBox.Show(
             this,
             UiText.Pick(
-                $"{paths.Count} dosya Windows Geri Dönüşüm Kutusu'na taşınacak. Onaylıyor musunuz?",
-                $"Move {paths.Count} file(s) to the Windows Recycle Bin?"),
+                $"{paths.Count} dosya Windows Geri Dönüşüm Kutusu'na taşınacak (geri alınabilir):",
+                $"Move {paths.Count} file(s) to the Windows Recycle Bin (reversible)?") +
+            "\n\n" + string.Join("\n", Shortened(paths)),
             "Fosheptic",
             MessageBoxButton.YesNo,
             MessageBoxImage.Warning);
-        if (confirm != MessageBoxResult.Yes) return;
-
-        var moved = 0;
-        foreach (var p in paths)
-        {
-            if (FindingCleaner.MoveFindingToRecycleBin(p).Success) moved++;
-        }
-        RefreshEvidenceGrid();
-        ShowToast(UiText.Pick($"{moved}/{paths.Count} dosya geri dönüşüme taşındı.", $"Moved {moved}/{paths.Count} file(s) to Recycle Bin."));
+        return confirm == MessageBoxResult.Yes ? RecycleAndReport(paths) : [];
     }
 
     private void OnInspectorRecycleClick(object sender, RoutedEventArgs args)
