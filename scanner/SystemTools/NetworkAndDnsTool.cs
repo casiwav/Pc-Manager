@@ -573,19 +573,19 @@ public sealed class NetworkAndDnsTool
 
         var (dnsOk, dnsOut, dnsErr) = _runTool("ipconfig.exe", "/flushdns", 4000);
         steps.Add(new NetworkRepairStepResult(
-            "Flush DNS Resolver Cache",
+            UiText.Pick("DNS önbelleğini boşaltma", "Flush DNS Resolver Cache"),
             dnsOk,
             string.IsNullOrWhiteSpace(dnsOut) ? dnsErr.Trim() : dnsOut.Trim()));
 
         var (winsockOk, wsOut, wsErr) = _runTool("netsh.exe", "winsock reset", 5000);
         steps.Add(new NetworkRepairStepResult(
-            "Reset Winsock Catalog",
+            UiText.Pick("Winsock sıfırlama", "Reset Winsock Catalog"),
             winsockOk,
             string.IsNullOrWhiteSpace(wsOut) ? wsErr.Trim() : wsOut.Trim()));
 
         var (arpOk, arpOut, arpErr) = _runTool("netsh.exe", "interface ip delete arpcache", 4000);
         steps.Add(new NetworkRepairStepResult(
-            "Flush ARP Cache",
+            UiText.Pick("ARP önbelleğini boşaltma", "Flush ARP Cache"),
             arpOk,
             string.IsNullOrWhiteSpace(arpOut) ? arpErr.Trim() : arpOut.Trim()));
 
