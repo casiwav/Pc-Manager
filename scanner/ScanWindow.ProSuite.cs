@@ -50,7 +50,7 @@ public partial class ScanWindow
         Brush ActiveBorder,
         Brush ActiveFg);
     private sealed record BrowserExtRowVm(string Browser, string Name, string Version, string RiskText, string RiskReason, BrowserExtensionEntry Raw);
-    private sealed record LeftoverRowVm(string Name, string Scope, string SizeText, string Path);
+    private sealed record LeftoverRowVm(string Name, string Scope, string SizeText, string Path, LeftoverItemEntry Item);
     private sealed record GamePingRowVm(string TargetName, string Host, string AvgMsText, string JitterMsText, string LossText);
     private sealed record SlowBootAppRowVm(string Name, string DegradationMsText, string TotalMsText);
 
@@ -394,10 +394,19 @@ public partial class ScanWindow
     private async void OnLoadInstalledAppsClick(object sender, RoutedEventArgs args) => await RunUninstallerJobAsync(async () =>
     {
         UninstallerStatusText.Say("Yüklü uygulamalar okunuyor...", "Reading installed apps...");
-        var apps = await Task.Run(() => _uninstallerService.ListInstalledPrograms());
-        ShowInstalledApps(apps);
-        UninstallerStatusText.Say($"{apps.Count} uygulama listelendi.", $"Loaded {apps.Count} app(s).");
+        var apps = await ReloadInstalledAppsAsync();
+        var removed = apps.Count(a => a.Removed);
+        UninstallerStatusText.Say(
+            $"{apps.Count - removed} yüklü uygulama listelendi" + (removed > 0 ? $"; kaldırılmış {removed} uygulama listenin sonunda." : "."),
+            $"Loaded {apps.Count - removed} installed app(s)" + (removed > 0 ? $"; {removed} removed one(s) are at the end of the list." : "."));
     });
+
+    private async Task<IReadOnlyList<InstalledProgramEntry>> ReloadInstalledAppsAsync()
+    {
+        var apps = await Task.Run(() => _uninstallerService.ListInstalledAndRemoved());
+        ShowInstalledApps(apps);
+        return apps;
+    }
 
     private IReadOnlyList<InstalledProgramEntry> _installedApps = [];
 
@@ -423,8 +432,47 @@ public partial class ScanWindow
             ShowToast(UiText.Pick("Kaldırılacak uygulamayı seçin.", "Select an installed app first."));
             return;
         }
+        if (app.Removed)
+        {
+            ShowToast(UiText.Pick("Bu program zaten kaldırılmış. Artıklarını tarayabilirsiniz.", "This program is already removed. You can scan for its leftovers."));
+            return;
+        }
         var res = AppUninstallerAndLeftoverService.LaunchUninstaller(app);
         ShowToast(res.Message);
+        if (!res.Success) return;
+        UninstallerStatusText.Say(
+            $"'{app.DisplayName}' kaldırılınca artıkları kendiliğinden gösterilecek.",
+            $"When '{app.DisplayName}' has been removed, its leftovers will be shown here.");
+        _ = ShowLeftoversWhenRemovedAsync(app);
+    }
+
+    private CancellationTokenSource? _uninstallWatch;
+
+    private async Task ShowLeftoversWhenRemovedAsync(InstalledProgramEntry app)
+    {
+        _uninstallWatch?.Cancel();
+        var watch = _uninstallWatch = new CancellationTokenSource();
+        try
+        {
+            if (!await _uninstallerService.WaitUntilRemovedAsync(app, TimeSpan.FromSeconds(3), TimeSpan.FromMinutes(30), watch.Token))
+                return;
+            // The entry goes first; the uninstaller is still deleting files for a moment.
+            await Task.Delay(TimeSpan.FromSeconds(5), watch.Token);
+        }
+        catch (OperationCanceledException)
+        {
+            return;
+        }
+
+        await RunUninstallerJobAsync(async () =>
+        {
+            var apps = await ReloadInstalledAppsAsync();
+            var gone = apps.FirstOrDefault(a => a.Removed && RemovedProgramStore.SameProgram(a, app)) ?? app;
+            InstalledAppsSearchBox.Text = string.Empty;
+            InstalledAppsGrid.SelectedItem = gone;
+            await ShowLeftoversAsync(gone);
+            ShowToast(UninstallerStatusText.Text);
+        });
     }
 
     private InstalledProgramEntry? _leftoverApp;
@@ -436,6 +484,11 @@ public partial class ScanWindow
             ShowToast(UiText.Pick("Artıkları taranacak uygulamayı seçin.", "Select an app to scan leftovers."));
             return;
         }
+        await ShowLeftoversAsync(app);
+    });
+
+    private async Task ShowLeftoversAsync(InstalledProgramEntry app)
+    {
         _leftoverApp = null;
         LeftoversGrid.ItemsSource = null;
         UninstallerStatusText.Say("Artıklar taranıyor...", "Scanning for leftovers...");
@@ -446,36 +499,53 @@ public partial class ScanWindow
             ShowToast(message);
             return;
         }
-        var leftovers = await Task.Run(() => _uninstallerService.ScanProgramLeftovers(app.DisplayName, app.InstallLocation));
+        var leftovers = await Task.Run(() => _uninstallerService.ScanProgramLeftovers(app));
         _leftoverApp = app;
-        LeftoversGrid.ItemsSource = leftovers.Select(l => new LeftoverRowVm(l.Name, l.Scope, ShellHelpers.FormatBytes(l.SizeBytes), l.Path)).ToList();
-        UninstallerStatusText.Say($"{leftovers.Count} artık klasör bulundu.", $"Found {leftovers.Count} leftover folder(s).");
-    });
+        LeftoversGrid.ItemsSource = leftovers
+            .Select(l => new LeftoverRowVm(l.Name, l.Scope, l.SizeBytes > 0 ? ShellHelpers.FormatBytes(l.SizeBytes) : "—", l.Path, l))
+            .ToList();
+        if (leftovers.Count == 0)
+            UninstallerStatusText.Say(
+                $"'{app.DisplayName}' için artık bulunamadı. Programın adını taşımayan klasörler ve Belgeler'deki dosyalar aranmaz.",
+                $"No leftovers were found for '{app.DisplayName}'. Folders that do not carry its name, and files in Documents, are not searched.");
+        else
+            UninstallerStatusText.Say(
+                $"'{app.DisplayName}' için {leftovers.Count} artık bulundu. Silmek istediklerinizi seçin.",
+                $"Found {leftovers.Count} leftover(s) of '{app.DisplayName}'. Select the ones to remove.");
+    }
 
     private async void OnCleanAppLeftoversClick(object sender, RoutedEventArgs args) => await RunUninstallerJobAsync(async () =>
     {
-        var selected = LeftoversGrid.SelectedItems.OfType<LeftoverRowVm>().Select(l => l.Path).ToList();
+        var selected = LeftoversGrid.SelectedItems.OfType<LeftoverRowVm>().ToList();
         if (selected.Count == 0 || _leftoverApp is not { } app)
         {
             ShowToast(UiText.Pick("Temizlenecek artık öğe seçin.", "Select leftover item(s) to clean."));
             return;
         }
+        var described = selected
+            .Select(r => r.Item.Kind == LeftoverKind.Folder ? r.Path : $"{r.Scope}: {(r.Item.Data.Length > 0 ? r.Item.Data : r.Path)}")
+            .ToList();
         if (!ConfirmChange(
-                AppUninstallerAndLeftoverService.BuildCleanConfirmation(selected),
+                AppUninstallerAndLeftoverService.BuildCleanConfirmation(described),
                 UiText.Pick("Artık Temizleme Onayı", "Confirm Leftover Cleanup")))
             return;
 
-        UninstallerStatusText.Say("Artıklar taşınıyor...", "Moving leftovers...");
-        var res = await Task.Run(() => _uninstallerService.CleanLeftoversToRecycleBin(selected, app.DisplayName, app.InstallLocation));
+        UninstallerStatusText.Say("Artıklar kaldırılıyor...", "Removing leftovers...");
+        var res = await Task.Run(() => _uninstallerService.CleanLeftovers(selected.Select(r => r.Item).ToList(), app.DisplayName, app.InstallLocation));
         var summary = UiText.Pick(
-            $"{res.MovedCount} artık geri dönüşüme taşındı ({ShellHelpers.FormatBytes(res.FreedBytes)}).",
-            $"Moved {res.MovedCount} leftover(s) to Recycle Bin ({ShellHelpers.FormatBytes(res.FreedBytes)}).");
+            $"{res.MovedCount} artık kaldırıldı; {ShellHelpers.FormatBytes(res.FreedBytes)} Geri Dönüşüm Kutusu'nda (kutu boşaltılınca yer açılır).",
+            $"Removed {res.MovedCount} leftover(s); {ShellHelpers.FormatBytes(res.FreedBytes)} are in the Recycle Bin (space is freed when it is emptied).");
+        if (res.BackupFolder.Length > 0)
+            summary += "\n" + UiText.Pick($"Silinen girdilerin yedeği: {res.BackupFolder}", $"Copies of the deleted entries: {res.BackupFolder}");
         if (res.FailedCount > 0)
-            summary += " " + UiText.Pick($"{res.FailedCount} öğe taşınamadı: {res.Errors.FirstOrDefault()}", $"{res.FailedCount} item(s) were not moved: {res.Errors.FirstOrDefault()}");
+            summary += "\n" + UiText.Pick($"{res.FailedCount} öğe kaldırılamadı:", $"{res.FailedCount} item(s) were not removed:") +
+                       "\n" + string.Join("\n", res.Errors);
         if (LeftoversGrid.ItemsSource is IEnumerable<LeftoverRowVm> rows)
-            LeftoversGrid.ItemsSource = rows.Where(r => !res.MovedPaths.Contains(Path.GetFullPath(r.Path), StringComparer.OrdinalIgnoreCase)).ToList();
+            LeftoversGrid.ItemsSource = rows.Where(r => !res.MovedPaths.Contains(AppUninstallerAndLeftoverService.Identity(r.Item), StringComparer.OrdinalIgnoreCase)).ToList();
         UninstallerStatusText.Text = summary;
-        ShowToast(summary);
+        ShowToast(res.FailedCount > 0
+            ? UiText.Pick($"{res.MovedCount} artık kaldırıldı, {res.FailedCount} kaldırılamadı.", $"Removed {res.MovedCount}, {res.FailedCount} could not be removed.")
+            : UiText.Pick($"{res.MovedCount} artık kaldırıldı.", $"Removed {res.MovedCount} leftover(s)."));
     });
 
     private void OnUnlockBrowseClick(object sender, RoutedEventArgs args)
