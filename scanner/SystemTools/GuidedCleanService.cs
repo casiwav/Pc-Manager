@@ -348,7 +348,7 @@ internal sealed class GuidedCleanService
             }
             if (process is null && source.LockFile is { } file)
             {
-                if (!_holders.TryGetValue(file, out process)) _holders[file] = process = apps.HolderOf(file);
+                if (!_holders.TryGetValue(file, out process)) _holders[file] = process = apps.HolderOf(file, source.Name);
             }
             if (process is null) return null;
             if (!_processes.TryGetValue(source.Name, out var known))

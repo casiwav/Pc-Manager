@@ -35,7 +35,7 @@ public sealed class GuidedCleanTests : IDisposable
         internal bool Refuses;
 
         public bool IsRunning(string process) => Running.Contains(process);
-        public string? HolderOf(string file) => Holders.TryGetValue(file, out var p) && Running.Contains(p) ? p : null;
+        public string? HolderOf(string file, string app) => Holders.TryGetValue(file, out var p) && Running.Contains(p) ? p : null;
         public bool CanClose(string process) => process != "helper";
         public bool Close(string process)
         {
@@ -184,6 +184,30 @@ public sealed class GuidedCleanTests : IDisposable
         var result = Clean(Service(Source("t", CleanGroupKind.TemporaryFiles, "temp")), [CleanGroupKind.TemporaryFiles]);
         await release;
         Assert.Equal((100L, 1, 0), (result.FreedBytes, result.DeletedFiles, result.SkippedFiles));
+    }
+
+    [Fact]
+    public void The_file_system_names_the_process_that_holds_a_file()
+    {
+        var file = AddFile("app", "lockfile", 1, TimeSpan.Zero);
+        var apps = new WindowsOpenApps();
+        Assert.Null(apps.HolderOf(file, "x"));
+        Assert.Null(apps.HolderOf(file + "-missing", "x"));
+
+        using var other = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("powershell.exe",
+            $"-NoProfile -Command \"$f=[IO.File]::Open('{file}','Open','Read','None'); [Console]::Out.WriteLine('ok'); [void][Console]::In.ReadLine()\"")
+            { CreateNoWindow = true, UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardInput = true })!;
+        try
+        {
+            Assert.Equal("ok", other.StandardOutput.ReadLine());
+            Assert.Equal([other.Id], WindowsOpenApps.ProcessesUsing(file));
+            Assert.Equal("powershell", apps.HolderOf(file, "x"), ignoreCase: true);
+        }
+        finally
+        {
+            other.StandardInput.WriteLine();
+            other.WaitForExit(5000);
+        }
     }
 
     [Fact]

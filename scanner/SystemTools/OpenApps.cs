@@ -9,8 +9,11 @@ internal interface IOpenApps
 {
     bool IsRunning(string process);
 
-    /// <summary>The process that keeps this file open, or null when nobody does.</summary>
-    string? HolderOf(string file);
+    /// <summary>
+    /// The process that keeps this file open, null when nobody does, or an empty text when it is held but nobody can be named.
+    /// </summary>
+    /// <param name="app">The program the file belongs to, for when Windows does not say who holds it.</param>
+    string? HolderOf(string file, string app);
 
     bool CanClose(string process);
 
@@ -20,10 +23,10 @@ internal interface IOpenApps
 
 internal sealed class WindowsOpenApps : IOpenApps
 {
-    // These work for another program; closing only them would leave that program broken.
+    // These work for another program or, like Steam, may be in the middle of a game or a download. The user closes them.
     private static readonly HashSet<string> HelpersOfOthers = new(StringComparer.OrdinalIgnoreCase)
     {
-        "msedgewebview2", "steamwebhelper", "explorer", "NVIDIA Overlay", "EpicWebHelper", "SocialClubHelper", "SearchHost", "Widgets"
+        "msedgewebview2", "steam", "steamwebhelper", "explorer", "NVIDIA Overlay", "EpicWebHelper", "SocialClubHelper", "SearchHost", "Widgets"
     };
 
     private static readonly TimeSpan CloseTime = TimeSpan.FromSeconds(10);
@@ -35,7 +38,7 @@ internal sealed class WindowsOpenApps : IOpenApps
         return found.Length > 0;
     }
 
-    public string? HolderOf(string file)
+    public string? HolderOf(string file, string app)
     {
         try
         {
@@ -47,16 +50,64 @@ internal sealed class WindowsOpenApps : IOpenApps
         catch (UnauthorizedAccessException) { return null; }
         catch (IOException)
         {
-            foreach (var holder in new FileUnlockerAndWingetService().FindLockingProcesses(file))
-            {
-                try
-                {
-                    using var process = Process.GetProcessById(holder.Pid);
-                    return process.ProcessName;
-                }
-                catch (Exception ex) when (ex is ArgumentException or InvalidOperationException) { }
-            }
-            return string.Empty; // held, but by nobody we may name
+            var names = ProcessesUsing(file)
+                .Concat(new FileUnlockerAndWingetService().FindLockingProcesses(file).Select(h => h.Pid))
+                .Select(NameOf).OfType<string>();
+            if (names.FirstOrDefault() is { } name) return name;
+            return ProcessFor(app).FirstOrDefault(IsRunning) ?? string.Empty;
+        }
+    }
+
+    internal static IEnumerable<string> ProcessFor(string app) => app switch
+    {
+        "Google Chrome" => ["chrome"],
+        "Microsoft Edge" => ["msedge"],
+        "Opera" or "Opera GX" => ["opera"],
+        "Yandex Browser" => ["browser"],
+        "VS Code" => ["Code"],
+        _ => new[] { app, app.Replace(" ", string.Empty) }.Distinct()
+    };
+
+    /// <summary>The program behind a process: a built-in web view belongs to the program that started it.</summary>
+    private static string? NameOf(int id)
+    {
+        try
+        {
+            using var process = Process.GetProcessById(id);
+            if (!process.ProcessName.Equals("msedgewebview2", StringComparison.OrdinalIgnoreCase)) return process.ProcessName;
+            var info = default(ProcessBasicInformation);
+            if (NtQueryInformationProcess(process.Handle, 0, ref info, Marshal.SizeOf<ProcessBasicInformation>(), out _) != 0) return process.ProcessName;
+            using var parent = Process.GetProcessById((int)info.Parent);
+            // A later start means the number was given to somebody else after the real parent ended.
+            return parent.StartTime <= process.StartTime ? parent.ProcessName : process.ProcessName;
+        }
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or System.ComponentModel.Win32Exception)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// Asks the file system itself. The restart manager stays silent about some programs, Brave and Discord among them.
+    /// </summary>
+    internal static IReadOnlyList<int> ProcessesUsing(string file)
+    {
+        const uint readAttributes = 0x80, shareAll = 7, openExisting = 3;
+        const int processIdsUsingFile = 47;
+        using var handle = CreateFileW(file, readAttributes, shareAll, IntPtr.Zero, openExisting, 0, IntPtr.Zero);
+        if (handle.IsInvalid) return [];
+        const int size = 64 * 1024;
+        var buffer = Marshal.AllocHGlobal(size);
+        try
+        {
+            if (NtQueryInformationFile(handle, out _, buffer, size, processIdsUsingFile) != 0) return [];
+            var count = Math.Min(Marshal.ReadInt32(buffer), size / IntPtr.Size - 1);
+            var own = Environment.ProcessId;
+            return Enumerable.Range(1, count).Select(i => (int)Marshal.ReadIntPtr(buffer, i * IntPtr.Size)).Where(id => id != own).ToList();
+        }
+        finally
+        {
+            Marshal.FreeHGlobal(buffer);
         }
     }
 
@@ -122,6 +173,33 @@ internal sealed class WindowsOpenApps : IOpenApps
         }, IntPtr.Zero);
         return found;
     }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct ProcessBasicInformation
+    {
+        internal IntPtr ExitStatus, Peb, Affinity, Priority, Id, Parent;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct IoStatus
+    {
+        internal IntPtr Status, Information;
+    }
+
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    private static extern Microsoft.Win32.SafeHandles.SafeFileHandle CreateFileW(
+        string name, uint access, uint share, IntPtr security, uint mode, uint flags, IntPtr template);
+
+    [DllImport("ntdll.dll")]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    private static extern int NtQueryInformationFile(
+        Microsoft.Win32.SafeHandles.SafeFileHandle file, out IoStatus status, IntPtr buffer, int size, int kind);
+
+    [DllImport("ntdll.dll")]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    private static extern int NtQueryInformationProcess(
+        IntPtr process, int kind, ref ProcessBasicInformation info, int size, out int written);
 
     private const uint WmClose = 0x0010;
     private delegate bool EnumWindowsProc(IntPtr window, IntPtr value);
