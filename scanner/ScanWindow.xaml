@@ -2369,6 +2369,8 @@
                                         <Button x:Name="BtnPersistRestoreDefaults" Content="Restore Winlogon &amp; AppInit Defaults" Style="{StaticResource GhostButton}" Height="30" Margin="0,0,8,6" Click="OnPersistenceRestoreDefaultsClick" />
                                         <Button x:Name="BtnPersistCleanIfeo" Content="Clean Selected IFEO" Style="{StaticResource DangerButton}" Height="30" Margin="0,0,8,6" Click="OnPersistenceCleanIfeoClick" />
                                         <Button x:Name="BtnPersistCleanWmi" Content="Clean Selected WMI" Style="{StaticResource DangerButton}" Margin="0,0,8,6" Click="OnPersistenceCleanWmiClick" />
+                                        <Button x:Name="BtnPersistRemovePolicies" Content="Remove Selected Policy" Style="{StaticResource DangerButton}" Height="30" Margin="0,0,8,6" Click="OnPersistenceRemovePoliciesClick" />
+                                        <Button x:Name="BtnPersistRepairShortcuts" Content="Repair Selected Shortcut" Style="{StaticResource DangerButton}" Height="30" Margin="0,0,8,6" Click="OnPersistenceRepairShortcutsClick" />
                                         <Button x:Name="BtnSelectAllPersistence" Content="Select All" Style="{StaticResource GhostButton}" Margin="0,0,0,6" Click="OnSelectAllPersistenceClick" />
                                     </WrapPanel>
                                     <TextBlock x:Name="PersistenceStatusText" Text="Ready." FontSize="12.5" Foreground="#D4D4D4" TextWrapping="Wrap" Margin="0,0,0,8" />

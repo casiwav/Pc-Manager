@@ -334,6 +334,8 @@ internal static class UiLocalizer
         ("Restore Winlogon & AppInit Defaults", "Winlogon & AppInit Varsayılanlarını Geri Yükle"),
         ("Clean Selected IFEO", "Seçili IFEO Temizle"),
         ("Clean Selected WMI", "Seçili WMI Temizle"),
+        ("Remove Selected Policy", "Seçili İlkeyi Kaldır"),
+        ("Repair Selected Shortcut", "Seçili Kısayolu Onar"),
         ("File scan and quarantine", "Dosya tarama ve karantina"),
         ("Scan File...", "Dosya Tara..."),
         ("Scan Folder...", "Klasör Tara..."),

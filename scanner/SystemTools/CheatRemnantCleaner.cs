@@ -422,6 +422,23 @@ public static partial class CheatRemnantCleaner
             return new ServiceRemovalResult(false, serviceName, UiText.Pick($"Hizmet yedeği yazılamadı: {ex.Message}", $"Failed to write service JSON backup: {ex.Message}"), null);
         }
 
+        string regText;
+        try
+        {
+            regText = File.ReadAllText(regPath);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return new ServiceRemovalResult(false, serviceName, UiText.Pick($"Hizmet yedeği okunamadı: {ex.Message}", $"Could not read the service backup: {ex.Message}"), regPath);
+        }
+
+        // The Undo Center keeps its own copy where only an administrator can change it.
+        var undo = new RemovedItem(RemovedItem.NewId(), RemovedKind.ServiceKey,
+            UiText.Pick($"Sürücü hizmeti: {serviceName}", $"Driver service: {serviceName}"),
+            rawPath ?? string.Empty, DateTimeOffset.UtcNow, RestartNeeded: true, Data: regText);
+        if (!RegistryRemovedItemStore.Instance.Add(undo))
+            return new ServiceRemovalResult(false, serviceName, UiText.Pick($"'{serviceName}': geri alma kaydı yazılamadığı için hizmet kaldırılmadı.", $"'{serviceName}': the service was not removed, because the undo record could not be written."), regPath);
+
         // Stop if running (best-effort; orphaned services may already be stopped)
         _ = RunSystemCommand("sc.exe", ["stop", serviceName]);
 
@@ -436,13 +453,32 @@ public static partial class CheatRemnantCleaner
             }
             catch (Exception ex)
             {
+                RegistryRemovedItemStore.Instance.Remove(undo.Id);
                 return new ServiceRemovalResult(false, serviceName, UiText.Pick($"Hizmet silinemedi ({deleteRes.StdErr.Trim()}): {ex.Message}", $"sc delete failed ({deleteRes.StdErr.Trim()}); registry fallback failed: {ex.Message}"), regPath);
             }
         }
 
-        return new ServiceRemovalResult(true, serviceName, UiText.Pick(
-            $"'{serviceName}' servisi yedeklenip kaldırıldı. Yedek: {regPath}",
-            $"Service '{serviceName}' backed up and removed. Backup: {regPath}"), regPath);
+        bool stillListed;
+        using (var key = Registry.LocalMachine.OpenSubKey($@"SYSTEM\CurrentControlSet\Services\{serviceName}"))
+            stillListed = key is not null;
+        var driverFile = normalizedPath is not null && File.Exists(normalizedPath) ? normalizedPath : null;
+
+        return new ServiceRemovalResult(true, serviceName, DescribeServiceRemoval(serviceName, regPath, stillListed, driverFile), regPath);
+    }
+
+    /// <summary>Says when the service only goes at the next start, and that its driver file is left where it is.</summary>
+    internal static string DescribeServiceRemoval(string serviceName, string regPath, bool stillListed, string? driverFile)
+    {
+        var message = stillListed
+            ? UiText.Pick(
+                $"'{serviceName}' servisi silinmek üzere işaretlendi; sürücü çalıştığı için bilgisayar yeniden başlayana kadar listede kalır. Yedek: {regPath}",
+                $"Service '{serviceName}' is marked for deletion; it stays listed until the computer restarts, because the driver is in use. Backup: {regPath}")
+            : UiText.Pick(
+                $"'{serviceName}' servisi yedeklenip kaldırıldı. Yedek: {regPath}",
+                $"Service '{serviceName}' backed up and removed. Backup: {regPath}");
+        return driverFile is null
+            ? message
+            : message + " " + UiText.Pick($"Sürücü dosyası silinmedi: {driverFile}", $"The driver file was not deleted: {driverFile}");
     }
 
     /// <summary>Exports the whole service key with reg.exe. False unless a non-empty .reg file was written.</summary>
@@ -521,6 +557,7 @@ public static partial class CheatRemnantCleaner
         if (!string.IsNullOrWhiteSpace(dir))
             Directory.CreateDirectory(dir);
 
+        KeepUnreadable<ServiceBackupEntry>(path);
         var list = LoadServiceBackups(path).ToList();
         list.Add(entry);
         File.WriteAllText(path, JsonSerializer.Serialize(list, JsonOptions));
@@ -764,7 +801,8 @@ public static partial class CheatRemnantCleaner
         RemnantRemovalMode mode = RemnantRemovalMode.Quarantine,
         string? reason = null,
         string? quarantineDir = null,
-        string? rollbackLogPath = null)
+        string? rollbackLogPath = null,
+        Action<string, string>? move = null)
     {
         if (!CanSafelyRemoveGameFile(filePath, out var guardReason))
             return new RemnantRemovalResult(false, filePath, null, null, guardReason);
@@ -792,7 +830,15 @@ public static partial class CheatRemnantCleaner
             Directory.CreateDirectory(targetQuarantineDir);
             var safeName = $"{rollbackId}_{Path.GetFileName(full)}.quar";
             var destPath = Path.Combine(targetQuarantineDir, safeName);
-            File.Move(full, destPath, overwrite: false);
+            (move ?? ((from, to) => File.Move(from, to, overwrite: false)))(full, destPath);
+            // Across drives a move is a copy and a delete, and the delete can fail without an error.
+            if (File.Exists(full))
+            {
+                File.Delete(destPath);
+                return new RemnantRemovalResult(false, full, null, null, UiText.Pick(
+                    "Dosya kullanımda olduğu için yerinden alınamadı; karantinaya alınmadı.",
+                    "The file is in use and could not be taken from its place; it was not quarantined."));
+            }
 
             AppendRollbackEntry(new RemnantRollbackEntry(
                 rollbackId, DateTimeOffset.UtcNow, mode, full, destPath, sha256, reasonText, false), logPath);
@@ -818,7 +864,7 @@ public static partial class CheatRemnantCleaner
             return new RemnantRemovalResult(true, entry.OriginalPath, entry.QuarantinePath, rollbackId, "Already restored.");
 
         if (entry.Mode != RemnantRemovalMode.Quarantine || string.IsNullOrWhiteSpace(entry.QuarantinePath) || !File.Exists(entry.QuarantinePath))
-            return new RemnantRemovalResult(false, entry.OriginalPath, entry.QuarantinePath, rollbackId, UiText.Pick("Karantinadaki dosya yok ya da Geri Dönüşüm Kutusu'na gönderilmiş.", "Quarantined file is missing or was sent to Recycle Bin."));
+            return new RemnantRemovalResult(false, entry.OriginalPath, entry.QuarantinePath, rollbackId, UiText.Pick("Karantinadaki dosya yok. Geri Dönüşüm Kutusu'na gönderildiyse oradan geri yükleyin.", "There is no quarantined file. If it was sent to the Recycle Bin, restore it from there."));
 
         // The record says what to move and where to; neither may leave the places this tool works with.
         var vault = string.IsNullOrWhiteSpace(quarantineDir) ? DefaultQuarantineDirectory : quarantineDir;
@@ -865,9 +911,24 @@ public static partial class CheatRemnantCleaner
         if (!string.IsNullOrWhiteSpace(dir))
             Directory.CreateDirectory(dir);
 
+        KeepUnreadable<RemnantRollbackEntry>(logPath);
         var entries = LoadRollbackLog(logPath).ToList();
         entries.Add(entry);
         File.WriteAllText(logPath, JsonSerializer.Serialize(entries, JsonOptions));
+    }
+
+    /// <summary>A damaged list is put aside, not written over: it is the only record of earlier removals.</summary>
+    private static void KeepUnreadable<T>(string path)
+    {
+        if (!File.Exists(path)) return;
+        try
+        {
+            _ = JsonSerializer.Deserialize<List<T>>(File.ReadAllText(path), JsonOptions);
+        }
+        catch (JsonException)
+        {
+            File.Move(path, $"{path}.damaged-{DateTimeOffset.UtcNow:yyyyMMddHHmmss}", overwrite: true);
+        }
     }
 
     private static bool IsStagingOrTempPath(string? path)
