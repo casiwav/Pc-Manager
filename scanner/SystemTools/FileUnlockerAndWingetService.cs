@@ -31,7 +31,7 @@ internal sealed record WingetUpgradeEntry(
     string Source);
 
 /// <param name="Problem">Why the list could not be read; null when the list is complete, even if it is empty.</param>
-internal sealed record WingetCheckResult(IReadOnlyList<WingetUpgradeEntry> Apps, string? Problem);
+internal sealed record WingetCheckResult(IReadOnlyList<WingetUpgradeEntry> Apps, string? Problem, int UnreadTables = 0);
 
 internal sealed record WingetUpgradeResult(
     bool Success,
@@ -224,7 +224,7 @@ internal sealed class FileUnlockerAndWingetService
             return new([], "Winget is supported on Windows only.");
 
         var (exitCode, stdout, stderr) = await RunWingetAsync(
-            ["upgrade", "--accept-source-agreements", "--disable-interactivity"],
+            ["upgrade", "--include-unknown", "--accept-source-agreements", "--disable-interactivity"],
             cancellationToken).ConfigureAwait(false);
         return ReadCheck(exitCode, stdout, stderr);
     }
@@ -232,10 +232,13 @@ internal sealed class FileUnlockerAndWingetService
     /// <summary>A table counts even when winget also reports a source it could not reach.</summary>
     internal static WingetCheckResult ReadCheck(int exitCode, string stdout, string stderr)
     {
-        var apps = ParseWingetUpgradeOutput(stdout);
-        return apps.Count > 0 || exitCode is 0 or NoPackagesFound or NoApplicableUpdate
-            ? new(apps, null)
-            : new([], ExplainFailure(exitCode, stdout, stderr));
+        var apps = ParseWingetUpgradeOutput(stdout, out var unread);
+        if (apps.Count > 0)
+            return new(apps, null, unread);
+        if (exitCode is not (0 or NoPackagesFound or NoApplicableUpdate))
+            return new([], ExplainFailure(exitCode, stdout, stderr));
+        // A table that is there but was not understood is not the same as no updates.
+        return new([], unread == 0 ? null : UiText.Pick("winget'in listesi okunamadı.", "The list winget printed could not be read."), unread);
     }
 
     internal async Task<WingetUpgradeResult> UpgradeAppAsync(string appId, CancellationToken cancellationToken = default)
@@ -264,7 +267,7 @@ internal sealed class FileUnlockerAndWingetService
     /// </summary>
     internal static string[] UpgradeArguments(string id)
     {
-        string[] rest = ["--silent", "--accept-package-agreements", "--accept-source-agreements", "--disable-interactivity"];
+        string[] rest = ["--include-unknown", "--silent", "--accept-package-agreements", "--accept-source-agreements", "--disable-interactivity"];
         return id.EndsWith('…')
             ? ["upgrade", "--id", id.TrimEnd('…'), .. rest]
             : ["upgrade", "--id", id, "--exact", .. rest];
@@ -300,12 +303,17 @@ internal sealed class FileUnlockerAndWingetService
     }
 
     /// <summary>
-    /// Parses the table of `winget upgrade`. Column titles and footer are translated, so nothing here
-    /// depends on words: the header is the line above the dashed separator, and each column starts
-    /// where a title starts (measured in console cells, the unit winget pads with).
+    /// Parses the tables of `winget upgrade`; the second one holds the programs that are only updated by name.
+    /// Column titles and footers are translated, so nothing here depends on words: a header is the line above a
+    /// dashed separator, and each column starts where a title starts (measured in console cells, the unit winget
+    /// pads with).
     /// </summary>
-    internal static IReadOnlyList<WingetUpgradeEntry> ParseWingetUpgradeOutput(string? output)
+    internal static IReadOnlyList<WingetUpgradeEntry> ParseWingetUpgradeOutput(string? output) =>
+        ParseWingetUpgradeOutput(output, out _);
+
+    internal static IReadOnlyList<WingetUpgradeEntry> ParseWingetUpgradeOutput(string? output, out int unreadTables)
     {
+        unreadTables = 0;
         if (string.IsNullOrWhiteSpace(output))
             return [];
 
@@ -315,10 +323,22 @@ internal sealed class FileUnlockerAndWingetService
             .Replace('\r', '\n')
             .Split('\n');
 
-        var separatorIdx = Array.FindIndex(lines, 1, static l => IsSeparatorLine(l));
-        if (separatorIdx < 1)
-            return [];
+        var results = new List<WingetUpgradeEntry>();
+        for (var i = 1; i < lines.Length; i++)
+        {
+            if (!IsSeparatorLine(lines[i]))
+                continue;
+            var before = results.Count;
+            ReadTable(lines, i, results);
+            if (results.Count == before)
+                unreadTables++;
+        }
 
+        return results.DistinctBy(r => r.Id, StringComparer.OrdinalIgnoreCase).ToList();
+    }
+
+    private static void ReadTable(string[] lines, int separatorIdx, List<WingetUpgradeEntry> results)
+    {
         var header = ToCells(lines[separatorIdx - 1].TrimStart(' ', '\t', '\b', '-', '\\', '|', '/', '█', '▒'));
         var starts = new List<int>(5);
         for (var c = 0; c < header.Count; c++)
@@ -329,20 +349,19 @@ internal sealed class FileUnlockerAndWingetService
 
         // Name, Id, Version, Available and (unless a single source was requested) Source.
         if (starts.Count is < 4 or > 5)
-            return [];
+            return;
 
         var idCol = starts[1];
         var verCol = starts[2];
         var availCol = starts[3];
         var srcCol = starts.Count == 5 ? starts[4] : -1;
 
-        var results = new List<WingetUpgradeEntry>();
         for (var i = separatorIdx + 1; i < lines.Length; i++)
         {
             if (string.IsNullOrWhiteSpace(lines[i]))
                 continue;
 
-            // The first line that does not fit the columns is the footer; later tables are not read.
+            // The first line that does not fit the columns is the footer.
             var cells = ToCells(lines[i]);
             if (cells.Count <= availCol ||
                 cells[idCol - 1] != " " || cells[verCol - 1] != " " || cells[availCol - 1] != " " ||
@@ -366,7 +385,6 @@ internal sealed class FileUnlockerAndWingetService
             results.Add(new WingetUpgradeEntry(name, id, current, available, source));
         }
 
-        return results;
     }
 
     private static bool IsSeparatorLine(string line)

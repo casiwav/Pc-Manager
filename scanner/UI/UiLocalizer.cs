@@ -655,7 +655,7 @@ internal static class UiLocalizer
         ("System tools and restore points", "Sistem araçları ve geri yükleme noktaları"),
         ("Clean shader and system caches, run SFC/DISM tools, and manage Windows Restore Points.", "Gölgelendirici ve sistem önbelleklerini temizleyin, SFC/DISM çalıştırın ve geri yükleme noktalarını yönetin."),
         ("Store apps, tasks and right-click menu", "Store uygulamaları, görevler ve sağ tık menüsü"),
-        ("Safely remove unused Microsoft Store apps and manage scheduled tasks or right-click menu entries.", "Gereksiz Store uygulamalarını güvenle kaldırın, zamanlanmış görevleri ve sağ tık menüsünü yönetin."),
+        ("Remove Store apps from your account, switch scheduled tasks on or off and hide classic right-click entries. The new Windows 11 menu entries belong to their apps.", "Store uygulamalarını hesabınızdan kaldırın, zamanlanmış görevleri açıp kapatın, klasik sağ tık öğelerini gizleyin. Windows 11'in yeni menüsündeki öğeler kendi uygulamalarına aittir."),
         ("Has anything changed at startup or in HOSTS?", "Açılışta ya da HOSTS'ta bir şey değişmiş mi?"),
         ("Remember how startup and HOSTS are now, check later what changed, switch off new startup items or put HOSTS back. Nothing is watched in the background.", "Açılışın ve HOSTS'un şu anki halini kaydedin, sonra neyin değiştiğine bakın, yeni açılış öğelerini kapatın ya da HOSTS'u geri döndürün. Arka planda izleme yapılmaz."),
         ("Cut a program off the internet", "Bir programın internetini kes"),

@@ -734,7 +734,7 @@ public partial class ScanWindow
         HubWingetStatusText.Say("Winget güncellemeleri denetleniyor...", "Checking Winget updates...");
         try
         {
-            var (list, problem) = await _unlockerWingetService.CheckOutdatedAppsAsync();
+            var (list, problem, unread) = await _unlockerWingetService.CheckOutdatedAppsAsync();
             WingetUpgradesGrid.ItemsSource = list;
             HubWingetUpgradesGrid.ItemsSource = list;
             var status = problem is not null
@@ -742,6 +742,8 @@ public partial class ScanWindow
                 : list.Count == 0
                     ? UiText.Pick("Tüm uygulamalar güncel.", "All apps are up to date.")
                     : UiText.Pick($"{list.Count} güncellenebilir uygulama bulundu.", $"Found {list.Count} outdated app(s).");
+            if (problem is null && unread > 0)
+                status += " " + UiText.Pick("winget'in listesinin bir bölümü okunamadı; hepsi burada olmayabilir.", "Part of winget's list could not be read; there may be more.");
             HubWingetStatusText.Text = summaryBefore is null ? status : summaryBefore + "\n" + status;
             if (problem is not null) ShowToast(status);
         }

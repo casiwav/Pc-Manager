@@ -976,16 +976,18 @@ public partial class ScanWindow
             return;
 
         var okCount = 0;
+        var failures = new List<string>();
         string? lastMsg = null;
         foreach (var row in selected)
         {
             var res = await _bloatManager.RemoveAppxPackageAsync(row.PackageFullName, row.Name);
             lastMsg = res.Message;
             if (res.Success) okCount++;
+            else failures.Add(res.Message);
         }
         var summary = selected.Count == 1
             ? (lastMsg ?? string.Empty)
-            : UiText.Pick($"{okCount}/{selected.Count} Appx paketi kaldırıldı.", $"Removed {okCount}/{selected.Count} Appx package(s).");
+            : WithFailures(UiText.Pick($"{okCount}/{selected.Count} Appx paketi kaldırıldı.", $"Removed {okCount}/{selected.Count} Appx package(s)."), failures);
         BloatwareStatusText.Text = summary;
         ShowToast(summary);
         if (okCount > 0)
@@ -1000,12 +1002,26 @@ public partial class ScanWindow
         using var busy = BusyButton.Hold(sender);
         if (busy is null) return;
         BloatwareStatusText.Say("Zamanlanmış görevler yükleniyor...", "Loading scheduled tasks...");
-        var tasks = await _bloatManager.ListScheduledTasksAsync();
-        ScheduledTasksGrid.ItemsSource = tasks.Select(t => new ScheduledTaskRowVm(
-            t.TaskName, t.TaskPath, t.IsEnabled ? UiText.Pick("Etkin", "Enabled") : UiText.Pick("Devre Dışı", "Disabled"),
-            t.Author ?? "—", t.ActionCommand ?? "—", t)).ToList();
+        IReadOnlyList<ScheduledTaskEntry> tasks;
+        try
+        {
+            tasks = await _bloatManager.ListScheduledTasksAsync();
+        }
+        catch (InvalidOperationException ex)
+        {
+            BloatwareStatusText.Text = ex.Message;
+            return;
+        }
+        ScheduledTasksGrid.ItemsSource = tasks.Select(ToTaskRow).ToList();
         BloatwareStatusText.Say($"{tasks.Count} zamanlanmış görev yüklendi.", $"Loaded {tasks.Count} scheduled task(s).");
     }
+
+    private static ScheduledTaskRowVm ToTaskRow(ScheduledTaskEntry t) => new(
+        t.TaskName, t.TaskPath, t.IsEnabled ? UiText.Pick("Etkin", "Enabled") : UiText.Pick("Devre Dışı", "Disabled"),
+        t.Author ?? "—", t.ActionCommand ?? "—", t);
+
+    private static string WithFailures(string summary, IReadOnlyList<string> failures) =>
+        failures.Count == 0 ? summary : summary + "\n" + string.Join("\n", failures);
 
     private async void OnToggleScheduledTaskClick(object sender, RoutedEventArgs args)
     {
@@ -1018,18 +1034,26 @@ public partial class ScanWindow
             return;
         }
         var okCount = 0;
+        var failures = new List<string>();
         string? lastMsg = null;
         foreach (var row in selected)
         {
             var res = await _bloatManager.SetScheduledTaskEnabledAsync(row.Raw, !row.Raw.IsEnabled);
             lastMsg = res.Message;
             if (res.Success) okCount++;
+            else failures.Add($"{row.TaskName}: {res.Message}");
         }
-        BloatwareStatusText.Text = selected.Count == 1
+        var summary = selected.Count == 1
             ? (lastMsg ?? string.Empty)
-            : UiText.Pick($"{okCount}/{selected.Count} görev güncellendi.", $"Toggled {okCount}/{selected.Count} scheduled task(s).");
-        ShowToast(BloatwareStatusText.Text);
-        if (okCount > 0) OnLoadScheduledTasksClick(this, args);
+            : WithFailures(UiText.Pick($"{okCount}/{selected.Count} görev güncellendi.", $"Toggled {okCount}/{selected.Count} scheduled task(s)."), failures);
+        BloatwareStatusText.Text = summary;
+        ShowToast(summary);
+        if (okCount > 0)
+        {
+            // The list is read again so that it shows the real state; the result stays on screen.
+            var tasks = await _bloatManager.ListScheduledTasksAsync();
+            ScheduledTasksGrid.ItemsSource = tasks.Select(ToTaskRow).ToList();
+        }
     }
 
     private async void OnLoadContextMenuClick(object sender, RoutedEventArgs args) => await LoadContextMenuAsync();
@@ -1045,7 +1069,7 @@ public partial class ScanWindow
         BloatwareStatusText.Say($"{exts.Count} sağ tık eklentisi listelendi.", $"Loaded {exts.Count} context menu extension(s).");
     }, BtnLoadContextMenu);
 
-    private void OnToggleContextMenuClick(object sender, RoutedEventArgs args)
+    private async void OnToggleContextMenuClick(object sender, RoutedEventArgs args)
     {
         var selected = ContextMenuGrid.SelectedItems.OfType<ContextMenuRowVm>().ToList();
         if (selected.Count == 0)
@@ -1054,18 +1078,38 @@ public partial class ScanWindow
             return;
         }
         var okCount = 0;
+        var failures = new List<string>();
         string? lastMsg = null;
         foreach (var row in selected)
         {
             var res = _bloatManager.SetContextMenuExtensionEnabled(row.Raw, !row.Raw.IsEnabled);
             lastMsg = res.Message;
             if (res.Success) okCount++;
+            else failures.Add(res.Message);
         }
-        BloatwareStatusText.Text = selected.Count == 1
+        var summary = selected.Count == 1
             ? (lastMsg ?? string.Empty)
-            : UiText.Pick($"{okCount}/{selected.Count} sağ tık eklentisi güncellendi.", $"Toggled {okCount}/{selected.Count} context menu extension(s).");
-        ShowToast(BloatwareStatusText.Text);
-        if (okCount > 0) _ = LoadContextMenuAsync();
+            : WithFailures(UiText.Pick($"{okCount}/{selected.Count} sağ tık eklentisi güncellendi.", $"Toggled {okCount}/{selected.Count} context menu extension(s)."), failures);
+        ShowToast(summary);
+        if (okCount == 0)
+        {
+            BloatwareStatusText.Text = summary;
+            return;
+        }
+
+        await LoadContextMenuAsync();
+        var restart = ConfirmChange(
+            UiText.Pick(
+                "Değişiklik, Windows Gezgini yeniden başlayınca görünür. Şimdi yeniden başlatılsın mı? Açık klasör pencereleri kapanır.",
+                "The change shows after Windows Explorer restarts. Restart it now? Open folder windows will close."),
+            UiText.Pick("Gezgini Yeniden Başlat", "Restart Explorer"));
+        if (!restart)
+            summary += " " + UiText.Pick("Gezgin yeniden başlayana ya da oturum kapatılana kadar menü aynı kalır.", "The menu stays the same until Explorer restarts or you sign out.");
+        else if (await Task.Run(BloatwareAndTasksManager.RestartExplorer))
+            summary += " " + UiText.Pick("Gezgin yeniden başlatıldı.", "Explorer was restarted.");
+        else
+            summary += " " + UiText.Pick("Gezgin geri gelmedi: Ctrl+Shift+Esc ile Görev Yöneticisi'ni açıp 'explorer' görevini çalıştırın.", "Explorer did not come back: open Task Manager with Ctrl+Shift+Esc and run the task 'explorer'.");
+        BloatwareStatusText.Text = summary;
     }
 
     // =========================================================================
