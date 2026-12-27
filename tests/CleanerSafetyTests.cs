@@ -225,8 +225,9 @@ public sealed class CleanerSafetyTests : IDisposable
         Assert.Contains(commands, c => c.Contains("address=10.0.0.54 index=2"));
 
         commands.Clear();
-        Assert.True(tool.RestoreDnsFromBackup("Wi-Fi").Success);
-        Assert.Contains("source=dhcp", Assert.Single(commands));
+        // Nothing saved for this adapter: its servers are left as they are.
+        Assert.False(tool.RestoreDnsFromBackup("Wi-Fi").Success);
+        Assert.Empty(commands);
 
         nameServer = "";
         Assert.True(tool.BuildAdapterInfo("{id}", "Ethernet", "NIC", "Ethernet", ["192.168.1.1"]).IsDhcpDns);

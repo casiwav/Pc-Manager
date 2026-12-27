@@ -1064,35 +1064,44 @@ internal sealed partial class PrivacyAndBrowserAuditService
             : new PrivacyShieldActionResult(false, UiText.Pick($"Ayarların bir kısmı geri alınamadı: {string.Join("; ", errors)}", $"Partial restore. Errors: {string.Join("; ", errors)}"), _backupPath);
     }
 
-    internal static IReadOnlyList<UsbThreatFinding> ScanRemovableDrive(string rootPath)
+    /// <param name="notScanned">Gets one line for every part of the drive this scan leaves out.</param>
+    internal static IReadOnlyList<UsbThreatFinding> ScanRemovableDrive(string rootPath, ICollection<string>? notScanned = null)
     {
         if (string.IsNullOrWhiteSpace(rootPath) || !Directory.Exists(rootPath))
             return [];
 
         var findings = new List<UsbThreatFinding>();
         var dirsToScan = new List<string> { Path.GetFullPath(rootPath) };
+        var deeper = 0;
         try
         {
-            dirsToScan.AddRange(Directory.EnumerateDirectories(dirsToScan[0]).Take(64));
+            var all = Directory.GetDirectories(dirsToScan[0]);
+            dirsToScan.AddRange(all.Take(64));
+            if (all.Length > 64)
+                notScanned?.Add(UiText.Pick($"{all.Length - 64} klasör (yalnızca ilk 64 klasöre bakılır)", $"{all.Length - 64} folder(s) (only the first 64 folders are checked)"));
         }
-        catch
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            // Ignore restricted directories
+            notScanned?.Add(rootPath);
         }
 
         foreach (var dir in dirsToScan)
         {
-            IEnumerable<string> files;
+            string[] files;
             try
             {
-                files = Directory.EnumerateFiles(dir).Take(512);
+                files = Directory.GetFiles(dir);
+                if (dir != dirsToScan[0]) deeper += Directory.GetDirectories(dir).Length;
+                if (files.Length > 512)
+                    notScanned?.Add(UiText.Pick($"{dir}: {files.Length - 512} dosya", $"{dir}: {files.Length - 512} file(s)"));
             }
-            catch
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
+                notScanned?.Add(dir);
                 continue;
             }
 
-            foreach (var file in files)
+            foreach (var file in files.Take(512))
             {
                 try
                 {
@@ -1128,6 +1137,9 @@ internal sealed partial class PrivacyAndBrowserAuditService
                 }
             }
         }
+
+        if (deeper > 0)
+            notScanned?.Add(UiText.Pick($"daha derindeki {deeper} alt klasör", $"{deeper} deeper subfolder(s)"));
 
         return findings;
     }

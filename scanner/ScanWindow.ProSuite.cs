@@ -388,12 +388,44 @@ public partial class ScanWindow
                 ShowToast(UiText.Pick($"Sürücü bulunamadı: {drive}", $"Drive not found: {drive}"));
                 return;
             }
-            var findings = await Task.Run(() => PrivacyAndBrowserAuditService.ScanRemovableDrive(drive));
+            var notScanned = new List<string>();
+            var findings = await Task.Run(() => PrivacyAndBrowserAuditService.ScanRemovableDrive(drive, notScanned));
             UsbFindingsGrid.ItemsSource = findings;
-            ShowToast(findings.Count == 0
-                ? UiText.Pick("Sürücüde şüpheli bir öğe bulunmadı.", "Nothing suspicious was found on the drive.")
-                : UiText.Pick($"{findings.Count} şüpheli USB öğesi bulundu.", $"Found {findings.Count} suspicious USB item(s)."));
+            var message = findings.Count == 0
+                ? UiText.Pick("Bakılan yerlerde şüpheli bir öğe bulunmadı.", "Nothing suspicious was found where the scan looked.")
+                : UiText.Pick($"{findings.Count} şüpheli USB öğesi bulundu.", $"Found {findings.Count} suspicious USB item(s).");
+            if (notScanned.Count == 0)
+                ShowToast(message);
+            else
+                MessageBox.Show(this, message + "\n\n" + UiText.Pick("Taranmayanlar:", "Not scanned:") + "\n" + string.Join("\n", Shortened(notScanned)),
+                    "Fosheptic", MessageBoxButton.OK, MessageBoxImage.Information);
         }, BtnScanUsb);
+
+    private void OnQuarantineUsbClick(object sender, RoutedEventArgs args)
+    {
+        var selected = UsbFindingsGrid.SelectedItems.OfType<UsbThreatFinding>().ToList();
+        if (selected.Count == 0)
+        {
+            ShowToast(UiText.Pick("Karantinaya alınacak bir USB satırı seçin.", "Select a USB row to quarantine."));
+            return;
+        }
+        if (!ConfirmChange(
+                UiText.Pick("Şu dosyalar karantinaya taşınacak (geri alınabilir):", "These files will be moved to quarantine (reversible):") +
+                "\n\n" + string.Join("\n", Shortened(selected.Select(f => f.FilePath).ToList())),
+                UiText.Pick("Karantina Onayı", "Confirm Quarantine")))
+            return;
+
+        var results = selected.Select(f => (f.FilePath, Result: _defender.QuarantineFile(f.FilePath, "USB: " + f.Category))).ToList();
+        var gone = results.Where(r => r.Result.Success).Select(r => r.FilePath).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        if (UsbFindingsGrid.ItemsSource is IEnumerable<UsbThreatFinding> rows)
+            UsbFindingsGrid.ItemsSource = rows.Where(f => !gone.Contains(f.FilePath)).ToList();
+        MessageBox.Show(
+            this,
+            UiText.Pick($"{gone.Count}/{results.Count} dosya karantinaya alındı.", $"Quarantined {gone.Count}/{results.Count} file(s).") +
+            string.Concat(results.Where(r => !r.Result.Success).Select(r => $"\n{r.FilePath}: {r.Result.Message}")),
+            "Fosheptic", MessageBoxButton.OK, MessageBoxImage.Information);
+        RefreshQuarantineVaultList();
+    }
 
     private Task RunUninstallerJobAsync(Func<Task> work) =>
         RunExclusiveAsync("uninstaller", work, BtnLoadInstalledApps, BtnScanLeftovers, BtnCleanLeftovers);

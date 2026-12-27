@@ -247,6 +247,49 @@ public sealed class RemovalUndoTests
     }
 
     [Fact]
+    public void DnsPreset_SetsIpv6Too_AndRestoreMakesItAutomaticAgain()
+    {
+        var root = Temp();
+        try
+        {
+            var commands = new List<string>();
+            NetworkAndDnsTool tool = null!;
+            tool = new NetworkAndDnsTool(Path.Combine(root, "dns.json"), _ => "",
+                (_, args, _) => { commands.Add(args); return (true, "", ""); },
+                () => [tool.BuildAdapterInfo("{id}", "Ethernet", "NIC", "Ethernet", [])],
+                _ => "");
+
+            Assert.True(tool.ApplyDnsPreset("Ethernet", NetworkAndDnsTool.BuiltInProviders[0]).Success);
+            Assert.Contains(commands, c => c.Contains("ipv6 set dnsservers") && c.Contains("2606:4700:4700::1111"));
+
+            commands.Clear();
+            Assert.True(tool.RestoreDnsFromBackup("Ethernet").Success);
+            Assert.Contains(commands, c => c.Contains("ipv6 set dnsservers") && c.Contains("source=dhcp"));
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void UsbScan_SaysWhatItDidNotLookAt()
+    {
+        var root = Temp();
+        try
+        {
+            Directory.CreateDirectory(Path.Combine(root, "a", "b"));
+            var skipped = new List<string>();
+            PrivacyAndBrowserAuditService.ScanRemovableDrive(root, skipped);
+            Assert.Single(skipped);
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
     public void DefenderExit_IsDescribedAsWhatItMeans()
     {
         var threats = DefenderAndQuarantineService.ParseThreatNames("Threat                  : Virus:DOS/EICAR_Test_File\r\nResources : x\r\n");

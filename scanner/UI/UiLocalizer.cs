@@ -335,6 +335,7 @@ internal static class UiLocalizer
         ("Clean Selected IFEO", "Seçili IFEO Temizle"),
         ("Clean Selected WMI", "Seçili WMI Temizle"),
         ("Remove Selected Policy", "Seçili İlkeyi Kaldır"),
+        ("Quarantine Selected File", "Seçili Dosyayı Karantinaya Al"),
         ("Repair Selected Shortcut", "Seçili Kısayolu Onar"),
         ("File scan and quarantine", "Dosya tarama ve karantina"),
         ("Scan File...", "Dosya Tara..."),

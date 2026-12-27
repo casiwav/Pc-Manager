@@ -1232,7 +1232,14 @@ public partial class ScanWindow
             ShowToast(UiText.Pick("Bir ağ bağdaştırıcısı seçin.", "Select a network adapter."));
             return;
         }
-        var res = _netDns.RestoreDnsFromBackup(iface);
+        var saved = _netDns.ReadDnsBackup()?.Adapters.Any(a => a.InterfaceName.Equals(iface, StringComparison.OrdinalIgnoreCase)) == true;
+        if (!saved && !ConfirmChange(
+                UiText.Pick(
+                    $"\"{iface}\" için kayıtlı eski DNS yok. DNS otomatik (DHCP) yapılsın mı? Elle girdiğiniz sunucular varsa silinir.",
+                    $"There is no saved DNS for \"{iface}\". Set DNS to automatic (DHCP)? Servers you typed in yourself would be removed."),
+                UiText.Pick("Otomatik DNS Onayı", "Confirm Automatic DNS")))
+            return;
+        var res = saved ? _netDns.RestoreDnsFromBackup(iface) : _netDns.RestoreDhcpDns(iface);
         NetDnsStatusText.Text = res.Message;
         ShowToast(res.Message);
     }
