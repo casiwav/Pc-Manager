@@ -850,7 +850,16 @@ public partial class ScanWindow
     private async void OnRepairSfcClick(object sender, RoutedEventArgs args) => await RunRepairKindAsync(RepairCommandKind.SfcScanNow);
     private async void OnRepairDismRestoreClick(object sender, RoutedEventArgs args) => await RunRepairKindAsync(RepairCommandKind.DismRestoreHealth);
     private async void OnRepairDismAnalyzeClick(object sender, RoutedEventArgs args) => await RunRepairKindAsync(RepairCommandKind.DismAnalyzeComponentStore);
-    private async void OnRepairIconCacheClick(object sender, RoutedEventArgs args) => await RunRepairKindAsync(RepairCommandKind.RebuildIconAndFontCache);
+    private async void OnRepairIconCacheClick(object sender, RoutedEventArgs args)
+    {
+        if (!ConfirmChange(
+                UiText.Pick(
+                    "Simge, küçük resim ve yazı tipi önbelleği silinecek; Windows bunları yeniden oluşturur.\n\nBunun için Windows Gezgini kapatılıp yeniden açılacak: görev çubuğu birkaç saniye kaybolur ve açık klasör pencereleri kapanır. Süren dosya kopyalama varsa önce bitmesini bekleyin.\n\nDevam edilsin mi?",
+                    "The icon, thumbnail and font caches will be deleted; Windows builds them again.\n\nWindows Explorer is closed and reopened for this: the taskbar disappears for a few seconds and open folder windows close. Wait for any file copy to finish first.\n\nContinue?"),
+                UiText.Pick("Simge ve Yazı Tipi Önbelleği", "Icon and Font Cache")))
+            return;
+        await RunRepairKindAsync(RepairCommandKind.RebuildIconAndFontCache);
+    }
 
     private Task RunRepairKindAsync(RepairCommandKind kind) => RunExclusiveAsync("repair", async () =>
     {

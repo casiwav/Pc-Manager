@@ -1,4 +1,5 @@
 using Fosheptic.Scanner.SystemTools;
+using Fosheptic.Scanner.UI;
 
 namespace Fosheptic.Tests;
 
@@ -379,4 +380,63 @@ public sealed class StorageAndRepairTests
     {
         public void Report(T value) => onReport(value);
     }
+
+    private sealed class FakeShell(List<string> log, bool comesBack) : IShellRestart
+    {
+        public bool Stop() { log.Add("shell stop"); return true; }
+        public bool Start() { log.Add("shell start"); return comesBack; }
+        public void Dispose() { }
+    }
+
+    private sealed class FakeServices(List<string> log) : IServiceControl
+    {
+        public int? StartType(string name) => 2;
+        public bool? IsRunning(string name) => true;
+        public (bool Ok, string Error) SetStart(string name, int start) => (true, "");
+        public (bool Ok, string Error) Stop(string name) { log.Add("stop " + name); return (true, ""); }
+        public (bool Ok, string Error) Start(string name) { log.Add("start " + name); return (true, ""); }
+    }
+
+    [Fact]
+    public async Task Icon_and_font_rebuild_restarts_shell_and_service_and_admits_what_stayed()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "FoshepticIcon-" + Guid.NewGuid().ToString("N"));
+        var icon = Path.Combine(root, "local", "Microsoft", "Windows", "Explorer", "iconcache_32.db");
+        var font = Path.Combine(root, "win", "ServiceProfiles", "LocalService", "AppData", "Local", "FontCache", "~FontCache-S.dat");
+        var held = Path.Combine(root, "win", "System32", "FNTCACHE.DAT");
+        foreach (var file in new[] { icon, font, held })
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+            File.WriteAllText(file, "x");
+        }
+
+        try
+        {
+            var log = new List<string>();
+            var later = new List<string>();
+            var repair = new DeepSystemCleanerAndRepair(
+                localAppDataOverride: Path.Combine(root, "local"),
+                windowsDirOverride: Path.Combine(root, "win"),
+                shell: () => new FakeShell(log, comesBack: true),
+                services: new FakeServices(log),
+                deleteOnRestart: file => { later.Add(file); return true; });
+
+            using (new FileStream(held, FileMode.Open, FileAccess.Read, FileShare.None))
+            {
+                var result = await repair.RunRepairAsync(RepairCommandKind.RebuildIconAndFontCache, cancellationToken: TestContext.Current.CancellationToken);
+                Assert.True(result.Success);
+                Assert.Contains(UiText.Pick("yeniden başlatınca", "restart"), result.Summary);
+            }
+
+            Assert.False(File.Exists(icon));
+            Assert.False(File.Exists(font));
+            Assert.Equal([held], later);
+            Assert.Equal(["shell stop", "shell start", "stop FontCache", "start FontCache"], log);
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
 }
