@@ -17,30 +17,6 @@ internal enum RepairCommandKind
     RebuildIconAndFontCache
 }
 
-internal sealed record DeepCleanTargetSpec(
-    string Id,
-    string Name,
-    string Category,
-    string Path,
-    bool RequiresAdmin);
-
-internal sealed record DeepCleanTarget(
-    string Id,
-    string Name,
-    string Category,
-    string Path,
-    int FileCount,
-    long SizeBytes,
-    bool Exists,
-    bool RequiresAdmin);
-
-internal sealed record DeepCleanResult(
-    long FreedBytes,
-    int DeletedFiles,
-    int SkippedLockedFiles,
-    IReadOnlyList<string> CleanedTargetIds,
-    IReadOnlyList<string> Errors);
-
 internal sealed record RepairStreamLine(
     string Text,
     bool IsError,
@@ -68,211 +44,27 @@ internal sealed record RestorePointOperationResult(
 
 internal sealed partial class DeepSystemCleanerAndRepair
 {
-    private static readonly string[] AllowedPathMarkers =
-    [
-        @"\NVIDIA\DXCache",
-        @"\NVIDIA\GLCache",
-        @"\NVIDIA Corporation\NV_Cache",
-        @"\AMD\DxCache",
-        @"\AMD\DxcCache",
-        @"\AMD\GLCache",
-        @"\AMD\VkCache",
-        @"\Intel\ShaderCache",
-        @"\D3DSCache",
-        @"\SoftwareDistribution\Download",
-        @"\DeliveryOptimization\Cache",
-        @"\Windows\Minidump",
-        @"\Minidump",
-        @"\WER\ReportArchive",
-        @"\WER\ReportQueue"
-    ];
-
     private readonly string? _localAppDataOverride;
-    private readonly string? _programDataOverride;
     private readonly string? _windowsDirOverride;
-    private readonly string? _userProfileOverride;
-    private readonly IReadOnlyList<DeepCleanTargetSpec>? _targetsOverride;
+
+    private const string FontCacheService = "FontCache";
+
+    private readonly Func<IShellRestart> _shell;
+    private readonly IServiceControl _services;
+    private readonly Func<string, bool> _deleteOnRestart;
 
     internal DeepSystemCleanerAndRepair(
         string? localAppDataOverride = null,
-        string? programDataOverride = null,
         string? windowsDirOverride = null,
-        string? userProfileOverride = null,
-        IReadOnlyList<DeepCleanTargetSpec>? targetsOverride = null)
+        Func<IShellRestart>? shell = null,
+        IServiceControl? services = null,
+        Func<string, bool>? deleteOnRestart = null)
     {
+        _shell = shell ?? (() => new ExplorerShell());
+        _services = services ?? new WindowsServiceControl();
+        _deleteOnRestart = deleteOnRestart ?? (file => FileRemover.DeleteAtRestart([file]) == 1);
         _localAppDataOverride = localAppDataOverride;
-        _programDataOverride = programDataOverride;
         _windowsDirOverride = windowsDirOverride;
-        _userProfileOverride = userProfileOverride;
-        _targetsOverride = targetsOverride;
-    }
-
-    internal IReadOnlyList<DeepCleanTargetSpec> DiscoverTargets()
-    {
-        if (_targetsOverride is not null)
-            return _targetsOverride;
-
-        var localApp = _localAppDataOverride ?? Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
-        var programData = _programDataOverride ?? Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData);
-        var winDir = _windowsDirOverride ?? Environment.GetFolderPath(Environment.SpecialFolder.Windows);
-        var userProfile = _userProfileOverride ?? Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
-
-        var targets = new List<DeepCleanTargetSpec>();
-
-        if (!string.IsNullOrWhiteSpace(localApp))
-        {
-            // NVIDIA Shader Caches
-            targets.Add(new("gpu-nvidia-dxcache", "NVIDIA DirectX Shader Cache", "GPU Shader Cache", Path.Combine(localApp, "NVIDIA", "DXCache"), false));
-            targets.Add(new("gpu-nvidia-glcache", "NVIDIA OpenGL Shader Cache", "GPU Shader Cache", Path.Combine(localApp, "NVIDIA", "GLCache"), false));
-            targets.Add(new("gpu-nvidia-nvcache-local", "NVIDIA NV_Cache (Local)", "GPU Shader Cache", Path.Combine(localApp, "NVIDIA Corporation", "NV_Cache"), false));
-
-            // AMD Shader Caches
-            targets.Add(new("gpu-amd-dxcache", "AMD DirectX Shader Cache", "GPU Shader Cache", Path.Combine(localApp, "AMD", "DxCache"), false));
-            targets.Add(new("gpu-amd-dxccache", "AMD DXC Shader Cache", "GPU Shader Cache", Path.Combine(localApp, "AMD", "DxcCache"), false));
-            targets.Add(new("gpu-amd-glcache", "AMD OpenGL Shader Cache", "GPU Shader Cache", Path.Combine(localApp, "AMD", "GLCache"), false));
-            targets.Add(new("gpu-amd-vkcache", "AMD Vulkan Shader Cache", "GPU Shader Cache", Path.Combine(localApp, "AMD", "VkCache"), false));
-
-            // Intel & DirectX Shader Caches
-            targets.Add(new("gpu-intel-shadercache", "Intel Shader Cache", "GPU Shader Cache", Path.Combine(localApp, "Intel", "ShaderCache"), false));
-            targets.Add(new("gpu-directx-d3dscache", "DirectX D3DSCache", "GPU Shader Cache", Path.Combine(localApp, "D3DSCache"), false));
-
-            // User WER reports
-            targets.Add(new("wer-local-archive", "Windows Error Reporting (User Archive)", "Crash & Error Reports", Path.Combine(localApp, "Microsoft", "Windows", "WER", "ReportArchive"), false));
-            targets.Add(new("wer-local-queue", "Windows Error Reporting (User Queue)", "Crash & Error Reports", Path.Combine(localApp, "Microsoft", "Windows", "WER", "ReportQueue"), false));
-        }
-
-        if (!string.IsNullOrWhiteSpace(userProfile))
-        {
-            targets.Add(new(
-                "gpu-intel-locallow-shadercache",
-                "Intel Shader Cache (LocalLow)",
-                "GPU Shader Cache",
-                Path.Combine(userProfile, "AppData", "LocalLow", "Intel", "ShaderCache"),
-                false));
-        }
-
-        if (!string.IsNullOrWhiteSpace(programData))
-        {
-            targets.Add(new("gpu-nvidia-nvcache-pd", "NVIDIA NV_Cache (ProgramData)", "GPU Shader Cache", Path.Combine(programData, "NVIDIA Corporation", "NV_Cache"), true));
-            targets.Add(new("win-delivery-opt-pd", "Delivery Optimization Cache (ProgramData)", "Delivery Optimization", Path.Combine(programData, "Microsoft", "Windows", "DeliveryOptimization", "Cache"), true));
-            targets.Add(new("wer-pd-archive", "Windows Error Reporting (System Archive)", "Crash & Error Reports", Path.Combine(programData, "Microsoft", "Windows", "WER", "ReportArchive"), true));
-            targets.Add(new("wer-pd-queue", "Windows Error Reporting (System Queue)", "Crash & Error Reports", Path.Combine(programData, "Microsoft", "Windows", "WER", "ReportQueue"), true));
-        }
-
-        if (!string.IsNullOrWhiteSpace(winDir))
-        {
-            targets.Add(new("win-update-download", "Windows Update Download Cache", "Windows Update", Path.Combine(winDir, "SoftwareDistribution", "Download"), true));
-            targets.Add(new("win-delivery-opt-sw", "Delivery Optimization Cache (Windows)", "Delivery Optimization", Path.Combine(winDir, "SoftwareDistribution", "DeliveryOptimization", "Cache"), true));
-            targets.Add(new("win-minidumps", "Windows Kernel Minidumps", "Crash & Error Reports", Path.Combine(winDir, "Minidump"), true));
-        }
-
-        return targets;
-    }
-
-    internal static bool IsSafeDeepCleanPath(string? path)
-    {
-        if (string.IsNullOrWhiteSpace(path))
-            return false;
-
-        string norm;
-        try
-        {
-            norm = Path.GetFullPath(path.Trim()).Replace('/', '\\').TrimEnd('\\');
-        }
-        catch
-        {
-            return false;
-        }
-
-        if (norm.Length <= 3 || norm.EndsWith(':'))
-            return false;
-
-        if (FileTrust.IsWindowsSystemDirectoryPath(norm))
-            return false;
-
-        foreach (var marker in AllowedPathMarkers)
-        {
-            if (norm.EndsWith(marker, StringComparison.OrdinalIgnoreCase))
-                return true;
-        }
-
-        return false;
-    }
-
-    internal List<DeepCleanTarget> PreviewTargets(bool includeMissing = false)
-    {
-        var specs = DiscoverTargets();
-        var results = new List<DeepCleanTarget>(specs.Count);
-
-        foreach (var spec in specs)
-        {
-            if (!IsSafeDeepCleanPath(spec.Path))
-                continue;
-
-            var exists = Directory.Exists(spec.Path);
-            if (!exists && !includeMissing)
-                continue;
-
-            var (count, size) = exists ? MeasureDirectory(spec.Path) : (0, 0L);
-            results.Add(new DeepCleanTarget(
-                spec.Id,
-                spec.Name,
-                spec.Category,
-                spec.Path,
-                count,
-                size,
-                exists,
-                spec.RequiresAdmin));
-        }
-
-        return results
-            .OrderByDescending(t => t.SizeBytes)
-            .ThenBy(t => t.Category, StringComparer.OrdinalIgnoreCase)
-            .ThenBy(t => t.Name, StringComparer.OrdinalIgnoreCase)
-            .ToList();
-    }
-
-    internal DeepCleanResult CleanTargets(
-        IEnumerable<string> targetIds,
-        bool protectGameShaderCaches = false,
-        IReadOnlyList<string>? excludedEntries = null)
-    {
-        ArgumentNullException.ThrowIfNull(targetIds);
-        var selected = new HashSet<string>(targetIds.Where(id => !string.IsNullOrWhiteSpace(id)), StringComparer.OrdinalIgnoreCase);
-        if (selected.Count == 0)
-            return new DeepCleanResult(0, 0, 0, [], []);
-
-        long freedBytes = 0;
-        var deletedFiles = 0;
-        var skippedLocked = 0;
-        var cleanedIds = new List<string>();
-        var errors = new List<string>();
-
-        foreach (var spec in DiscoverTargets())
-        {
-            if (!selected.Contains(spec.Id))
-                continue;
-
-            if (CacheExclusionPolicy.IsExcluded(spec.Id, spec.Name, spec.Category, spec.Path, protectGameShaderCaches, excludedEntries))
-                continue;
-
-            if (!IsSafeDeepCleanPath(spec.Path) || !Directory.Exists(spec.Path))
-                continue;
-
-            if (HasReparsePoint(spec.Path))
-            {
-                errors.Add(UiText.Pick($"Bağlantı olduğu için atlandı: {spec.Path}", $"Skipped reparse point: {spec.Path}"));
-                continue;
-            }
-
-            var (freed, deleted, skipped) = CleanDirectoryContents(spec.Path);
-            freedBytes += freed;
-            deletedFiles += deleted;
-            skippedLocked += skipped;
-            cleanedIds.Add(spec.Id);
-        }
-
-        return new DeepCleanResult(freedBytes, deletedFiles, skippedLocked, cleanedIds, errors);
     }
 
     internal Task<RepairExecutionResult> RunRepairAsync(
@@ -298,6 +90,10 @@ internal sealed partial class DeepSystemCleanerAndRepair
         return RunStreamingProcessAsync(kind, fileName, arguments, progress, cancellationToken);
     }
 
+    /// <summary>
+    /// The icon databases are open while Explorer runs and the font cache while its service runs, so both are
+    /// stopped first and started again. The UI asks before this is called.
+    /// </summary>
     private RepairExecutionResult RebuildIconAndFontCache(
         IProgress<RepairStreamLine>? progress,
         CancellationToken cancellationToken)
@@ -305,9 +101,9 @@ internal sealed partial class DeepSystemCleanerAndRepair
         var output = new List<string>();
         var localApp = _localAppDataOverride ?? Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
         var winDir = _windowsDirOverride ?? Environment.GetFolderPath(Environment.SpecialFolder.Windows);
-
         var deleted = 0;
-        var skipped = 0;
+        var stayed = new List<string>();
+        var problems = new List<string>();
 
         void Report(string msg, bool isErr = false, int? pct = null)
         {
@@ -315,86 +111,85 @@ internal sealed partial class DeepSystemCleanerAndRepair
             progress?.Report(new RepairStreamLine(msg, isErr, pct));
         }
 
-        Report(UiText.Pick("Simge ve yazı tipi önbelleği temizleniyor...", "Starting Icon & Font cache cleanup..."), pct: 10);
+        void Delete(IEnumerable<string> files)
+        {
+            foreach (var file in files)
+            {
+                if (!File.Exists(file)) continue;
+                if (TryDeleteFile(file)) deleted++;
+                else stayed.Add(file);
+            }
+        }
+
+        static IEnumerable<string> Matching(string folder, string pattern)
+        {
+            try { return Directory.Exists(folder) ? Directory.GetFiles(folder, pattern) : []; }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return []; }
+        }
+
+        cancellationToken.ThrowIfCancellationRequested();
 
         if (!string.IsNullOrWhiteSpace(localApp))
         {
-            var iconCacheDb = Path.Combine(localApp, "IconCache.db");
-            if (File.Exists(iconCacheDb))
+            Report(UiText.Pick("Windows Gezgini kapatılıyor...", "Closing Windows Explorer..."), pct: 10);
+            using var shell = _shell();
+            var closed = shell.Stop();
+            if (!closed)
+                Report(UiText.Pick("Windows Gezgini kapatılamadı; kullanımdaki dosyalar kalabilir.", "Explorer could not be closed; files in use may stay."), isErr: true);
+            try
             {
-                if (TryDeleteFile(iconCacheDb)) deleted++; else skipped++;
+                var explorerDir = Path.Combine(localApp, "Microsoft", "Windows", "Explorer");
+                Delete([Path.Combine(localApp, "IconCache.db")]);
+                Delete(Matching(explorerDir, "iconcache_*.db"));
+                Delete(Matching(explorerDir, "thumbcache_*.db"));
             }
-
-            var explorerDir = Path.Combine(localApp, "Microsoft", "Windows", "Explorer");
-            if (Directory.Exists(explorerDir))
+            finally
             {
-                foreach (var pattern in new[] { "iconcache_*.db", "thumbcache_*.db" })
+                if (!shell.Start())
                 {
-                    if (cancellationToken.IsCancellationRequested) break;
-                    try
-                    {
-                        foreach (var file in Directory.EnumerateFiles(explorerDir, pattern))
-                        {
-                            if (TryDeleteFile(file)) deleted++;
-                            else skipped++;
-                        }
-                    }
-                    catch
-                    {
-                        skipped++;
-                    }
+                    var message = UiText.Pick("Windows Gezgini geri açılmadı. Ctrl+Shift+Esc ile Görev Yöneticisi'ni açıp yeni görev olarak explorer.exe çalıştırın.", "Explorer did not come back. Open Task Manager with Ctrl+Shift+Esc and run explorer.exe as a new task.");
+                    problems.Add(message);
+                    Report(message, isErr: true);
                 }
             }
         }
-
-        Report($"Icon/Thumbnail cache pass complete (removed: {deleted}, locked/in-use: {skipped}).", pct: 60);
 
         if (!string.IsNullOrWhiteSpace(winDir) && !cancellationToken.IsCancellationRequested)
         {
-            var fontCache = Path.Combine(winDir, "System32", "FNTCACHE.DAT");
-            if (File.Exists(fontCache))
-            {
-                if (TryDeleteFile(fontCache))
-                {
-                    deleted++;
-                    Report(UiText.Pick("FNTCACHE.DAT silindi (Windows bir sonraki açılışta yeniden oluşturur).", "Removed FNTCACHE.DAT (rebuilds on next boot)."));
-                }
-                else
-                {
-                    skipped++;
-                    Report("FNTCACHE.DAT is locked by Windows (requires elevated/reboot clear).");
-                }
-            }
-        }
-
-        // Refresh shell icon cache without killing Explorer.
-        if (OperatingSystem.IsWindows() && !cancellationToken.IsCancellationRequested)
-        {
+            Report(UiText.Pick("Yazı tipi önbelleği hizmeti durduruluyor...", "Stopping the font cache service..."), pct: 60);
+            var wasRunning = _services.IsRunning(FontCacheService) == true;
+            if (wasRunning && _services.Stop(FontCacheService) is { Ok: false } stop)
+                Report(UiText.Pick($"Yazı tipi önbelleği hizmeti durdurulamadı: {stop.Error}", $"The font cache service did not stop: {stop.Error}"), isErr: true);
             try
             {
-                var sys32 = Environment.GetFolderPath(Environment.SpecialFolder.System);
-                var ie4uinit = Path.Combine(string.IsNullOrWhiteSpace(sys32) ? @"C:\Windows\System32" : sys32, "ie4uinit.exe");
-                if (File.Exists(ie4uinit))
-                {
-                    using var proc = Process.Start(new ProcessStartInfo
-                    {
-                        FileName = ie4uinit,
-                        Arguments = "-show",
-                        UseShellExecute = false,
-                        CreateNoWindow = true
-                    });
-                    proc?.WaitForExit(3000);
-                    Report(UiText.Pick("Simgeler yenilendi (ie4uinit.exe -show).", "Triggered shell icon refresh via ie4uinit.exe -show."), pct: 100);
-                }
+                Delete(Matching(Path.Combine(winDir, "ServiceProfiles", "LocalService", "AppData", "Local", "FontCache"), "*.dat"));
+                Delete([Path.Combine(winDir, "System32", "FNTCACHE.DAT")]);
             }
-            catch (Exception ex)
+            finally
             {
-                Report(UiText.Pick($"Simgeler yenilenemedi: {ex.Message}", $"Shell icon refresh warning: {ex.Message}"), isErr: true, pct: 100);
+                if (wasRunning && _services.Start(FontCacheService) is { Ok: false } start)
+                {
+                    var message = UiText.Pick($"Yazı tipi önbelleği hizmeti yeniden başlatılamadı: {start.Error}", $"The font cache service did not start again: {start.Error}");
+                    problems.Add(message);
+                    Report(message, isErr: true);
+                }
             }
         }
 
-        var summary = UiText.Pick($"Simge ve yazı tipi önbelleği yenilendi: {deleted} silindi, {skipped} kullanımda.", $"Icon & Font cache rebuild finished: {deleted} removed, {skipped} locked.");
-        return new RepairExecutionResult(RepairCommandKind.RebuildIconAndFontCache, true, 0, summary, output);
+        var scheduled = stayed.Count(file => _deleteOnRestart(file));
+        var summary = UiText.Pick($"Simge ve yazı tipi önbelleği: {deleted} dosya silindi.", $"Icon and font cache: {deleted} files deleted.");
+        if (scheduled > 0)
+            summary += " " + UiText.Pick($"{scheduled} dosya kullanımda olduğu için kaldı; bilgisayarı yeniden başlatınca silinecek.", $"{scheduled} files were in use and stayed; they are deleted when you restart the PC.");
+        if (stayed.Count > scheduled)
+            summary += " " + UiText.Pick($"{stayed.Count - scheduled} dosya silinemedi ve duruyor.", $"{stayed.Count - scheduled} files could not be deleted and are still there.");
+        foreach (var problem in problems)
+            summary += " " + problem;
+        if (cancellationToken.IsCancellationRequested)
+            summary = UiText.Pick("İptal edildi. ", "Cancelled. ") + summary;
+        Report(summary, pct: 100);
+
+        var ok = stayed.Count == scheduled && problems.Count == 0 && !cancellationToken.IsCancellationRequested;
+        return new RepairExecutionResult(RepairCommandKind.RebuildIconAndFontCache, ok, ok ? 0 : 1, summary, output);
     }
 
     internal static ProcessStartInfo BuildRepairStartInfo(RepairCommandKind kind, string fileName, string arguments)
@@ -419,6 +214,17 @@ internal sealed partial class DeepSystemCleanerAndRepair
         return psi;
     }
 
+    /// <summary>ERROR_SUCCESS_REBOOT_REQUIRED: the work is done and Windows finishes it at the next start.</summary>
+    internal const int RestartNeededExitCode = 3010;
+
+    internal static string CommandName(RepairCommandKind kind) => kind switch
+    {
+        RepairCommandKind.SfcScanNow => "SFC /scannow",
+        RepairCommandKind.DismRestoreHealth => "DISM /RestoreHealth",
+        RepairCommandKind.DismAnalyzeComponentStore => "DISM /AnalyzeComponentStore",
+        _ => UiText.Pick("Simge ve yazı tipi önbelleği", "Icon and font cache")
+    };
+
     /// <summary>
     /// Exit code 0 from SFC does not mean the files are fine, so its own closing message is shown:
     /// the lines after the last progress line, whatever the Windows language is.
@@ -430,9 +236,13 @@ internal sealed partial class DeepSystemCleanerAndRepair
     {
         if (kind != RepairCommandKind.SfcScanNow)
         {
-            return exitCode == 0
-                ? (true, UiText.Pick($"{kind} tamamlandı (çıkış kodu 0).", $"{kind} completed successfully (exit code 0)."))
-                : (false, UiText.Pick($"{kind} {exitCode} koduyla çıktı.", $"{kind} exited with code {exitCode}."));
+            var name = CommandName(kind);
+            return exitCode switch
+            {
+                0 => (true, UiText.Pick($"{name} tamamlandı.", $"{name} completed.")),
+                RestartNeededExitCode => (true, UiText.Pick($"{name} tamamlandı; bitmesi için bilgisayarı yeniden başlatın.", $"{name} completed; restart the PC to finish.")),
+                _ => (false, UiText.Pick($"{name} {exitCode} koduyla çıktı.", $"{name} exited with code {exitCode}."))
+            };
         }
 
         var lastProgress = -1;
@@ -513,7 +323,7 @@ internal sealed partial class DeepSystemCleanerAndRepair
 
         if (cancellationToken.IsCancellationRequested)
         {
-            return new RepairExecutionResult(kind, false, -1, UiText.Pick($"{kind} iptal edildi.", $"{kind} cancelled."), output);
+            return new RepairExecutionResult(kind, false, -1, UiText.Pick($"{CommandName(kind)} iptal edildi.", $"{CommandName(kind)} cancelled."), output);
         }
 
         var (ok, summary) = SummarizeRepair(kind, process.ExitCode, output);
@@ -669,125 +479,6 @@ internal sealed partial class DeepSystemCleanerAndRepair
         return Convert.ToUInt32(outParams?["ReturnValue"] ?? 1u, CultureInfo.InvariantCulture);
     }
 
-    private static (int FileCount, long SizeBytes) MeasureDirectory(string dirPath)
-    {
-        var count = 0;
-        long total = 0;
-        var stack = new Stack<string>();
-        stack.Push(dirPath);
-
-        while (stack.Count > 0)
-        {
-            var current = stack.Pop();
-            if (HasReparsePoint(current))
-                continue;
-
-            try
-            {
-                var di = new DirectoryInfo(current);
-                foreach (var sub in di.GetDirectories())
-                {
-                    if ((sub.Attributes & FileAttributes.ReparsePoint) == 0)
-                        stack.Push(sub.FullName);
-                }
-
-                foreach (var f in di.EnumerateFiles())
-                {
-                    try
-                    {
-                        total += f.Length;
-                        count++;
-                    }
-                    catch
-                    {
-                        // Ignore inaccessible file metadata.
-                    }
-                }
-            }
-            catch
-            {
-                // Ignore inaccessible subdirectories.
-            }
-        }
-
-        return (count, total);
-    }
-
-    private static (long FreedBytes, int DeletedFiles, int SkippedLockedFiles) CleanDirectoryContents(string rootDir)
-    {
-        long freed = 0;
-        var deleted = 0;
-        var skipped = 0;
-
-        var stack = new Stack<string>();
-        var dirs = new List<string>();
-        stack.Push(rootDir);
-
-        while (stack.Count > 0)
-        {
-            var current = stack.Pop();
-            if (HasReparsePoint(current))
-                continue;
-
-            if (!current.Equals(rootDir, StringComparison.OrdinalIgnoreCase))
-                dirs.Add(current);
-
-            try
-            {
-                var di = new DirectoryInfo(current);
-                foreach (var sub in di.GetDirectories())
-                {
-                    if ((sub.Attributes & FileAttributes.ReparsePoint) == 0)
-                        stack.Push(sub.FullName);
-                }
-
-                foreach (var file in di.EnumerateFiles())
-                {
-                    if ((file.Attributes & FileAttributes.ReparsePoint) != 0)
-                    {
-                        skipped++;
-                        continue;
-                    }
-
-                    long size = 0;
-                    try
-                    {
-                        size = file.Length;
-                        if ((file.Attributes & FileAttributes.ReadOnly) != 0)
-                            file.Attributes &= ~FileAttributes.ReadOnly;
-
-                        file.Delete();
-                        freed += size;
-                        deleted++;
-                    }
-                    catch
-                    {
-                        skipped++;
-                    }
-                }
-            }
-            catch
-            {
-                skipped++;
-            }
-        }
-
-        for (var i = dirs.Count - 1; i >= 0; i--)
-        {
-            try
-            {
-                if (Directory.Exists(dirs[i]) && !Directory.EnumerateFileSystemEntries(dirs[i]).Any())
-                    Directory.Delete(dirs[i], recursive: false);
-            }
-            catch
-            {
-                // Keep non-empty or locked folders.
-            }
-        }
-
-        return (freed, deleted, skipped);
-    }
-
     private static bool TryDeleteFile(string path)
     {
         try
@@ -803,18 +494,6 @@ internal sealed partial class DeepSystemCleanerAndRepair
         catch
         {
             return false;
-        }
-    }
-
-    private static bool HasReparsePoint(string path)
-    {
-        try
-        {
-            return (File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0;
-        }
-        catch
-        {
-            return true;
         }
     }
 

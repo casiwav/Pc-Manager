@@ -189,32 +189,48 @@ public sealed class SmartCareAndThermalService
     private readonly BootAndDiskBenchmarkService _bootService = new();
     private readonly GuidedCleanService _cleaner;
 
-    internal SmartCareAndThermalService(GuidedCleanService? cleaner = null) => _cleaner = cleaner ?? new GuidedCleanService();
+    private readonly Func<bool, CancellationToken, Task<RamCleanResult>> _cleanRam;
+
+    internal SmartCareAndThermalService(
+        GuidedCleanService? cleaner = null,
+        Func<bool, CancellationToken, Task<RamCleanResult>>? cleanRam = null)
+    {
+        _cleaner = cleaner ?? new GuidedCleanService();
+        _cleanRam = cleanRam ?? (async (trimIdle, ct) =>
+        {
+            using var optimizer = new AutoOptimizerService();
+            return await optimizer.CleanRamNowAsync(trimIdle, ct).ConfigureAwait(false);
+        });
+    }
 
     internal Task<SmartCareReport> RunSmartCareAuditAsync(IReadOnlyList<string>? exclusions = null, CancellationToken ct = default) =>
         Task.Run(() => RunSmartCareAuditCore(exclusions, ct), ct);
 
-    internal async Task<SmartCareFixResult> RunSmartCareFixAsync(IReadOnlyList<string>? exclusions = null, CancellationToken ct = default)
+    internal async Task<SmartCareFixResult> RunSmartCareFixAsync(IReadOnlyList<string>? exclusions = null, bool trimIdleProcesses = false, CancellationToken ct = default)
     {
         ct.ThrowIfCancellationRequested();
 
         var clean = await Task.Run(() => _cleaner.Clean(CleanedGroups, protectGameShaderCaches: true, exclusions ?? [], progress: null, ct), ct).ConfigureAwait(false);
 
-        using var autoOpt = new AutoOptimizerService();
-        var ram = await autoOpt.CleanRamNowAsync(trimIdleProcesses: true, ct).ConfigureAwait(false);
+        var ram = await _cleanRam(trimIdleProcesses, ct).ConfigureAwait(false);
 
         var disk = ShellHelpers.FormatBytes(clean.FreedBytes);
-        var ramText = ShellHelpers.FormatBytes(ram.FreedBytes);
+        var summary = UiText.Pick(
+            $"Diskte {disk} açıldı ({UiText.Count(clean.DeletedFiles)} dosya silindi).",
+            $"Freed {disk} on disk ({UiText.Count(clean.DeletedFiles)} files deleted).");
+        if (clean.SkippedFiles > 0)
+            summary += " " + UiText.Pick(
+                $"{UiText.Count(clean.SkippedFiles)} dosya kullanımda olduğu için bırakıldı.",
+                $"{UiText.Count(clean.SkippedFiles)} files were left because they are in use.");
+        summary += " " + ram.Summary + " " + UiText.Pick("Açılışta çalışan programlar değiştirilmedi.", "Startup programs were not changed.");
         return new SmartCareFixResult(
-            Success: true,
+            Success: ram.Success,
             FreedDiskBytes: clean.FreedBytes,
             DeletedTempFiles: clean.DeletedFiles,
             FreedRamBytes: ram.FreedBytes,
             RamPercentBefore: ram.RamPercentBefore,
             RamPercentAfter: ram.RamPercentAfter,
-            Summary: UiText.Pick(
-                $"Diskte {disk} açıldı ({UiText.Count(clean.DeletedFiles)} dosya). RAM'de {ramText} boşaldı (%{ram.RamPercentBefore:0} → %{ram.RamPercentAfter:0}).",
-                $"Freed {disk} on disk ({UiText.Count(clean.DeletedFiles)} files) and {ramText} of RAM ({ram.RamPercentBefore:0}% → {ram.RamPercentAfter:0}%)."));
+            Summary: summary);
     }
 
     public static int ComputeHealthScore(

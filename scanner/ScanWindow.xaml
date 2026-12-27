@@ -1487,7 +1487,7 @@
                                         </Grid.ColumnDefinitions>
                                         <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,16,0">
                                             <TextBlock Style="{StaticResource CardTitle}" Text="Free memory automatically" />
-                                            <TextBlock x:Name="AutoRamResultText" Text="Purges Windows standby memory list and optionally trims idle background processes when RAM usage crosses your threshold." FontSize="12.5" Foreground="#F4F4F5" TextWrapping="Wrap" Margin="0,2,0,0" />
+                                            <TextBlock x:Name="AutoRamResultText" Text="Clears the Windows standby list. This alone does not lower memory use; trimming idle programs does." FontSize="12.5" Foreground="#F4F4F5" TextWrapping="Wrap" Margin="0,2,0,0" />
                                         </StackPanel>
                                         <Button x:Name="BtnAutoCleanRamNow" Grid.Column="1" Content="Clean RAM Now" Style="{StaticResource PrimaryButton}" Height="34" Padding="16,6" VerticalAlignment="Center" Click="OnCleanRamNowClick" />
                                     </Grid>
@@ -1505,14 +1505,14 @@
                                                         <ComboBox x:Name="CmbAutoRamThreshold" Style="{StaticResource DarkComboBox}" Width="78" Height="26" SelectionChanged="OnAutoOptSettingChanged" />
                                                     </StackPanel>
                                                 </Grid>
-                                                <TextBlock Text="Automatically frees RAM the moment usage rises above your chosen % — no waiting for a timer." FontSize="12" Foreground="#A3A3A3" TextWrapping="Wrap" Margin="0,5,0,0" />
+                                                <TextBlock Text="Runs the cleanup when memory use rises above your chosen %, unless a full-screen app is in front." FontSize="12" Foreground="#A3A3A3" TextWrapping="Wrap" Margin="0,5,0,0" />
                                             </StackPanel>
                                         </Border>
 
                                         <Border Background="#38000000" BorderBrush="#1CFFFFFF" BorderThickness="1" CornerRadius="8" Padding="12,10">
                                             <StackPanel>
                                                 <CheckBox x:Name="ChkAutoTrimIdle" Content="Auto-Trim Idle Background Apps" Foreground="#EDEDED" FontWeight="SemiBold" FontSize="13" Checked="OnAutoOptSettingChanged" Unchecked="OnAutoOptSettingChanged" />
-                                                <TextBlock Text="Safely trims idle working sets of non-foreground user apps during RAM cleanup." FontSize="12" Foreground="#A3A3A3" TextWrapping="Wrap" Margin="0,5,0,0" />
+                                                <TextBlock Text="Trims programs that are not in front and used no processor time in the last second. Games are left alone." FontSize="12" Foreground="#A3A3A3" TextWrapping="Wrap" Margin="0,5,0,0" />
                                             </StackPanel>
                                         </Border>
 
@@ -1589,7 +1589,7 @@
                     <!-- CACHES AND LEFTOVERS -->
                     <ScrollViewer x:Name="PanelCaches" VerticalScrollBarVisibility="Auto" Visibility="Collapsed">
                         <StackPanel Margin="0,0,8,0">
-                            <!-- Safe Windows & GPU Cache Cleaner -->
+                            <!-- Every place the cleaner knows, one by one -->
                             <Border Style="{StaticResource GlassCard}" Margin="0,0,0,12">
                                 <StackPanel>
                                     <Grid Margin="0,0,0,10">
@@ -1598,12 +1598,15 @@
                                             <ColumnDefinition Width="Auto" />
                                         </Grid.ColumnDefinitions>
                                         <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,16,0">
-                                            <TextBlock Style="{StaticResource CardTitle}" x:Name="LblPerfCacheTitle" Text="Windows and graphics cache" />
-                                            <TextBlock x:Name="PerfCacheTotalText" Text="Scanning cache folders..." FontSize="13" Foreground="#D4D4D4" Margin="0,2,0,0" />
-                                            <TextBlock x:Name="LblPerfCacheNote" Text="Deletes only regenerable temporary files, shader caches, and crash dumps. Locked files in use are safely skipped; system directories are strictly protected." FontSize="12" Foreground="#A3A3A3" TextWrapping="Wrap" Margin="0,2,0,0" />
+                                            <TextBlock Style="{StaticResource CardTitle}" Text="Every cache, one by one" />
+                                            <TextBlock x:Name="CacheTotalText" FontSize="13" Foreground="#D4D4D4" Margin="0,2,0,0" TextWrapping="Wrap" />
+                                            <TextBlock Text="The same places as Clean My PC, folder by folder. Only what Windows and programs can build again; never cookies, history, logins or saved games." FontSize="12.5" Foreground="#A3A3A3" TextWrapping="Wrap" Margin="0,2,0,0" />
                                         </StackPanel>
-                                        <Button x:Name="BtnCleanCaches" Grid.Column="1" Content="Clean Caches" Style="{StaticResource PrimaryButton}"
-                                                VerticalAlignment="Center" Click="OnPerfCleanCachesClick" />
+                                        <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                                            <Button x:Name="BtnScanCaches" Content="Scan again" Style="{StaticResource GhostButton}" Height="30" Margin="0,0,6,0" Click="OnScanCachesClick" />
+                                            <Button x:Name="BtnSelectAllCaches" Content="Select All" Style="{StaticResource GhostButton}" Height="30" Margin="0,0,6,0" Click="OnSelectAllCachesClick" />
+                                            <Button x:Name="BtnCleanCaches" Content="Clean Selected" Style="{StaticResource PrimaryButton}" Height="30" Click="OnCleanCachesClick" />
+                                        </StackPanel>
                                     </Grid>
                                     <Border Background="#38000000" BorderBrush="#1CFFFFFF" BorderThickness="1" CornerRadius="8" Padding="10,8" Margin="0,0,0,8">
                                         <StackPanel>
@@ -1615,7 +1618,7 @@
                                                     <ColumnDefinition Width="Auto" />
                                                 </Grid.ColumnDefinitions>
                                                 <CheckBox x:Name="ChkProtectGameCaches" Grid.Column="0" IsChecked="True"
-                                                          Content="Protect Game &amp; GPU Shader Caches (DirectX / NVIDIA / AMD / Intel)"
+                                                          Content="Protect game shader caches"
                                                           Foreground="#EDEDED" FontSize="12.5" VerticalAlignment="Center" Margin="0,0,14,0"
                                                           Checked="OnCacheProtectionChanged" Unchecked="OnCacheProtectionChanged" />
                                                 <TextBox x:Name="CacheExclusionInput" Grid.Column="1" Style="{StaticResource DarkTextBox}"
@@ -1629,46 +1632,21 @@
                                         </StackPanel>
                                     </Border>
 
-                                    <DataGrid x:Name="PerfCacheGrid" Style="{StaticResource DarkDataGrid}" IsReadOnly="False" MaxHeight="225">
+                                    <DataGrid x:Name="CacheGrid" Style="{StaticResource DarkDataGrid}" IsReadOnly="False" MaxHeight="420">
                                         <DataGrid.Columns>
-                                            <DataGridCheckBoxColumn Header="SEL" Binding="{Binding IsSelected}" Width="44" />
-                                            <DataGridTextColumn Header="CATEGORY" Binding="{Binding Label}" IsReadOnly="True" Width="175" FontWeight="SemiBold" />
-                                            <DataGridTextColumn Header="STATUS" Binding="{Binding ExistsText}" IsReadOnly="True" Width="85" FontFamily="Consolas" />
-                                            <DataGridTextColumn Header="SIZE" Binding="{Binding SizeText}" IsReadOnly="True" Width="80" FontFamily="Consolas" />
-                                            <DataGridTextColumn Header="FILES" Binding="{Binding FileCount}" IsReadOnly="True" Width="60" FontFamily="Consolas" />
-                                            <DataGridTextColumn Header="WHAT IT CLEANS" Binding="{Binding Description}" IsReadOnly="True" Width="*" Foreground="#A3A3A3" />
-                                            <DataGridTextColumn Header="PATH" Binding="{Binding Path}" IsReadOnly="True" Width="210" FontFamily="Consolas" Foreground="#737373" />
-                                        </DataGrid.Columns>
-                                    </DataGrid>
-                                </StackPanel>
-                            </Border>
-
-                            <!-- Feature #8: App-Aware Previewable Cache Cleaner -->
-                            <Border Style="{StaticResource GlassCard}" Margin="0,0,0,12">
-                                <StackPanel>
-                                    <Grid Margin="0,0,0,8">
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="*" />
-                                            <ColumnDefinition Width="Auto" />
-                                        </Grid.ColumnDefinitions>
-                                        <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,16,0">
-                                            <TextBlock Style="{StaticResource CardTitle}" Text="Browser and app caches" />
-                                            <TextBlock x:Name="AppCacheSummaryText" Text="Only cache files; never touches cookies, history, logins, or passwords." FontSize="12.5" Foreground="#A3A3A3" TextWrapping="Wrap" Margin="0,2,0,0" />
-                                        </StackPanel>
-                                        <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
-                                            <Button Content="Scan Caches" Style="{StaticResource GhostButton}" Height="30" Margin="0,0,6,0" Click="OnScanAppCachesClick" />
-                                            <Button x:Name="BtnSelectAllAppCaches" Content="Select All" Style="{StaticResource GhostButton}" Height="30" Margin="0,0,6,0" Click="OnToggleSelectAllAppCachesClick" />
-                                            <Button x:Name="BtnCleanAppCaches" Content="Clean Selected" Style="{StaticResource PrimaryButton}" Height="30" Click="OnCleanSelectedAppCachesClick" />
-                                        </StackPanel>
-                                    </Grid>
-                                    <DataGrid x:Name="AppCacheGrid" Style="{StaticResource DarkDataGrid}" IsReadOnly="False" MaxHeight="320">
-                                        <DataGrid.Columns>
-                                            <DataGridCheckBoxColumn Header="SEL" Binding="{Binding IsSelected, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" Width="48" />
-                                            <DataGridTextColumn Header="APP" Binding="{Binding AppName}" Width="170" IsReadOnly="True" FontWeight="SemiBold" />
-                                            <DataGridTextColumn Header="CATEGORY" Binding="{Binding Category}" Width="140" IsReadOnly="True" Foreground="#A3A3A3" />
-                                            <DataGridTextColumn Header="SIZE" Binding="{Binding SizeText}" Width="90" IsReadOnly="True" FontFamily="Consolas" />
-                                            <DataGridTextColumn Header="FILES" Binding="{Binding FileCount}" Width="65" IsReadOnly="True" FontFamily="Consolas" />
-                                            <DataGridTextColumn Header="PATH" Binding="{Binding Path}" Width="*" IsReadOnly="True" FontFamily="Consolas" Foreground="#737373" />
+                                            <DataGridTemplateColumn Header="SEL" Width="48">
+                                                <DataGridTemplateColumn.CellTemplate>
+                                                    <DataTemplate>
+                                                        <CheckBox IsChecked="{Binding IsSelected, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding CanSelect}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                                    </DataTemplate>
+                                                </DataGridTemplateColumn.CellTemplate>
+                                            </DataGridTemplateColumn>
+                                            <DataGridTextColumn Header="NAME" Binding="{Binding Name}" Width="190" IsReadOnly="True" FontWeight="SemiBold" />
+                                            <DataGridTextColumn Header="CATEGORY" Binding="{Binding Group}" Width="175" IsReadOnly="True" Foreground="#A3A3A3" />
+                                            <DataGridTextColumn Header="SIZE" Binding="{Binding SizeText}" SortMemberPath="Bytes" Width="90" IsReadOnly="True" FontFamily="Consolas" />
+                                            <DataGridTextColumn Header="FILES" Binding="{Binding Files}" Width="70" IsReadOnly="True" FontFamily="Consolas" />
+                                            <DataGridTextColumn Header="STATUS" Binding="{Binding State}" Width="190" IsReadOnly="True" Foreground="#A3A3A3" />
+                                            <DataGridTextColumn Header="PATH" Binding="{Binding Path}" Width="*" MinWidth="200" IsReadOnly="True" FontFamily="Consolas" Foreground="#737373" />
                                         </DataGrid.Columns>
                                     </DataGrid>
                                 </StackPanel>
@@ -1684,10 +1662,10 @@
                                         </Grid.ColumnDefinitions>
                                         <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,16,0">
                                             <TextBlock Style="{StaticResource CardTitle}" Text="Leftovers of removed programs" />
-                                            <TextBlock x:Name="OrphanSummaryText" Text="Folders that match no installed program, Store app or game and have not changed for 90 days. A program that needs no installation can still own one, so look before you delete. Nothing is erased for good; it goes to the Recycle Bin." FontSize="12" Foreground="#A3A3A3" TextWrapping="Wrap" Margin="0,2,0,0" />
+                                            <TextBlock x:Name="OrphanSummaryText" Text="Folders in AppData and ProgramData that match no installed program, Store app or game and have not changed for 90 days (folders of programs you removed need not be that old). Program Files, LocalLow and the registry are not searched here. A program that needs no installation can still own one, so look before you delete. Nothing is erased for good; it goes to the Recycle Bin." FontSize="12" Foreground="#A3A3A3" TextWrapping="Wrap" Margin="0,2,0,0" />
                                         </StackPanel>
                                         <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
-                                            <Button Content="Scan Leftovers" Style="{StaticResource GhostButton}" Height="30" Margin="0,0,6,0" Click="OnScanOrphansClick" />
+                                            <Button x:Name="BtnScanOrphans" Content="Scan Leftovers" Style="{StaticResource GhostButton}" Height="30" Margin="0,0,6,0" Click="OnScanOrphansClick" />
                                             <Button x:Name="BtnSelectAllOrphans" Content="Select All" Style="{StaticResource GhostButton}" Height="30" Margin="0,0,6,0" Click="OnToggleSelectAllOrphansClick" />
                                             <Button x:Name="BtnTrashOrphans" Content="Move to Recycle Bin" Style="{StaticResource DangerButton}" Height="30" Click="OnDeleteSelectedOrphanClick" />
                                         </StackPanel>
@@ -2369,6 +2347,8 @@
                                         <Button x:Name="BtnPersistRestoreDefaults" Content="Restore Winlogon &amp; AppInit Defaults" Style="{StaticResource GhostButton}" Height="30" Margin="0,0,8,6" Click="OnPersistenceRestoreDefaultsClick" />
                                         <Button x:Name="BtnPersistCleanIfeo" Content="Clean Selected IFEO" Style="{StaticResource DangerButton}" Height="30" Margin="0,0,8,6" Click="OnPersistenceCleanIfeoClick" />
                                         <Button x:Name="BtnPersistCleanWmi" Content="Clean Selected WMI" Style="{StaticResource DangerButton}" Margin="0,0,8,6" Click="OnPersistenceCleanWmiClick" />
+                                        <Button x:Name="BtnPersistRemovePolicies" Content="Remove Selected Policy" Style="{StaticResource DangerButton}" Height="30" Margin="0,0,8,6" Click="OnPersistenceRemovePoliciesClick" />
+                                        <Button x:Name="BtnPersistRepairShortcuts" Content="Repair Selected Shortcut" Style="{StaticResource DangerButton}" Height="30" Margin="0,0,8,6" Click="OnPersistenceRepairShortcutsClick" />
                                         <Button x:Name="BtnSelectAllPersistence" Content="Select All" Style="{StaticResource GhostButton}" Margin="0,0,0,6" Click="OnSelectAllPersistenceClick" />
                                     </WrapPanel>
                                     <TextBlock x:Name="PersistenceStatusText" Text="Ready." FontSize="12.5" Foreground="#D4D4D4" TextWrapping="Wrap" Margin="0,0,0,8" />
@@ -2507,21 +2487,12 @@
                             <Border x:Name="CardStorageUpdateRemnants" Style="{StaticResource GlassCard}" Margin="0,0,0,14" Padding="18,16">
                                 <StackPanel>
                                     <TextBlock Style="{StaticResource CardTitle}" Text="Repair Windows" Margin="0,0,0,2" />
-                                    <TextBlock Text="Safely remove old Windows Update files and repair corrupted system files." FontSize="12.5" Foreground="#A3A3A3" Margin="0,0,0,10" TextWrapping="Wrap" />
+                                    <TextBlock Text="Finds and repairs damaged Windows files. Old update files are removed in Clean My PC." FontSize="12.5" Foreground="#A3A3A3" Margin="0,0,0,10" TextWrapping="Wrap" />
                                     <WrapPanel Margin="0,0,0,8">
-                                        <Button x:Name="BtnScanUpdateRemnants" Content="Scan Update Remnants" Style="{StaticResource PrimaryButton}" Height="30" Margin="0,0,8,6" Click="OnScanUpdateRemnantsClick" />
-                                        <Button x:Name="BtnCleanUpdateRemnants" Content="Clean Selected Remnants" Style="{StaticResource DangerButton}" Margin="0,0,8,6" Click="OnCleanUpdateRemnantsClick" />
-                                        <Button x:Name="BtnSelectAllUpdateRemnants" Content="Select All" Style="{StaticResource GhostButton}" Margin="0,0,14,6" Click="OnSelectAllUpdateRemnantsClick" />
-                                        <Button x:Name="BtnRunFullHealthRepair" Content="Run Full System Health Repair" Style="{StaticResource GhostButton}" Height="30" Margin="0,0,0,6" Click="OnRunFullHealthRepairClick" />
+                                        <Button x:Name="BtnRunFullHealthRepair" Content="Run Full System Health Repair" Style="{StaticResource PrimaryButton}" Height="30" Margin="0,0,8,6" Click="OnRunFullHealthRepairClick" />
+                                        <Button x:Name="BtnCancelFullHealthRepair" Content="Cancel" Style="{StaticResource GhostButton}" Height="30" Margin="0,0,8,6" IsEnabled="False" Click="OnCancelFullHealthRepairClick" />
+                                        <Button Content="Clean old update files" Style="{StaticResource GhostButton}" Height="30" Margin="0,0,0,6" Click="OnHomeCleanClick" />
                                     </WrapPanel>
-                                    <DataGrid x:Name="UpdateRemnantsGrid" Style="{StaticResource DarkDataGrid}" AutoGenerateColumns="False" IsReadOnly="True" MaxHeight="320" Margin="0,0,0,8" SelectionMode="Extended">
-                                        <DataGrid.Columns>
-                                            <DataGridTextColumn Header="TARGET" Binding="{Binding Name}" Width="210" />
-                                            <DataGridTextColumn Header="SIZE" Binding="{Binding SizeText}" Width="95" />
-                                            <DataGridTextColumn Header="FILES" Binding="{Binding FileCount}" Width="75" />
-                                            <DataGridTextColumn Header="ORIGINAL PATH" Binding="{Binding Path}" Width="*" />
-                                        </DataGrid.Columns>
-                                    </DataGrid>
                                     <TextBox x:Name="HealthRepairLogText" Style="{StaticResource ToolOutputBox}" IsReadOnly="True" Height="88"
                                              TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" FontFamily="Consolas" FontSize="12" />
                                 </StackPanel>
@@ -2547,6 +2518,8 @@
                                         <Button x:Name="BtnStorageAnalyze" Content="Analyze Disk" Style="{StaticResource PrimaryButton}" Height="30" Margin="0,0,8,6" Click="OnStorageAnalyzeClick" />
                                         <Button x:Name="BtnStorageFindDupes" Content="Find Duplicates" Style="{StaticResource GhostButton}" Height="30" Margin="0,0,8,6" Click="OnStorageFindDuplicatesClick" />
                                         <Button x:Name="BtnStorageCancel" Content="Cancel" Style="{StaticResource GhostButton}" Height="30" Margin="0,0,8,6" Click="OnStorageCancelClick" />
+                                        <Button x:Name="BtnStorageOpenLocation" Content="Open file location" Style="{StaticResource GhostButton}" Height="30" Margin="0,0,8,6" Click="OnStorageOpenLocationClick" />
+                                        <Button x:Name="BtnStorageTrashLarge" Content="Move selected large files to Recycle Bin" Style="{StaticResource DangerButton}" Height="30" Margin="0,0,8,6" Click="OnStorageTrashLargeClick" />
                                         <Button x:Name="BtnStorageSelectExtras" Content="Select extra copies" Style="{StaticResource GhostButton}" Height="30" Margin="0,0,8,6" Click="OnStorageSelectExtrasClick" />
                                         <Button x:Name="BtnStorageClearSelection" Content="Clear selection" Style="{StaticResource GhostButton}" Height="30" Margin="0,0,8,6" Click="OnStorageClearSelectionClick" />
                                         <Button x:Name="BtnStorageTrashDupes" Content="Move Selected Duplicates to Recycle Bin" Style="{StaticResource DangerButton}" Height="30" Margin="0,0,0,6" Click="OnStorageTrashDuplicatesClick" />
@@ -2595,10 +2568,8 @@
                             <Border x:Name="CardStorageDeepRepair" Style="{StaticResource GlassCard}" Margin="0,0,0,14" Padding="18,16">
                                 <StackPanel>
                                     <TextBlock Style="{StaticResource CardTitle}" Text="System tools and restore points" Margin="0,0,0,2" />
-                                    <TextBlock Text="Clean shader and system caches, run SFC/DISM tools, and manage Windows Restore Points." FontSize="12.5" Foreground="#A3A3A3" Margin="0,0,0,10" TextWrapping="Wrap" />
+                                    <TextBlock Text="Run the SFC and DISM tools one by one and manage Windows restore points." FontSize="12.5" Foreground="#A3A3A3" Margin="0,0,0,10" TextWrapping="Wrap" />
                                     <WrapPanel Margin="0,0,0,8">
-                                        <Button x:Name="BtnDeepCleanPreview" Content="Preview Clean Targets" Style="{StaticResource PrimaryButton}" Height="30" Margin="0,0,8,6" Click="OnDeepCleanPreviewClick" />
-                                        <Button x:Name="BtnDeepCleanRun" Content="Clean Selected Targets" Style="{StaticResource DangerButton}" Height="30" Margin="0,0,16,6" Click="OnDeepCleanRunClick" />
                                         <Button x:Name="BtnRepairSfc" Content="SFC /scannow" Style="{StaticResource GhostButton}" Height="30" Margin="0,0,8,6" Click="OnRepairSfcClick" />
                                         <Button x:Name="BtnRepairDism" Content="DISM /RestoreHealth" Style="{StaticResource GhostButton}" Height="30" Margin="0,0,8,6" Click="OnRepairDismRestoreClick" />
                                         <Button x:Name="BtnRepairDismAnalyze" Content="DISM /AnalyzeComponentStore" Style="{StaticResource GhostButton}" Height="30" Margin="0,0,8,6" Click="OnRepairDismAnalyzeClick"
@@ -2606,26 +2577,6 @@
                                         <Button x:Name="BtnRepairIconCache" Content="Rebuild Icon &amp; Font Cache" Style="{StaticResource GhostButton}" Height="30" Margin="0,0,8,6" Click="OnRepairIconCacheClick" />
                                         <Button x:Name="BtnRepairCancel" Content="Cancel" Style="{StaticResource GhostButton}" Height="30" Margin="0,0,0,6" IsEnabled="False" Click="OnRepairCancelClick" />
                                     </WrapPanel>
-                                    <CheckBox x:Name="ChkDeepProtectGameCaches" IsChecked="True"
-                                              Content="Protect Game &amp; GPU Shader Caches (auto-uncheck protected &amp; excluded apps)"
-                                              Foreground="#D4D4D4" FontSize="12.5" Margin="0,0,0,8"
-                                              Checked="OnCacheProtectionChanged" Unchecked="OnCacheProtectionChanged" />
-                                    <DataGrid x:Name="DeepCleanTargetsGrid" Style="{StaticResource DarkDataGrid}" AutoGenerateColumns="False" IsReadOnly="False" MaxHeight="320" Margin="0,0,0,8">
-                                        <DataGrid.Columns>
-                                            <DataGridTemplateColumn Header="SEL" Width="48">
-                                                <DataGridTemplateColumn.CellTemplate>
-                                                    <DataTemplate>
-                                                        <CheckBox IsChecked="{Binding IsSelected, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding CanSelect}" HorizontalAlignment="Center" VerticalAlignment="Center" />
-                                                    </DataTemplate>
-                                                </DataGridTemplateColumn.CellTemplate>
-                                            </DataGridTemplateColumn>
-                                            <DataGridTextColumn Header="TARGET" Binding="{Binding Name}" IsReadOnly="True" Width="210" />
-                                            <DataGridTextColumn Header="CATEGORY" Binding="{Binding Category}" IsReadOnly="True" Width="130" />
-                                            <DataGridTextColumn Header="SIZE" Binding="{Binding SizeText}" IsReadOnly="True" Width="90" />
-                                            <DataGridTextColumn Header="FILES" Binding="{Binding FileCount}" IsReadOnly="True" Width="70" />
-                                            <DataGridTextColumn Header="ORIGINAL PATH" Binding="{Binding Path}" IsReadOnly="True" Width="*" />
-                                        </DataGrid.Columns>
-                                    </DataGrid>
                                     <TextBlock x:Name="RepairStatusText" Text="Ready." FontSize="12.5" Foreground="#D4D4D4" TextWrapping="Wrap" Margin="0,0,0,6" />
                                     <TextBox x:Name="RepairOutputBox" Style="{StaticResource ToolOutputBox}" IsReadOnly="True" Height="100" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" FontFamily="Consolas" FontSize="12" Margin="0,0,0,10" />
                                     <Grid Margin="0,0,0,8">
@@ -2856,7 +2807,7 @@
                             <Border x:Name="CardProStartupGuard" Style="{StaticResource GlassCard}" Margin="0,0,0,14" Padding="18,16">
                                 <StackPanel>
                                     <TextBlock Style="{StaticResource CardTitle}" Text="Has anything changed at startup or in HOSTS?" Margin="0,0,0,2" />
-                                    <TextBlock Text="Monitor unauthorized startup entries or HOSTS file changes and restore backups in 1 click." FontSize="12.5" Foreground="#A3A3A3" Margin="0,0,0,10" TextWrapping="Wrap" />
+                                    <TextBlock Text="Remember how startup and HOSTS are now, check later what changed, switch off new startup items or put HOSTS back. Nothing is watched in the background." FontSize="12.5" Foreground="#A3A3A3" Margin="0,0,0,10" TextWrapping="Wrap" />
                                     <WrapPanel Margin="0,0,0,8">
                                         <Button x:Name="BtnGuardCapture" Content="Remember How It Is Now" Style="{StaticResource PrimaryButton}" Height="30" Margin="0,0,8,6" Click="OnGuardCaptureClick" />
                                         <Button x:Name="BtnGuardCheck" Content="Check Changes" Style="{StaticResource GhostButton}" Height="30" Margin="0,0,8,6" Click="OnGuardCheckClick" />
@@ -2907,7 +2858,7 @@
                             <Border x:Name="CardProCamMic" Style="{StaticResource GlassCard}" Margin="0,0,0,14" Padding="18,16">
                                 <StackPanel>
                                     <TextBlock Style="{StaticResource CardTitle}" Text="Camera, microphone and extensions" Margin="0,0,0,2" />
-                                    <TextBlock Text="See which apps access your camera or microphone and audit Chrome, Edge, and Brave extensions." FontSize="12.5" Foreground="#A3A3A3" Margin="0,0,0,10" TextWrapping="Wrap" />
+                                    <TextBlock Text="See which apps access your camera or microphone and audit your browser extensions." FontSize="12.5" Foreground="#A3A3A3" Margin="0,0,0,10" TextWrapping="Wrap" />
                                     <WrapPanel Margin="0,0,0,8">
                                         <Button x:Name="BtnRefreshCamMic" Content="Refresh Camera &amp; Mic" Style="{StaticResource PrimaryButton}" Height="30" Margin="0,0,12,6" Click="OnRefreshCamMicClick" />
                                         <Button x:Name="BtnScanExtensions" Content="Scan Browser Extensions" Style="{StaticResource GhostButton}" Height="30" Margin="0,0,8,6" Click="OnScanExtensionsClick" />
@@ -2959,9 +2910,9 @@
                             <Border x:Name="CardProPrivacyUsb" Style="{StaticResource GlassCard}" Margin="0,0,0,14" Padding="18,16">
                                 <StackPanel>
                                     <TextBlock Style="{StaticResource CardTitle}" Text="Privacy shield, USB scan and heat warning" Margin="0,0,0,2" />
-                                    <TextBlock Text="Disable Windows telemetry, scan USB drives for hidden threats, and toggle 85°C thermal alerts." FontSize="12.5" Foreground="#A3A3A3" Margin="0,0,0,10" TextWrapping="Wrap" />
+                                    <TextBlock Text="Limit Windows telemetry, scan USB drives for hidden threats, and toggle 85°C thermal alerts." FontSize="12.5" Foreground="#A3A3A3" Margin="0,0,0,10" TextWrapping="Wrap" />
                                     <WrapPanel Margin="0,0,0,8">
-                                        <CheckBox x:Name="ChkPrivTelemetry" Content="Disable Telemetry" Foreground="#EDEDED" Margin="0,0,14,6" />
+                                        <CheckBox x:Name="ChkPrivTelemetry" Content="Limit Telemetry" Foreground="#EDEDED" Margin="0,0,14,6" />
                                         <CheckBox x:Name="ChkPrivAdId" Content="Disable Advertising ID" Foreground="#EDEDED" Margin="0,0,14,6" />
                                         <CheckBox x:Name="ChkPrivActivity" Content="Disable Activity History" Foreground="#EDEDED" Margin="0,0,14,6" />
                                         <CheckBox x:Name="ChkPrivTailored" Content="Disable Tailored Experiences" Foreground="#EDEDED" Margin="0,0,14,6" />
@@ -2973,6 +2924,7 @@
                                         <Button x:Name="BtnRestorePrivacy" Content="Restore Privacy Defaults" Style="{StaticResource GhostButton}" Height="30" Margin="0,0,18,6" Click="OnRestorePrivacyShieldClick" />
                                         <TextBox x:Name="TxtUsbDrive" Style="{StaticResource DarkTextBox}" Width="120" Height="30" Margin="0,0,8,6" Text="E:\" Tag="Drive (e.g. E:\)" />
                                         <Button x:Name="BtnScanUsb" Content="Scan USB Drive" Style="{StaticResource GhostButton}" Height="30" Margin="0,0,0,6" Click="OnScanUsbShieldClick" />
+                                        <Button x:Name="BtnQuarantineUsb" Content="Quarantine Selected File" Style="{StaticResource GhostButton}" Height="30" Margin="8,0,0,6" Click="OnQuarantineUsbClick" />
                                     </WrapPanel>
                                     <DataGrid x:Name="UsbFindingsGrid" Style="{StaticResource DarkDataGrid}" AutoGenerateColumns="False" IsReadOnly="True" MaxHeight="320">
                                         <DataGrid.Columns>
@@ -2987,8 +2939,8 @@
                             <!-- 5. Revo-Style Uninstaller & Leftover Cleaner -->
                             <Border x:Name="CardProUninstaller" Style="{StaticResource GlassCard}" Margin="0,0,0,14" Padding="18,16">
                                 <StackPanel>
-                                    <TextBlock Style="{StaticResource CardTitle}" Text="Remove a program with everything it left" Margin="0,0,0,2" />
-                                    <TextBlock Text="Uninstall programs and safely move leftover AppData or ProgramData folders to the Recycle Bin." FontSize="12.5" Foreground="#A3A3A3" Margin="0,0,0,10" TextWrapping="Wrap" />
+                                    <TextBlock Style="{StaticResource CardTitle}" Text="Remove a program and its leftovers" Margin="0,0,0,2" />
+                                    <TextBlock Text="After a program is removed, its folders, shortcuts, registry keys, startup entries, tasks, services and firewall rules are listed. You pick what goes." FontSize="12.5" Foreground="#A3A3A3" Margin="0,0,0,10" TextWrapping="Wrap" />
                                     <WrapPanel Margin="0,0,0,8">
                                         <Button x:Name="BtnLoadInstalledApps" Content="Refresh List" Style="{StaticResource PrimaryButton}" Height="30" Margin="0,0,8,6" Click="OnLoadInstalledAppsClick" />
                                         <Button x:Name="BtnLaunchUninstaller" Content="Launch Uninstaller" Style="{StaticResource GhostButton}" Height="30" Margin="0,0,8,6" Click="OnLaunchUninstallerClick" />
@@ -3002,7 +2954,7 @@
                                         <DataGrid.Columns>
                                             <DataGridTextColumn Header="NAME" Binding="{Binding DisplayName}" Width="220" />
                                             <DataGridTextColumn Header="PUBLISHER" Binding="{Binding Publisher}" Width="180" />
-                                            <DataGridTextColumn Header="VERSION" Binding="{Binding Version}" Width="100" />
+                                            <DataGridTextColumn Header="VERSION" Binding="{Binding VersionText}" Width="100" />
                                             <DataGridTextColumn Header="INSTALL PATH" Binding="{Binding InstallLocation}" Width="*" />
                                         </DataGrid.Columns>
                                     </DataGrid>
@@ -3021,7 +2973,7 @@
                             <Border x:Name="CardStorageBloatware" Style="{StaticResource GlassCard}" Margin="0,0,0,14" Padding="18,16">
                                 <StackPanel>
                                     <TextBlock Style="{StaticResource CardTitle}" Text="Store apps, tasks and right-click menu" Margin="0,0,0,2" />
-                                    <TextBlock Text="Safely remove unused Microsoft Store apps and manage scheduled tasks or right-click menu entries." FontSize="12.5" Foreground="#A3A3A3" Margin="0,0,0,10" TextWrapping="Wrap" />
+                                    <TextBlock Text="Remove Store apps from your account, switch scheduled tasks on or off and hide classic right-click entries. The new Windows 11 menu entries belong to their apps." FontSize="12.5" Foreground="#A3A3A3" Margin="0,0,0,10" TextWrapping="Wrap" />
                                     <WrapPanel Margin="0,0,0,8">
                                         <Button x:Name="BtnLoadAppx" Content="Store Apps" Style="{StaticResource PrimaryButton}" Height="30" Margin="0,0,8,6" Click="OnLoadAppxClick" />
                                         <Button x:Name="BtnRemoveAppx" Content="Remove Selected Appx" Style="{StaticResource DangerButton}" Height="30" Margin="0,0,12,6" Click="OnRemoveAppxClick" />
@@ -3136,7 +3088,7 @@
                             <Border x:Name="CardProBootBench" Style="{StaticResource GlassCard}" Margin="0,0,0,14" Padding="18,16">
                                 <StackPanel>
                                     <TextBlock Style="{StaticResource CardTitle}" Text="Boot time, disk speed and backup" Margin="0,0,0,2" />
-                                    <TextBlock Text="Check Windows boot duration, benchmark sequential disk read/write speeds, and export a pre-format backup." FontSize="12.5" Foreground="#A3A3A3" Margin="0,0,0,10" TextWrapping="Wrap" />
+                                    <TextBlock Text="Check boot time and disk speed, and back up your program list, drivers and network settings before a format. Personal files are not included." FontSize="12.5" Foreground="#A3A3A3" Margin="0,0,0,10" TextWrapping="Wrap" />
                                     <WrapPanel Margin="0,0,0,8">
                                         <Button x:Name="BtnAnalyzeBoot" Content="Analyze Boot Time" Style="{StaticResource PrimaryButton}" Margin="0,0,8,6" Click="OnAnalyzeBootClick" />
                                         <Button x:Name="BtnRunDiskBench" Content="Run Disk Benchmark" Style="{StaticResource GhostButton}" Margin="0,0,8,6" Click="OnRunDiskBenchClick" />
@@ -3144,6 +3096,7 @@
                                     </WrapPanel>
                                     <TextBlock x:Name="BootSummaryText" Text="Boot analysis ready." FontSize="12.5" Foreground="#D4D4D4" TextWrapping="Wrap" Margin="0,0,0,4" />
                                     <TextBlock x:Name="DiskBenchResultText" Text="Disk benchmark ready." FontSize="12.5" FontFamily="Consolas" Foreground="#A3A3A3" TextWrapping="Wrap" Margin="0,0,0,8" />
+                                    <TextBlock x:Name="BackupResultText" FontSize="12.5" Foreground="#D4D4D4" TextWrapping="Wrap" Margin="0,0,0,8" />
                                     <DataGrid x:Name="SlowBootAppsGrid" Style="{StaticResource DarkDataGrid}" AutoGenerateColumns="False" IsReadOnly="True" MaxHeight="320">
                                         <DataGrid.Columns>
                                             <DataGridTextColumn Header="APP" Binding="{Binding Name}" Width="220" />

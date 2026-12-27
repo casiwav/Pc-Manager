@@ -187,7 +187,8 @@ public sealed class UpdaterAndRestoreTests : IDisposable
 
         var entries = FileUnlockerAndWingetService.ParseWingetUpgradeOutput(output);
 
-        Assert.Equal(["NetEase.App", "Plain.App"], entries.Select(e => e.Id));
+        // The second table (programs updated only by name) is read as well.
+        Assert.Equal(["NetEase.App", "Plain.App", "P"], entries.Select(e => e.Id));
         Assert.Equal("網易雲音樂", entries[0].Name);
     }
 
@@ -310,6 +311,24 @@ public sealed class UpdaterAndRestoreTests : IDisposable
     }
 
     [Fact]
+    public void Game_mode_says_when_the_plan_could_not_be_switched_or_restored_and_reports_each_change_once()
+    {
+        var power = new FakePower { Fail = true };
+        using var service = GameMode(power);
+        var changes = new List<GameModeEvaluationResult>();
+        service.StateChanged += changes.Add;
+
+        var entry = service.EvaluateProcesses(GameRunning);
+        service.EvaluateProcesses(GameRunning);
+        Assert.Contains("denied", entry.StatusMessage);
+
+        var exit = service.EvaluateProcesses([]);
+        Assert.False(exit.RestoredPreviousState);
+        Assert.Contains("denied", exit.StatusMessage);
+        Assert.Equal(2, changes.Count);
+    }
+
+    [Fact]
     public void Switching_the_watcher_off_during_a_game_restores_the_plan_at_once()
     {
         var power = new FakePower();
@@ -369,6 +388,8 @@ public sealed class UpdaterAndRestoreTests : IDisposable
     {
         private readonly Dictionary<Guid, int> _values = new() { [Balanced] = 10, [HighPerformance] = 50 };
         public Guid Active { get; set; } = Balanced;
+        public void ApplyVisualEffectsLive(bool animateWindows) { }
+        public IServiceControl Services => throw new NotSupportedException();
         public int Value(Guid scheme) => _values[scheme];
 
         public ulong TotalPhysicalMemoryBytes => 32UL << 30;

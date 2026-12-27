@@ -722,7 +722,7 @@ internal static class SystemHealthMonitor
             parts.Add(UiText.Write($"{UiText.Pick("Okuma", "R")} {r:0.0} / {UiText.Pick("Yazma", "W")} {w:0.0} MB/s"));
         }
         if (diskTempC.HasValue)
-            parts.Add(UiText.Write($"NVMe {diskTempC.Value:0.#}°C"));
+            parts.Add(UiText.Write($"Disk {diskTempC.Value:0.#}°C"));
         if (cpuTempC.HasValue)
             parts.Add(UiText.Write($"CPU {cpuTempC.Value:0.#}°C"));
 

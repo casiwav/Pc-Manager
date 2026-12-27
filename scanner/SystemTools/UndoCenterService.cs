@@ -3,7 +3,7 @@ using Fosheptic.Scanner.UI;
 
 namespace Fosheptic.Scanner.SystemTools;
 
-internal enum UndoCategory { Performance, Tweaks, Privacy, Network, Windows, Files }
+internal enum UndoCategory { Performance, Tweaks, Privacy, Network, Windows, Files, Removed }
 
 internal sealed record UndoOutcome(bool Success, string Message);
 
@@ -47,14 +47,17 @@ internal sealed class UndoCenterService
     /// Takes back every setting. Quarantined files are left out: bringing back files that were removed
     /// as suspicious has to be a decision about each file.
     /// </summary>
-    internal UndoAllResult UndoAllSettings() => UndoAll(List().Where(e => e.Category != UndoCategory.Files));
+    internal UndoAllResult UndoAllSettings() => UndoAll(List().Where(e => !OneByOne(e)));
+
+    /// <summary>Things removed as suspicious come back one at a time, never with "undo everything".</summary>
+    internal static bool OneByOne(UndoEntry entry) => entry.Category is UndoCategory.Files or UndoCategory.Removed;
 
     /// <summary>
     /// What the uninstaller offers to take back. The HOSTS file is left out: going back to the first copy
     /// also removes lines the user added later, and there is no list on screen to decide from.
     /// </summary>
     internal IReadOnlyList<UndoEntry> ListForUninstall() =>
-        List().Where(e => e.Category != UndoCategory.Files && e.Id != "hosts").ToList();
+        List().Where(e => !OneByOne(e) && e.Id != "hosts").ToList();
 
     internal UndoAllResult UndoForUninstall() => UndoAll(ListForUninstall());
 
@@ -94,8 +97,37 @@ internal sealed class UndoCenterService
             () => FromTasksAndMenus(new BloatwareAndTasksManager()),
             () => FromHosts(PrivacyAndHostsManager.GetDefaultHostsPath(), PrivacyAndHostsManager.GetDefaultBackupDir()),
             () => FromQuarantine(new DefenderAndQuarantineService()),
-            () => FromRemnants(null)
+            () => FromRemnants(null),
+            () => FromRemoved(RegistryRemovedItemStore.Instance),
+            () => FromFirewall(new FirewallAndNetworkGuardService())
         ];
+    }
+
+    internal static IEnumerable<UndoEntry> FromRemoved(IRemovedItemStore store, RemovedItemRestorer? restorer = null)
+    {
+        restorer ??= new RemovedItemRestorer(store);
+        foreach (var item in store.List())
+        {
+            yield return new UndoEntry("removed:" + item.Id, UndoCategory.Removed, item.Title,
+                UiText.Pick("Kaldırılanı geri getirir: ", "Puts back what was removed: ") + item.Detail,
+                item.RemovedAt, item.RestartNeeded, () => restorer.Restore(item));
+        }
+    }
+
+    internal static IEnumerable<UndoEntry> FromFirewall(FirewallAndNetworkGuardService firewall)
+    {
+        foreach (var rule in firewall.ListFoshepticFirewallRulesAsync().GetAwaiter().GetResult())
+        {
+            yield return new UndoEntry("firewall:" + rule.RuleName, UndoCategory.Network,
+                UiText.Pick("İnternet engeli: ", "Internet block: ") + Path.GetFileName(rule.Program),
+                UiText.Pick("Güvenlik duvarı kuralı silinir: ", "The firewall rule is removed: ") + rule.Program,
+                null, false,
+                () =>
+                {
+                    var result = firewall.UnblockExecutableInternetAsync(rule.RuleName).GetAwaiter().GetResult();
+                    return new(result.Success, result.Message);
+                });
+        }
     }
 
     internal static IEnumerable<UndoEntry> FromPerformance(PerformanceOptimizer perf)
@@ -151,6 +183,9 @@ internal sealed class UndoCenterService
             backup.SavedAt, false,
             () =>
             {
+                // Taking back the performance settings restores these too; that is not a failure.
+                if (perf.ReadBackup()?.PrivacyBackup is null)
+                    return new(true, UiText.Pick("Bu ayarlar zaten eski halinde.", "These settings are already back to how they were."));
                 var result = privacy.RestorePrivacyDefaults();
                 return new(result.Success, result.Message);
             });

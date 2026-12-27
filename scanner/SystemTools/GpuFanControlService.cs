@@ -225,6 +225,34 @@ internal sealed class GpuFanControlService : IDisposable
         return (ApplyHysteresis(tempC, lastAppliedTempC, lastAppliedSpeed, desired), false);
     }
 
+    /// <summary>What the fans are doing now; the saved profile only says what was last chosen.</summary>
+    internal FanControlMode ActiveMode
+    {
+        get
+        {
+            lock (_sync)
+                return _activeMode;
+        }
+    }
+
+    /// <summary>Raised on a pool thread when a manual speed or curve could not be kept up and Auto was restored.</summary>
+    internal event Action<string>? OverrideLost;
+
+    private const int MaxFailedWrites = 3;
+
+    internal static bool ShouldGiveUp(bool writeSucceeded, ref int failedInARow)
+    {
+        failedInARow = writeSucceeded ? 0 : failedInARow + 1;
+        return failedInARow >= MaxFailedWrites;
+    }
+
+    internal static FanControlResult RestoreOutcome(int fanCount, int fansRestored, string lastError) =>
+        fansRestored >= fanCount
+            ? new(true, UiText.Pick("Fan denetimi otomatik moda döndü.", "GPU fan control restored to automatic VBIOS mode."))
+            : new(false, UiText.Pick(
+                $"{fanCount} fandan {fansRestored} tanesi otomatik moda döndü. {lastError}",
+                $"{fansRestored} of {fanCount} fans returned to automatic mode. {lastError}").TrimEnd());
+
     internal FanControlProfile CurrentProfile
     {
         get
@@ -506,7 +534,7 @@ internal sealed class GpuFanControlService : IDisposable
             SaveProfileLocked(_currentProfile);
 
             StartCurveLoopLocked();
-            return new(true, $"Custom GPU fan curve active ({normalizedPoints.Count} points, initial {initialTarget}% at {currentTemp:0}°C).");
+            return new(true, UiText.Pick($"Fan eğrisi çalışıyor ({normalizedPoints.Count} nokta, şu an {currentTemp:0}°C için %{initialTarget}).", $"Custom GPU fan curve active ({normalizedPoints.Count} points, initial {initialTarget}% at {currentTemp:0}°C)."));
         }
     }
 
@@ -728,6 +756,8 @@ internal sealed class GpuFanControlService : IDisposable
     private async Task RunCurveLoopAsync(CancellationToken token)
     {
         using var timer = new PeriodicTimer(CurveTickInterval);
+        var failedInARow = 0;
+        string? lost = null;
         try
         {
             while (await timer.WaitForNextTickAsync(token))
@@ -758,7 +788,13 @@ internal sealed class GpuFanControlService : IDisposable
 
                     if (nextSpeed != _lastCurveAppliedSpeed)
                     {
-                        var (setOk, _) = SetManualSpeedAcrossFansLocked(dev, fanCount, nextSpeed);
+                        var (setOk, setMsg) = SetManualSpeedAcrossFansLocked(dev, fanCount, nextSpeed);
+                        if (ShouldGiveUp(setOk, ref failedInARow))
+                        {
+                            _activeMode = FanControlMode.Auto;
+                            var restored = RestoreAutoOnHardwareLocked();
+                            lost = UiText.Pick($"Fan hızı ayarlanamadı: {setMsg} {restored.Message}", $"The fan speed could not be set: {setMsg} {restored.Message}");
+                        }
                         if (setOk)
                         {
                             _lastCurveAppliedSpeed = nextSpeed;
@@ -767,6 +803,12 @@ internal sealed class GpuFanControlService : IDisposable
                                 _targetSpeedPercent = nextSpeed;
                         }
                     }
+                }
+
+                if (lost is not null)
+                {
+                    OverrideLost?.Invoke(lost);
+                    break;
                 }
             }
         }
@@ -829,32 +871,37 @@ internal sealed class GpuFanControlService : IDisposable
         if (!okRange)
             return new(false, devErr);
 
-        var anyOk = false;
+        var restored = 0;
         var lastErr = string.Empty;
 
         for (uint fan = 0; fan < (uint)fanCount; fan++)
         {
+            var fanOk = false;
             if (_nvmlSetDefaultFanSpeedV2 is not null)
             {
                 var rcDef = _nvmlSetDefaultFanSpeedV2(dev, fan);
-                if (rcDef == 0) anyOk = true;
+                if (rcDef == 0) fanOk = true;
                 else lastErr = FormatNvmlError("nvmlDeviceSetDefaultFanSpeed_v2", rcDef);
             }
 
             if (_nvmlSetFanPolicy is not null)
             {
                 var rcPol = _nvmlSetFanPolicy(dev, fan, NvmlPolicyAuto);
-                if (rcPol == 0) anyOk = true;
+                if (rcPol == 0) fanOk = true;
                 else lastErr = FormatNvmlError("nvmlDeviceSetFanControlPolicy(Auto)", rcPol);
             }
+
+            if (fanOk) restored++;
         }
 
-        _hasModifiedFanPolicy = false;
         _emergencyActive = false;
-        if (anyOk) ClearOverrideMarker();
-        return anyOk
-            ? new(true, UiText.Pick("Fan denetimi otomatik moda döndü.", "GPU fan control restored to automatic VBIOS mode."))
-            : new(false, string.IsNullOrWhiteSpace(lastErr) ? UiText.Pick("Fan otomatik moda döndürülemedi.", "Failed to restore automatic VBIOS fan mode.") : lastErr);
+        // The marker stays while any fan may still be overridden, so the next start tries again.
+        if (restored >= fanCount)
+        {
+            _hasModifiedFanPolicy = false;
+            ClearOverrideMarker();
+        }
+        return RestoreOutcome(fanCount, restored, lastErr);
     }
 
     private bool EnsureNvmlLoaded(out string error)

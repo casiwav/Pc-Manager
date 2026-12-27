@@ -455,35 +455,6 @@ internal sealed record CollectorDeltaVm(
     }
 }
 
-internal sealed class CacheCategoryVm
-{
-    public bool IsSelected { get; set; }
-    public bool IsProtected { get; init; }
-    public string Id { get; init; } = string.Empty;
-    public string Label { get; init; } = string.Empty;
-    public string Description { get; init; } = string.Empty;
-    public string Path { get; init; } = string.Empty;
-    public string SizeText { get; init; } = string.Empty;
-    public int FileCount { get; init; }
-    public string ExistsText { get; init; } = string.Empty;
-
-    public static CacheCategoryVm From(CacheCategoryPreview c, bool isProtected = false) =>
-        new()
-        {
-            IsSelected = c.Exists && c.Bytes > 0 && !isProtected,
-            IsProtected = isProtected,
-            Id = c.Id,
-            Label = CleanNames.Show(c.Label),
-            Description = CleanNames.Show(c.Description),
-            Path = c.Path,
-            SizeText = ShellHelpers.FormatBytes(c.Bytes),
-            FileCount = c.FileCount,
-            ExistsText = isProtected
-                ? UiText.Pick("Korunuyor", "Protected")
-                : (c.Exists ? UiText.Pick("Mevcut", "Present") : UiText.Pick("Yok", "Absent"))
-        };
-}
-
 internal sealed record StartupEntryVm(
     StartupEntry Entry,
     string Name,
@@ -528,6 +499,7 @@ internal sealed record StartupEntryVm(
         StartupSourceKind.MachineRun32 => "HKLM Run (32)",
         StartupSourceKind.UserFolder => UiText.Pick("Klasör (siz)", "Folder (you)"),
         StartupSourceKind.CommonFolder => UiText.Pick("Klasör (herkes)", "Folder (all)"),
+        StartupSourceKind.PackagedTask => UiText.Pick("Store uygulaması", "Store app"),
         _ => UiText.Pick("Oturum görevi", "Logon task")
     };
 }
@@ -603,6 +575,7 @@ internal sealed record SmartDiskVm(
             {
                 "Healthy" => UiText.Pick("Sağlıklı", "Healthy"),
                 "Warning" => UiText.Pick("Uyarı", "Warning"),
+                "Unhealthy" => UiText.Pick("Sağlıksız", "Unhealthy"),
                 "Unknown" => UiText.Pick("Bilinmiyor", "Unknown"),
                 var other => other
             },
@@ -765,29 +738,6 @@ internal sealed record FileLockRowVm(
             string.IsNullOrWhiteSpace(p.ExecutablePath) ? "—" : p.ExecutablePath);
 }
 
-internal sealed class SelectableAppCacheVm
-{
-    public string Id { get; init; } = string.Empty;
-    public bool IsSelected { get; set; }
-    public string AppName { get; init; } = string.Empty;
-    public string Category { get; init; } = string.Empty;
-    public string SizeText { get; init; } = string.Empty;
-    public int FileCount { get; init; }
-    public string Path { get; init; } = string.Empty;
-
-    public static SelectableAppCacheVm From(AppCacheTarget t) =>
-        new()
-        {
-            Id = t.Id,
-            IsSelected = t.Exists && t.SizeBytes > 0,
-            AppName = t.AppName,
-            Category = CleanNames.Show(t.Category),
-            SizeText = ShellHelpers.FormatBytes(t.SizeBytes),
-            FileCount = t.FileCount,
-            Path = t.Path
-        };
-}
-
 internal sealed class OrphanRowVm
 {
     public bool IsSelected { get; set; }
@@ -935,7 +885,9 @@ internal sealed record PersistenceFindingRowVm(
     string Detail,
     string Reason,
     IfeoHijackEntry? Ifeo = null,
-    WmiSubscriptionEntry? Wmi = null);
+    WmiSubscriptionEntry? Wmi = null,
+    BrowserShortcutHijackEntry? Shortcut = null,
+    BrowserPolicyHijackEntry? Policy = null);
 
 internal sealed record IocScanRowVm(
     string FilePath,
@@ -1025,27 +977,6 @@ internal sealed class DuplicateFileRowVm : INotifyPropertyChanged
     public string Sha256Short { get; init; } = string.Empty;
     public string KeepBadge { get; init; } = string.Empty;
     public string FullPath { get; init; } = string.Empty;
-}
-
-internal sealed class DeepCleanTargetRowVm
-{
-    private bool _isSelected;
-
-    /// <summary>False for protected targets: they can never be ticked.</summary>
-    public bool CanSelect { get; init; } = true;
-
-    public bool IsSelected
-    {
-        get => _isSelected && CanSelect;
-        set => _isSelected = value;
-    }
-
-    public string Id { get; init; } = string.Empty;
-    public string Name { get; init; } = string.Empty;
-    public string Category { get; init; } = string.Empty;
-    public string SizeText { get; init; } = string.Empty;
-    public int FileCount { get; init; }
-    public string Path { get; init; } = string.Empty;
 }
 
 internal sealed record AppxPackageRowVm(
@@ -1145,8 +1076,8 @@ internal static class ToolConfirmations
         $"{count} file(s) ({ShellHelpers.FormatBytes(totalBytes)}) will be moved to the Recycle Bin. At least one copy of every group stays. Continue?");
 
     internal static string RemoveAppx(IReadOnlyList<string> names) => UiText.Pick(
-        $"Bu uygulama paketleri kaldırılacak:\n\n{List(names)}\n\nUygulama verileri de silinebilir. Devam edilsin mi?",
-        $"These app packages will be removed:\n\n{List(names)}\n\nTheir app data may be deleted too. Continue?");
+        $"Bu uygulama paketleri yalnızca sizin hesabınızdan kaldırılacak:\n\n{List(names)}\n\nUygulama verileri de silinebilir. Yeni açılan hesaplarda paketler yine bulunur. Devam edilsin mi?",
+        $"These app packages will be removed from your account only:\n\n{List(names)}\n\nTheir app data may be deleted too. New accounts still get them. Continue?");
 
     internal static string DeleteQuarantined(IReadOnlyList<string> names) => UiText.Pick(
         $"Bu karantina kayıtları KALICI olarak silinecek:\n\n{List(names)}\n\nGeri yüklenemezler. Devam edilsin mi?",
@@ -1179,5 +1110,45 @@ internal static class ToolConfirmations
         return more > 0
             ? lines + Environment.NewLine + UiText.Pick($"... ve {more} öğe daha", $"... and {more} more")
             : lines;
+    }
+}
+
+/// <summary>One folder on the cache page.</summary>
+internal sealed class CacheRowVm
+{
+    private bool _isSelected;
+
+    internal CacheRowVm(CleanSourcePreview preview, CleanGroupPreview group)
+    {
+        Kind = group.Kind;
+        Name = CleanGroupVm.SourceName(preview.Source);
+        Group = CleanGroupVm.Texts(group.Kind).Title;
+        Path = preview.Source.Path;
+        Bytes = preview.Bytes;
+        SizeText = ShellHelpers.FormatBytes(preview.Bytes);
+        Files = UiText.Count(preview.Files);
+        CanSelect = preview.OpenIn is null && !group.Protected;
+        State = preview.OpenIn is { } app
+            ? UiText.Pick($"Açık: önce {app} kapanmalı", $"Open: close {app} first")
+            : group.Protected ? UiText.Pick("Korunuyor", "Protected") : UiText.Pick("Temizlenebilir", "Can be cleaned");
+        _isSelected = GuidedCleanService.IsSelectedByDefault(group.Kind);
+    }
+
+    internal CleanGroupKind Kind { get; }
+    public string Name { get; }
+    public string Group { get; }
+    public string Path { get; }
+    public long Bytes { get; }
+    public string SizeText { get; }
+    public string Files { get; }
+    public string State { get; }
+
+    /// <summary>False for protected folders and for programs that are open: they can never be ticked.</summary>
+    public bool CanSelect { get; }
+
+    public bool IsSelected
+    {
+        get => _isSelected && CanSelect;
+        set => _isSelected = value;
     }
 }

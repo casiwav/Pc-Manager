@@ -177,17 +177,9 @@ public partial class ScanWindow
         LblPerfHeader.Say("Performans", "Performance");
         BtnPerfRefresh.Content = UiText.Pick("Yenile", "Refresh");
         BtnPerfRestore.Content = UiText.Pick("Yedekten Geri Al (1-Tık)", "1-Click Restore Backup");
-        LblPerfCacheTitle.Say("Windows ve ekran kartı önbelleği", "Windows and graphics cache");
-        LblPerfCacheNote.Say(
-            "Yalnızca yeniden oluşturulabilen geçici dosyaları, gölgelendirici önbelleklerini ve çökme dökümlerini temizler. Kullanımdaki dosyalar güvenle atlanır; sistem klasörleri korunur.",
-            "Deletes only regenerable temporary files, shader caches, and crash dumps. Locked files in use are safely skipped; system directories are strictly protected.");
-        BtnCleanCaches.Content = UiText.Pick("Önbellekleri Temizle", "Clean Caches");
         ChkProtectGameCaches.Content = UiText.Pick(
-            "Oyun ve GPU Shader önbelleklerini koru (DirectX / NVIDIA / AMD / Intel)",
-            "Protect Game & GPU Shader Caches (DirectX / NVIDIA / AMD / Intel)");
-        ChkDeepProtectGameCaches.Content = UiText.Pick(
-            "Oyun ve GPU Shader önbelleklerini koru (hariç tutulanlar otomatik işaretsiz gelir)",
-            "Protect Game & GPU Shader Caches (auto-uncheck protected & excluded apps)");
+            "Oyun gölgelendirici önbelleklerini koru",
+            "Protect game shader caches");
         BtnAddCacheExclusion.Content = UiText.Pick("Hariç Tut", "Exclude App/Path");
         BtnBrowseCacheExclusion.Content = UiText.Pick("Klasör...", "Folder...");
         CacheExclusionInput.ToolTip = UiText.Pick(
@@ -210,8 +202,8 @@ public partial class ScanWindow
         LblPerfLive.Say("Bellek ve DNS", "Memory and DNS");
         BtnTrimRam.Content = UiText.Pick("RAM Çalışma Kümesini Temizle", "Trim RAM Working Sets");
         LblPerfRamNote.Say(
-            "Boştaki kullanıcı işlemlerinin çalışma kümesini EmptyWorkingSet ile serbest bırakarak kullanılabilir RAM'i anında artırır (zararsız, yeniden başlatma gerekmez).",
-            "Calls EmptyWorkingSet on safe user processes to release idle committed RAM back to Windows immediately (non-destructive, no reboot).");
+            "Açık programlarınızın belleğini EmptyWorkingSet ile daraltır. Programlar ihtiyaç duydukça belleği geri alır; kısa bir yavaşlama olabilir. Yeniden başlatma gerekmez.",
+            "Calls EmptyWorkingSet on your running programs. They take memory back as they need it, which can slow them briefly. No restart needed.");
         BtnFlushDnsPerf.Content = UiText.Pick("DNS Önbelleğini Temizle", "Flush DNS Resolver Cache");
         LblPerfDnsNote.Say(
             "Eski yerel DNS kayıtlarını temizlemek için ipconfig.exe /flushdns komutunu çalıştırır.",
@@ -393,15 +385,9 @@ public partial class ScanWindow
 
     private void OnDiffRecycleSelectedClick(object sender, RoutedEventArgs args)
     {
-        var selected = DiffEvidenceGrid.SelectedItems.OfType<DiffEvidenceVm>().ToList();
-        var paths = selected.Select(r => r.FullPath).Where(p => FindingCleaner.CanSafelyClean(p, out _)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
-        if (paths.Count == 0)
-        {
-            ShowToast(UiText.Pick("Seçili satırlarda geri dönüşüme taşınabilir dosya yok.", "No safely recyclable files in selection."));
-            return;
-        }
-        var moved = paths.Count(p => FindingCleaner.MoveFindingToRecycleBin(p).Success);
-        ShowToast(UiText.Pick($"{moved}/{paths.Count} dosya geri dönüşüme taşındı.", $"Moved {moved}/{paths.Count} file(s) to Recycle Bin."));
+        var gone = RecycleSelected(DiffEvidenceGrid.SelectedItems.OfType<DiffEvidenceVm>().Select(r => (string?)r.FullPath).ToList());
+        if (gone.Count > 0 && DiffEvidenceGrid.ItemsSource is IEnumerable<DiffEvidenceVm> rows)
+            DiffEvidenceGrid.ItemsSource = rows.Where(r => !gone.Contains(r.FullPath, StringComparer.OrdinalIgnoreCase)).ToList();
     }
 
     private void OnDiffCleanLogsSelectedClick(object sender, RoutedEventArgs args)
@@ -418,10 +404,7 @@ public partial class ScanWindow
             r.Name,
             r.SourceLabel)).ToList();
         var batchRes = FindingCleaner.CleanFindingTracesBatch(targets, resetUsn);
-        if (batchRes.ClearedKeys.Count > 0)
-            _store.RemoveItemsFromAllStoredScans(batchRes.ClearedKeys);
-        ReloadActiveRecordAfterStoreClean();
-        ShowToast(UiText.Pick($"{batchRes.CleanedItemsCount} iz temizlendi.", $"Cleaned {batchRes.CleanedItemsCount} trace(s)."));
+        ApplyBatchTraceCleanResult(batchRes);
     }
 
     // =========================================================================
@@ -565,7 +548,6 @@ public partial class ScanWindow
         try
         {
             ChkProtectGameCaches.IsChecked = cfg.ProtectGameShaderCaches;
-            ChkDeepProtectGameCaches.IsChecked = cfg.ProtectGameShaderCaches;
         }
         finally
         {
@@ -602,9 +584,7 @@ public partial class ScanWindow
                         .ToList()
                 });
                 SyncCacheProtectionUi(updated);
-                await RefreshPerformanceAsync();
-                if (DeepCleanTargetsGrid.ItemsSource is not null)
-                    OnDeepCleanPreviewClick(this, new RoutedEventArgs());
+                await RefreshCachesAsync();
             };
             CacheExclusionChipsPanel.Children.Add(btn);
         }
@@ -613,15 +593,10 @@ public partial class ScanWindow
     private async void OnCacheProtectionChanged(object sender, RoutedEventArgs args)
     {
         if (_suppressCacheProtectionEvents || !IsLoaded) return;
-        var protect = ReferenceEquals(sender, ChkDeepProtectGameCaches)
-            ? ChkDeepProtectGameCaches.IsChecked == true
-            : ChkProtectGameCaches.IsChecked == true;
-
+        var protect = ChkProtectGameCaches.IsChecked == true;
         var updated = _settings.Update(s => s with { ProtectGameShaderCaches = protect });
         SyncCacheProtectionUi(updated);
-        await RefreshPerformanceAsync();
-        if (DeepCleanTargetsGrid.ItemsSource is not null)
-            OnDeepCleanPreviewClick(this, new RoutedEventArgs());
+        await RefreshCachesAsync();
         ShowToast(UiText.Pick(
             protect ? "Oyun ve GPU Shader önbellekleri koruma altına alındı." : "Oyun/Shader önbellek koruması kapatıldı.",
             protect ? "Game & GPU Shader caches are now protected." : "Game/Shader cache protection disabled."));
@@ -643,9 +618,7 @@ public partial class ScanWindow
         });
         CacheExclusionInput.Clear();
         SyncCacheProtectionUi(updated);
-        await RefreshPerformanceAsync();
-        if (DeepCleanTargetsGrid.ItemsSource is not null)
-            OnDeepCleanPreviewClick(this, new RoutedEventArgs());
+        await RefreshCachesAsync();
         ShowToast(UiText.Pick($"'{raw}' önbellek temizliğinden hariç tutuldu.", $"Excluded '{raw}' from cache cleaning."));
     }
 
@@ -665,18 +638,13 @@ public partial class ScanWindow
             ExcludedCacheEntries = CacheExclusionPolicy.NormalizeExclusions(s.ExcludedCacheEntries.Append(dlg.FolderName))
         });
         SyncCacheProtectionUi(updated);
-        await RefreshPerformanceAsync();
-        if (DeepCleanTargetsGrid.ItemsSource is not null)
-            OnDeepCleanPreviewClick(this, new RoutedEventArgs());
+        await RefreshCachesAsync();
         ShowToast(UiText.Pick($"Klasör hariç tutuldu: {dlg.FolderName}", $"Excluded folder: {dlg.FolderName}"));
     }
 
     private async Task RefreshPerformanceAsync()
     {
         _perfLoaded = true;
-        // Measuring the caches reads every folder, so it waits until somebody looks at them.
-        _cachesRead = false;
-        if (PanelCaches.Visibility == Visibility.Visible) await RefreshCachesAsync();
         var status = await Task.Run(() => _perf.GetStatus());
 
         var activePlan = status.PowerPlans.FirstOrDefault(p => p.IsActive);
@@ -688,7 +656,7 @@ public partial class ScanWindow
         {
             true => UiText.Pick("Açık (Etkin)", "Enabled"),
             false => UiText.Pick("Kapalı", "Disabled"),
-            null => UiText.Pick("Varsayılan", "Default")
+            null => UiText.Pick("Açık (Windows varsayılanı)", "Enabled (Windows default)")
         };
 
         PerfHagsStateText.Text = status.HagsEnabled switch
@@ -708,56 +676,7 @@ public partial class ScanWindow
                 "Before changing Power Plan, Game Mode, or HAGS, Fosheptic automatically saves a backup so you can revert in 1 click.");
     }
 
-    private bool _cachesRead;
-
-    private async Task RefreshCachesAsync()
-    {
-        _cachesRead = true;
-        var cfg = _settings.Load();
-        SyncCacheProtectionUi(cfg);
-        var caches = await Task.Run(() => _perf.PreviewCaches());
-
-        PerfCacheGrid.ItemsSource = caches.Select(c =>
-        {
-            var isProtected = CacheExclusionPolicy.IsExcluded(c.Id, c.Label, null, c.Path, cfg.ProtectGameShaderCaches, cfg.ExcludedCacheEntries);
-            return CacheCategoryVm.From(c, isProtected);
-        }).ToList();
-        var totalBytes = caches.Sum(c => c.Bytes);
-        var totalFiles = caches.Sum(c => c.FileCount);
-        PerfCacheTotalText.Say(
-            $"Temizlenebilir toplam: {ShellHelpers.FormatBytes(totalBytes)} ({totalFiles} dosya)",
-            $"Reclaimable total: {ShellHelpers.FormatBytes(totalBytes)} ({totalFiles} files)");
-    }
-
     private void OnPerfRefreshClick(object sender, RoutedEventArgs args) => _ = RefreshPerformanceAsync();
-
-    private async void OnPerfCleanCachesClick(object sender, RoutedEventArgs args)
-    {
-        var selectedIds = (PerfCacheGrid.ItemsSource as IEnumerable<CacheCategoryVm>)?
-            .Where(c => c.IsSelected)
-            .Select(c => c.Id)
-            .ToList();
-        if (selectedIds is not null && selectedIds.Count == 0)
-        {
-            ShowToast(UiText.Pick("Temizlenecek en az bir kategori seçin (korunan oyun önbellekleri atlanır).", "Select at least one cache category to clean (protected game caches stay safe)."));
-            return;
-        }
-
-        var cfg = _settings.Load();
-        BtnCleanCaches.IsEnabled = false;
-        try
-        {
-            var res = await Task.Run(() => _perf.CleanCaches(selectedIds, cfg.ProtectGameShaderCaches, cfg.ExcludedCacheEntries));
-            await RefreshPerformanceAsync();
-            ShowToast(UiText.Pick(
-                $"Önbellek temizlendi: {ShellHelpers.FormatBytes(res.FreedBytes)} ({res.DeletedFiles} dosya).",
-                $"Caches cleaned: {ShellHelpers.FormatBytes(res.FreedBytes)} ({res.DeletedFiles} files)."));
-        }
-        finally
-        {
-            BtnCleanCaches.IsEnabled = true;
-        }
-    }
 
     private async void OnPerfBalancedClick(object sender, RoutedEventArgs args) => await ApplyPowerPlanPresetAsync("balanced");
     private async void OnPerfHighClick(object sender, RoutedEventArgs args) => await ApplyPowerPlanPresetAsync("high");
@@ -774,7 +693,7 @@ public partial class ScanWindow
     {
         using var busy = BusyButton.Hold(sender);
         if (busy is null) return;
-        var current = await Task.Run(() => PerformanceOptimizer.GetGameModeEnabled()) ?? false;
+        var current = await Task.Run(() => PerformanceOptimizer.GetGameModeEnabled()) ?? true; // Windows has it on until someone turns it off
         var outcome = await Task.Run(() => _perf.SetGameMode(!current));
         await RefreshPerformanceAsync();
         ShowToast(outcome.Message);
@@ -795,9 +714,10 @@ public partial class ScanWindow
         using var busy = BusyButton.Hold(sender);
         if (busy is null) return;
         var res = await Task.Run(() => PerformanceOptimizer.TrimWorkingSets());
-        PerfLiveResultText.Say(
-            $"RAM temizlendi: {ShellHelpers.FormatBytes(res.FreedWorkingSetBytes)} ({res.ProcessesTrimmed} işlem).",
-            $"RAM trimmed: {ShellHelpers.FormatBytes(res.FreedWorkingSetBytes)} ({res.ProcessesTrimmed} processes).");
+        var change = AutoOptimizerService.DescribeGain(res.AvailableGainBytes, res.PercentBefore, res.PercentAfter);
+        PerfLiveResultText.Text = UiText.Pick(
+            $"{res.ProcessesTrimmed} programın belleği daraltıldı: {change}. Programlar ihtiyaç duydukça belleği geri alır.",
+            $"Memory of {res.ProcessesTrimmed} programs trimmed: {change}. Programs take memory back as they need it.");
         ShowToast(PerfLiveResultText.Text);
     }
 
@@ -1018,7 +938,7 @@ public partial class ScanWindow
         var diskPct = snap.DiskActivePercent ?? 0.0;
         HealthCpuTemp.Text = SystemHealthMonitor.FormatPercentInt(diskPct);
         HealthDiskTempBadge.Text = snap.PrimaryDiskTempC.HasValue
-            ? $"NVMe {snap.PrimaryDiskTempC.Value.ToString("0", CultureInfo.InvariantCulture)}°C"
+            ? $"Disk {snap.PrimaryDiskTempC.Value.ToString("0", CultureInfo.InvariantCulture)}°C"
             : (snap.CpuTempC.HasValue ? $"CPU {snap.CpuTempC.Value.ToString("0", CultureInfo.InvariantCulture)}°C" : string.Empty);
 
         var maxThermal = Math.Max(snap.PrimaryDiskTempC ?? 0.0, snap.CpuTempC ?? 0.0);

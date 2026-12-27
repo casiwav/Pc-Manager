@@ -9,8 +9,6 @@ using Fosheptic.Scanner.UI;
 
 namespace Fosheptic.Scanner.SystemTools;
 
-internal sealed record CacheCategoryPreview(string Id, string Label, string Description, string Path, long Bytes, int FileCount, bool Exists);
-internal sealed record CacheCleanResult(long FreedBytes, int DeletedFiles, int SkippedLockedFiles, IReadOnlyList<string> CleanedCategories);
 internal sealed record PowerPlanInfo(Guid Guid, string Name, bool IsActive);
 internal sealed record PerfBackupState(DateTimeOffset SavedAt, string? PreviousPowerPlanGuid, int? PreviousAutoGameMode, int? PreviousHwSchMode)
 {
@@ -19,7 +17,7 @@ internal sealed record PerfBackupState(DateTimeOffset SavedAt, string? PreviousP
     /// <summary>What the app really changed since the capture. Null in backups from older versions.</summary>
     public IReadOnlyList<string>? ChangedSettings { get; init; }
 }
-internal sealed record RamTrimResult(int ProcessesTrimmed, long FreedWorkingSetBytes);
+internal sealed record RamTrimResult(int ProcessesTrimmed, long AvailableGainBytes, double PercentBefore, double PercentAfter);
 internal sealed record PerfOperationOutcome(bool Success, string Message);
 internal sealed record PerfActionInfo(string Id, string Title, string WhatItChanges, string Effect, bool SupportsRevert);
 internal sealed record PerfStatusSnapshot(
@@ -43,7 +41,6 @@ internal sealed partial class PerformanceOptimizer
     private const string HagsSubKey = @"SYSTEM\CurrentControlSet\Control\GraphicsDrivers";
     private const string HagsValue = "HwSchMode";
 
-    private readonly IReadOnlyList<(string Id, string Label, string Description, string Path)>? _cacheTargetsOverride;
 
     private readonly IPrivacyRegistryStore _registry;
 
@@ -58,7 +55,6 @@ internal sealed partial class PerformanceOptimizer
 
     internal PerformanceOptimizer(
         string? backupPath = null,
-        IReadOnlyList<(string Id, string Label, string Path)>? cacheTargetsOverride = null,
         IPrivacyRegistryStore? registryStore = null,
         Func<string, string, (bool Success, string StdOut, string StdErr)>? toolRunner = null)
     {
@@ -67,14 +63,10 @@ internal sealed partial class PerformanceOptimizer
         BackupPath = string.IsNullOrWhiteSpace(backupPath)
             ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "FOSHEPTIC", "backups", "perf-backup.json")
             : backupPath;
-        _cacheTargetsOverride = cacheTargetsOverride?.Select(x => (x.Id, x.Label, "Custom cache target directory.", x.Path)).ToList();
     }
 
     internal static IReadOnlyList<PerfActionInfo> GetActionDescriptions() =>
     [
-        new("caches", "Windows & GPU Shader Cache Cleaner",
-            "Deletes stale unlocked files inside User Temp, Windows Temp, DirectX, NVIDIA, AMD, Intel shader caches, and user CrashDumps.",
-            "Reclaims disk space and clears outdated shader caches without touching personal documents or system binaries.", false),
         new("power-plan", "Windows Power Plan (Balanced / High / Ultimate)",
             "Changes the active Windows power scheme via powercfg.exe (/setactive or -duplicatescheme for Ultimate Performance).",
             "High and Ultimate Performance prioritize sustained CPU clock boost and responsiveness over power saving.", true),
@@ -86,7 +78,7 @@ internal sealed partial class PerformanceOptimizer
             "Offloads GPU memory scheduling from the CPU scheduler to a dedicated GPU hardware processor on WDDM 2.7+ drivers.", true),
         new("ram-trim", "RAM Working-Set Trim",
             "Calls Win32 EmptyWorkingSet on unlocked user-session processes (critical OS processes and this app are excluded).",
-            "Moves inactive pages out of process working sets to increase immediately available physical RAM.", false),
+            "Moves pages out of process working sets; programs take them back when they need them.", false),
         new("dns-flush", "Flush Windows DNS Resolver Cache",
             "Executes System32\\ipconfig.exe /flushdns.",
             "Clears cached DNS entries so Windows resolves fresh DNS records on subsequent connections.", false),
@@ -94,102 +86,6 @@ internal sealed partial class PerformanceOptimizer
             "Restores the saved Power Plan GUID, Game Mode value, and HAGS value from perf-backup.json.",
             "Safely reverts registry and power scheme edits made through Performance Center back to their initial baseline.", true)
     ];
-
-    internal IReadOnlyList<(string Id, string Label, string Description, string Path)> GetCacheTargets()
-    {
-        if (_cacheTargetsOverride is not null) return _cacheTargetsOverride;
-
-        var localApp = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
-        var winDir = Environment.GetFolderPath(Environment.SpecialFolder.Windows);
-        if (string.IsNullOrWhiteSpace(winDir)) winDir = @"C:\Windows";
-
-        return
-        [
-            ("user-temp", "User Temporary Files (%TEMP%)",
-                "Removes unlocked temporary installer and application files in your %TEMP% directory.",
-                Path.GetTempPath().TrimEnd('\\', '/')),
-            ("windows-temp", "Windows Temp",
-                "Removes stale system-level temporary files in C:\\Windows\\Temp (requires elevation for some files).",
-                Path.Combine(winDir, "Temp")),
-            ("dx-shader-cache", "DirectX Shader Cache (D3DSCache)",
-                "Removes compiled Direct3D shader caches; Windows rebuilds needed shaders automatically.",
-                Path.Combine(localApp, "D3DSCache")),
-            ("nvidia-dxcache", "NVIDIA DXCache",
-                "Removes NVIDIA DirectX shader cache files stored under %LocalAppData%\\NVIDIA\\DXCache.",
-                Path.Combine(localApp, "NVIDIA", "DXCache")),
-            ("amd-dxcache", "AMD DxCache",
-                "Removes AMD DirectX shader cache files stored under %LocalAppData%\\AMD\\DxCache.",
-                Path.Combine(localApp, "AMD", "DxCache")),
-            ("intel-shadercache", "Intel ShaderCache",
-                "Removes Intel graphics shader cache files stored under %LocalAppData%\\Intel\\ShaderCache.",
-                Path.Combine(localApp, "Intel", "ShaderCache")),
-            ("crash-dumps", "User Crash Dumps",
-                "Removes user-mode application crash .dmp files stored under %LocalAppData%\\CrashDumps.",
-                Path.Combine(localApp, "CrashDumps"))
-        ];
-    }
-
-    internal IReadOnlyList<CacheCategoryPreview> PreviewCaches()
-    {
-        var list = new List<CacheCategoryPreview>();
-        foreach (var (id, label, desc, path) in GetCacheTargets())
-        {
-            if (IsProtectedSystemPath(path)) continue;
-            if (!Directory.Exists(path))
-            {
-                list.Add(new(id, label, desc, path, 0, 0, false));
-                continue;
-            }
-            var (bytes, count) = FolderSize.Measure(path);
-            list.Add(new(id, label, desc, path, bytes, count, true));
-        }
-        return list;
-    }
-
-    internal CacheCleanResult CleanCaches(
-        IEnumerable<string>? categoryIds = null,
-        bool protectGameShaderCaches = false,
-        IReadOnlyList<string>? excludedEntries = null,
-        DateTime? olderThanUtc = null)
-    {
-        var selected = categoryIds is null
-            ? null
-            : new HashSet<string>(categoryIds, StringComparer.OrdinalIgnoreCase);
-
-        long freedBytes = 0;
-        var deletedFiles = 0;
-        var skippedLocked = 0;
-        var cleaned = new List<string>();
-
-        foreach (var (id, label, _, path) in GetCacheTargets())
-        {
-            if (selected is not null && !selected.Contains(id)) continue;
-            if (CacheExclusionPolicy.IsExcluded(id, label, null, path, protectGameShaderCaches, excludedEntries)) continue;
-            if (IsProtectedSystemPath(path) || !Directory.Exists(path)) continue;
-
-            var (catBytes, catDeleted, catSkipped) = CleanDirectoryContents(path, protectGameShaderCaches, excludedEntries, olderThanUtc);
-            freedBytes += catBytes;
-            deletedFiles += catDeleted;
-            skippedLocked += catSkipped;
-            cleaned.Add(id);
-        }
-
-        return new(freedBytes, deletedFiles, skippedLocked, cleaned);
-    }
-
-    private static readonly string[] BoostCategories = ["user-temp", "windows-temp"];
-    private static readonly string[] CrashDumpExtensions = [".dmp", ".mdmp", ".hdmp"];
-    private static readonly TimeSpan BoostMinimumAge = TimeSpan.FromHours(24);
-
-    /// <summary>
-    /// The one-click path: only temporary files older than a day. No crash dumps and no shader caches.
-    /// </summary>
-    internal CacheCleanResult CleanCachesForBoost(IReadOnlyList<string>? excludedEntries = null, DateTime? nowUtc = null) =>
-        CleanCaches(
-            BoostCategories,
-            protectGameShaderCaches: true,
-            excludedEntries,
-            olderThanUtc: (nowUtc ?? DateTime.UtcNow) - BoostMinimumAge);
 
     internal static bool IsProtectedSystemPath(string? path)
     {
@@ -277,7 +173,7 @@ internal sealed partial class PerformanceOptimizer
         if (!OperatingSystem.IsWindows()) return new(false, "Supported on Windows only.");
         EnsureBackupSaved();
         if (!_registry.TryWriteDword(localMachine: false, GameBarSubKey, GameBarValue, enabled ? 1 : 0, out var error))
-            return new(false, "Unable to update Game Mode: " + error);
+            return new(false, UiText.Pick("Oyun Modu değiştirilemedi: " + error, "Unable to update Game Mode: " + error));
         MarkChanged(GameModeSetting);
         return new(true, enabled ? UiText.Pick("Windows Oyun Modu açıldı.", "Windows Game Mode enabled.") : UiText.Pick("Windows Oyun Modu kapatıldı.", "Windows Game Mode disabled."));
     }
@@ -302,15 +198,26 @@ internal sealed partial class PerformanceOptimizer
             return new(false, UiText.Pick("HAGS ayarını değiştirmek yönetici izni ister.", "Administrator privileges are required to modify HAGS."));
         MarkChanged(HagsSetting);
         return new(true, enabled
-            ? "Hardware-Accelerated GPU Scheduling (HAGS) enabled (reboot required)."
-            : "Hardware-Accelerated GPU Scheduling (HAGS) disabled (reboot required).");
+            ? UiText.Pick("Donanım hızlandırmalı GPU zamanlaması (HAGS) açıldı; bilgisayarı yeniden başlatınca etkili olur.", "Hardware-Accelerated GPU Scheduling (HAGS) enabled; takes effect after a restart.")
+            : UiText.Pick("Donanım hızlandırmalı GPU zamanlaması (HAGS) kapatıldı; bilgisayarı yeniden başlatınca etkili olur.", "Hardware-Accelerated GPU Scheduling (HAGS) disabled; takes effect after a restart."));
     }
 
-    internal static RamTrimResult TrimWorkingSets()
+    /// <summary>The result is the change in available memory, not the sum of what the programs gave up.</summary>
+    internal static RamTrimResult TrimWorkingSets(
+        Func<(double UsedPercent, ulong TotalBytes, ulong AvailableBytes)>? readMemory = null,
+        Func<int>? trim = null)
     {
-        if (!OperatingSystem.IsWindows()) return new(0, 0);
+        readMemory ??= AutoOptimizerService.ReadMemoryStatus;
+        var before = readMemory();
+        var trimmed = (trim ?? TrimEveryWorkingSet)();
+        var after = readMemory();
+        return new(trimmed, AutoOptimizerService.AvailableGain(before.AvailableBytes, after.AvailableBytes), before.UsedPercent, after.UsedPercent);
+    }
+
+    private static int TrimEveryWorkingSet()
+    {
+        if (!OperatingSystem.IsWindows()) return 0;
         var trimmed = 0;
-        long freed = 0;
         var currentPid = Environment.ProcessId;
         var currentSession = Process.GetCurrentProcess().SessionId;
 
@@ -330,25 +237,19 @@ internal sealed partial class PerformanceOptimizer
                     name.Equals("winlogon", StringComparison.OrdinalIgnoreCase))
                     continue;
 
-                var before = proc.WorkingSet64;
                 var handle = OpenProcess(ProcessQueryInformation | ProcessSetQuota, false, (uint)proc.Id);
                 if (handle == IntPtr.Zero) continue;
                 try
                 {
                     if (EmptyWorkingSet(handle))
-                    {
-                        proc.Refresh();
-                        var after = proc.WorkingSet64;
-                        if (before > after) freed += before - after;
                         trimmed++;
-                    }
                 }
                 finally { CloseHandle(handle); }
             }
             catch (Exception ex) when (ex is Win32Exception or InvalidOperationException or NotSupportedException) { }
             finally { proc.Dispose(); }
         }
-        return new(trimmed, freed);
+        return trimmed;
     }
 
     internal static Task<PerfOperationOutcome> FlushDnsCacheAsync(CancellationToken token = default) =>
@@ -433,7 +334,7 @@ internal sealed partial class PerformanceOptimizer
         {
             var (ok, _, _) = _runTool("powercfg.exe", $"/setactive {guid:D}");
             if (!ok) okAll = false;
-            else notes.Add("Power Plan");
+            else notes.Add(UiText.Pick("Güç planı", "Power plan"));
         }
 
         if (OperatingSystem.IsWindows())
@@ -442,7 +343,7 @@ internal sealed partial class PerformanceOptimizer
             if (Changed(GameModeSetting))
             {
                 if (RestoreDword(localMachine: false, GameBarSubKey, GameBarValue, backup.PreviousAutoGameMode))
-                    notes.Add("Game Mode");
+                    notes.Add(UiText.Pick("Oyun Modu", "Game Mode"));
                 else
                     okAll = false;
             }
@@ -450,7 +351,7 @@ internal sealed partial class PerformanceOptimizer
             if (Changed(HagsSetting))
             {
                 if (RestoreDword(localMachine: true, HagsSubKey, HagsValue, backup.PreviousHwSchMode))
-                    notes.Add("HAGS");
+                    notes.Add(UiText.Pick("HAGS (yeniden başlatınca etkili olur)", "HAGS (takes effect after a restart)"));
                 else
                     okAll = false;
             }
@@ -522,88 +423,6 @@ internal sealed partial class PerformanceOptimizer
     {
         if (!File.Exists(BackupPath))
             CaptureAndSaveBackup(overwrite: false);
-    }
-
-    private static bool IsReparsePoint(string path)
-    {
-        try
-        {
-            return (File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0;
-        }
-        catch
-        {
-            return true;
-        }
-    }
-
-    private static (long Freed, int Deleted, int Skipped) CleanDirectoryContents(
-        string dir,
-        bool protectGameShaderCaches = false,
-        IReadOnlyList<string>? excludedEntries = null,
-        DateTime? olderThanUtc = null)
-    {
-        if (IsReparsePoint(dir)) return (0, 0, 0);
-        long freed = 0;
-        var deleted = 0;
-        var skipped = 0;
-        var opts = new EnumerationOptions
-        {
-            IgnoreInaccessible = true,
-            RecurseSubdirectories = true,
-            AttributesToSkip = FileAttributes.ReparsePoint
-        };
-        try
-        {
-            foreach (var file in Directory.EnumerateFiles(dir, "*", opts))
-            {
-                try
-                {
-                    if (CacheExclusionPolicy.ShouldSkipPath(file, protectGameShaderCaches, excludedEntries))
-                    {
-                        skipped++;
-                        continue;
-                    }
-                    var fi = new FileInfo(file);
-                    if ((fi.Attributes & FileAttributes.ReparsePoint) != 0)
-                    {
-                        skipped++;
-                        continue;
-                    }
-                    // Unpacked files keep old write times, so the creation time must be old as well.
-                    if (olderThanUtc is { } cutoff &&
-                        (fi.LastWriteTimeUtc > cutoff || fi.CreationTimeUtc > cutoff ||
-                         CrashDumpExtensions.Contains(fi.Extension, StringComparer.OrdinalIgnoreCase)))
-                    {
-                        skipped++;
-                        continue;
-                    }
-                    var len = fi.Length;
-                    fi.IsReadOnly = false;
-                    fi.Delete();
-                    freed += len;
-                    deleted++;
-                }
-                catch
-                {
-                    skipped++;
-                }
-            }
-            foreach (var sub in Directory.EnumerateDirectories(dir, "*", opts).OrderByDescending(d => d.Length))
-            {
-                try
-                {
-                    if (CacheExclusionPolicy.ShouldSkipPath(sub, protectGameShaderCaches, excludedEntries))
-                        continue;
-                    var di = new DirectoryInfo(sub);
-                    if ((di.Attributes & FileAttributes.ReparsePoint) != 0) continue;
-                    if (olderThanUtc is { } cutoff && di.CreationTimeUtc > cutoff) continue;
-                    Directory.Delete(sub, false);
-                }
-                catch { }
-            }
-        }
-        catch { }
-        return (freed, deleted, skipped);
     }
 
     private static (bool Success, string StdOut, string StdErr) RunSystemTool(string exeName, string args, int timeoutMs, CancellationToken token = default)

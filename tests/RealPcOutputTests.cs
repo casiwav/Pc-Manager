@@ -80,15 +80,20 @@ public sealed class RealPcOutputTests : IDisposable
     [Fact]
     public void Everything_that_can_be_cleaned_has_a_Turkish_name()
     {
-        var names = new DeepSystemCleanerAndRepair().DiscoverTargets().SelectMany(t => new[] { t.Name, t.Category })
-            .Concat(new AppCacheCleaner().DiscoverTargets().Select(t => t.Category))
-            .Concat(new PerformanceOptimizer().PreviewCaches().SelectMany(c => new[] { c.Label, c.Description }));
-        Assert.Empty(names.Where(n => !CleanNames.Knows(n)).Distinct());
-
         UiText.Lang = "tr";
-        Assert.Equal("Windows Update indirmeleri", CleanNames.Show("Windows Update Download Cache"));
-        UiText.Lang = "en";
-        Assert.Equal("Windows Update Download Cache", CleanNames.Show("Windows Update Download Cache"));
+        try
+        {
+            foreach (var kind in Enum.GetValues<CleanGroupKind>()) Assert.NotEqual(string.Empty, CleanGroupVm.Texts(kind).Description);
+            // Only names of programs may read the same in both languages.
+            string[] windows = ["user-temp", "windows-temp", "store-temp", "inet-cache", "crash-dumps", "win-", "wer", "driver-setup", "adobe-media"];
+            Assert.All(
+                CleanPlaces.Discover().Where(s => windows.Any(w => s.Id.StartsWith(w, StringComparison.Ordinal))),
+                s => Assert.NotEqual(s.Name, CleanGroupVm.SourceName(s)));
+        }
+        finally
+        {
+            UiText.Lang = "en";
+        }
     }
 
     [Theory]

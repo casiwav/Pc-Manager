@@ -5,27 +5,13 @@ using Fosheptic.Scanner.UI;
 
 namespace Fosheptic.Scanner.SystemTools;
 
-internal sealed record UpdateRemnantTarget(
-    string Id,
-    string Name,
-    string Path,
-    long SizeBytes,
-    int FileCount,
-    bool IsSafeToClean);
-
-internal sealed record UpdateRemnantCleanResult(
-    long FreedBytes,
-    int DeletedFiles,
-    int SkippedLockedFiles,
-    IReadOnlyList<string> CleanedTargetIds,
-    IReadOnlyList<string> Errors);
-
 internal sealed record HealthRepairStepResult(
     string StepName,
     string Command,
     bool Success,
     int ExitCode,
-    string OutputSummary);
+    string OutputSummary,
+    bool RestartNeeded = false);
 
 internal sealed record FullHealthRepairResult(
     bool Success,
@@ -34,120 +20,12 @@ internal sealed record FullHealthRepairResult(
 
 internal sealed class WindowsUpdateAndHealthRepairService
 {
-    private static readonly string[] AllowedRemnantSuffixes =
-    [
-        @"\Windows.old",
-        @"\$WINDOWS.~BT",
-        @"\$WINDOWS.~WS",
-        @"\SoftwareDistribution\Download",
-        @"\SoftwareDistribution\DeliveryOptimization",
-        @"\Logs\CBS",
-        @"\Windows\Temp"
-    ];
-
-    private readonly string? _systemDriveRootOverride;
-    private readonly string? _windowsDirOverride;
-
-    internal WindowsUpdateAndHealthRepairService(
-        string? systemDriveRootOverride = null,
-        string? windowsDirOverride = null)
-    {
-        _systemDriveRootOverride = systemDriveRootOverride;
-        _windowsDirOverride = windowsDirOverride;
-    }
-
-    internal Task<IReadOnlyList<UpdateRemnantTarget>> ScanUpdateRemnantsAsync(
-        CancellationToken cancellationToken = default)
-    {
-        return Task.Run<IReadOnlyList<UpdateRemnantTarget>>(() =>
-        {
-            var winDir = _windowsDirOverride ?? Environment.GetFolderPath(Environment.SpecialFolder.Windows);
-            if (string.IsNullOrWhiteSpace(winDir))
-                winDir = @"C:\Windows";
-
-            var sysDrive = _systemDriveRootOverride ?? Path.GetPathRoot(winDir);
-            if (string.IsNullOrWhiteSpace(sysDrive))
-                sysDrive = @"C:\";
-
-            var specs = new (string Id, string Name, string Path, bool IsSafe)[]
-            {
-                ("win-old", "Previous Windows Installation (Windows.old)", Path.Combine(sysDrive, "Windows.old"), true),
-                ("win-bt", "Windows Upgrade Temporary Files ($WINDOWS.~BT)", Path.Combine(sysDrive, "$WINDOWS.~BT"), true),
-                ("win-ws", "Windows Setup Temporary Files ($WINDOWS.~WS)", Path.Combine(sysDrive, "$WINDOWS.~WS"), true),
-                ("wu-download", "Windows Update Download Cache", Path.Combine(winDir, "SoftwareDistribution", "Download"), true),
-                ("wu-delivery-opt", "Windows Delivery Optimization Cache", Path.Combine(winDir, "SoftwareDistribution", "DeliveryOptimization"), true),
-                ("win-cbs-logs", "Windows CBS Component Logs", Path.Combine(winDir, "Logs", "CBS"), true),
-                ("win-temp", "Windows System Temp", Path.Combine(winDir, "Temp"), true)
-            };
-
-            var results = new List<UpdateRemnantTarget>(specs.Length);
-            foreach (var (id, name, path, isSafe) in specs)
-            {
-                cancellationToken.ThrowIfCancellationRequested();
-                if (!Directory.Exists(path))
-                    continue;
-
-                var (sizeBytes, fileCount) = MeasureDirectory(path, cancellationToken);
-                results.Add(new UpdateRemnantTarget(id, name, path, sizeBytes, fileCount, isSafe));
-            }
-
-            return results
-                .OrderByDescending(t => t.SizeBytes)
-                .ThenBy(t => t.Name, StringComparer.OrdinalIgnoreCase)
-                .ToList();
-        }, cancellationToken);
-    }
-
-    internal Task<UpdateRemnantCleanResult> CleanUpdateRemnantsAsync(
-        IEnumerable<UpdateRemnantTarget> targets,
-        CancellationToken cancellationToken = default)
-    {
-        ArgumentNullException.ThrowIfNull(targets);
-        var list = targets.ToList();
-
-        return Task.Run(() =>
-        {
-            long totalFreed = 0;
-            var totalDeleted = 0;
-            var totalSkipped = 0;
-            var cleanedIds = new List<string>();
-            var errors = new List<string>();
-
-            foreach (var target in list)
-            {
-                cancellationToken.ThrowIfCancellationRequested();
-
-                if (!target.IsSafeToClean || !IsAllowedRemnantPath(target.Path))
-                {
-                    errors.Add(UiText.Pick($"Güvenli olmayan yol, dokunulmadı: {target.Path}", $"Blocked unsafe remnant path: {target.Path}"));
-                    continue;
-                }
-
-                if (!Directory.Exists(target.Path))
-                    continue;
-
-                if (HasReparsePoint(target.Path))
-                {
-                    errors.Add(UiText.Pick($"Bağlantı olduğu için atlandı: {target.Path}", $"Skipped reparse point: {target.Path}"));
-                    continue;
-                }
-
-                var removeRootIfEmpty = target.Id is "win-old" or "win-bt" or "win-ws";
-                var (freed, deleted, skipped) = CleanDirectory(target.Path, removeRootIfEmpty, cancellationToken);
-                totalFreed += freed;
-                totalDeleted += deleted;
-                totalSkipped += skipped;
-                cleanedIds.Add(target.Id);
-            }
-
-            return new UpdateRemnantCleanResult(totalFreed, totalDeleted, totalSkipped, cleanedIds, errors);
-        }, cancellationToken);
-    }
-
     internal async Task<FullHealthRepairResult> RunFullHealthRepairAsync(
         IProgress<string>? progress = null,
-        CancellationToken ct = default)
+        CancellationToken ct = default,
+        Func<string, string, string[], IProgress<string>?, CancellationToken, Task<HealthRepairStepResult>>? stepRunner = null)
     {
+        var runStep = stepRunner ?? RunPinnedStepAsync;
         if (!OperatingSystem.IsWindows())
         {
             const string msg = "Windows Health Repair is supported on Windows only.";
@@ -176,54 +54,74 @@ internal sealed class WindowsUpdateAndHealthRepairService
         };
 
         var steps = new List<HealthRepairStepResult>(pipeline.Length);
-        var allSucceeded = true;
+        var cancelled = false;
 
         foreach (var (stepName, exePath, args) in pipeline)
         {
-            ct.ThrowIfCancellationRequested();
+            if (ct.IsCancellationRequested) { cancelled = true; break; }
             var cmdDisplay = $"{Path.GetFileName(exePath)} {string.Join(' ', args)}";
             progress?.Report($"=== {stepName}: {cmdDisplay} ===");
 
-            var stepResult = await RunPinnedStepAsync(stepName, exePath, args, progress, ct).ConfigureAwait(false);
-            steps.Add(stepResult);
-
-            if (!stepResult.Success)
-                allSucceeded = false;
+            try
+            {
+                steps.Add(await runStep(stepName, exePath, args, progress, ct).ConfigureAwait(false));
+            }
+            catch (OperationCanceledException)
+            {
+                cancelled = true;
+                break;
+            }
         }
 
-        var passedCount = steps.Count(s => s.Success);
-        var summary = allSucceeded
-            ? UiText.Pick($"{steps.Count} onarım adımının hepsi başarıyla bitti.", $"All {steps.Count} Windows health repair steps completed successfully.")
-            : UiText.Pick($"{steps.Count} onarım adımından {passedCount} tanesi hatasız bitti; ayrıntılar adımların çıktısında.", $"Completed {passedCount}/{steps.Count} repair steps without errors; review step output for details.");
-
-        return new FullHealthRepairResult(allSucceeded, steps, summary);
+        cancelled |= ct.IsCancellationRequested;
+        return SummarizePipeline(steps, pipeline.Select(p => p.StepName).ToList(), cancelled);
     }
 
-    internal static bool IsAllowedRemnantPath(string? path)
+    internal static FullHealthRepairResult SummarizePipeline(
+        IReadOnlyList<HealthRepairStepResult> steps,
+        IReadOnlyList<string> allStepNames,
+        bool cancelled)
     {
-        if (string.IsNullOrWhiteSpace(path))
-            return false;
+        var passed = steps.Count(s => s.Success);
+        var failed = steps.Where(s => !s.Success).ToList();
+        var allSucceeded = !cancelled && failed.Count == 0 && steps.Count == allStepNames.Count;
 
-        string norm;
-        try
+        var text = new StringBuilder();
+        text.Append(allSucceeded
+            ? UiText.Pick($"{steps.Count} onarım adımının hepsi bitti.", $"All {steps.Count} repair steps finished.")
+            : cancelled
+                ? UiText.Pick($"Onarım iptal edildi: {allStepNames.Count} adımdan {passed} tanesi bitti.", $"Repair cancelled: {passed} of {allStepNames.Count} steps finished.")
+                : UiText.Pick($"{allStepNames.Count} onarım adımından {passed} tanesi bitti.", $"{passed} of {allStepNames.Count} repair steps finished."));
+
+        foreach (var step in failed)
+            text.Append(' ').Append(UiText.Pick($"Tamamlanamadı: {step.StepName} ({step.OutputSummary})", $"Not completed: {step.StepName} ({step.OutputSummary})"));
+
+        var notRun = allStepNames.Skip(steps.Count).ToList();
+        if (notRun.Count > 0)
+            text.Append(' ').Append(UiText.Pick($"Çalıştırılmadı: {string.Join(", ", notRun)}.", $"Not run: {string.Join(", ", notRun)}."));
+        if (steps.Any(s => s.RestartNeeded))
+            text.Append(' ').Append(UiText.Pick("Onarımın bitmesi için bilgisayarı yeniden başlatın.", "Restart the PC to finish the repair."));
+
+        return new FullHealthRepairResult(allSucceeded, steps, text.ToString());
+    }
+
+    /// <summary>One step's verdict. SFC exits with 0 even when it could not repair files, so its own message decides.</summary>
+    internal static HealthRepairStepResult JudgeStep(
+        string stepName,
+        string command,
+        bool isSfc,
+        int exitCode,
+        IReadOnlyList<string> output)
+    {
+        if (isSfc)
         {
-            norm = Path.GetFullPath(path.Trim()).Replace('/', '\\').TrimEnd('\\');
-        }
-        catch
-        {
-            return false;
+            var (ok, summary) = DeepSystemCleanerAndRepair.SummarizeRepair(RepairCommandKind.SfcScanNow, exitCode, output);
+            return new(stepName, command, ok, exitCode, summary);
         }
 
-        if (norm.Length <= 3 || norm.EndsWith(':'))
-            return false;
-
-        foreach (var suffix in AllowedRemnantSuffixes)
-        {
-            if (norm.EndsWith(suffix, StringComparison.OrdinalIgnoreCase))
-                return true;
-        }
-
-        return false;
+        var restart = exitCode == DeepSystemCleanerAndRepair.RestartNeededExitCode;
+        var tail = output.Count > 0 ? string.Join(" | ", output.TakeLast(6)) : UiText.Pick($"Çıkış kodu {exitCode}", $"Exit code {exitCode}");
+        return new(stepName, command, exitCode == 0 || restart, exitCode, tail, restart);
     }
 
     private static async Task<HealthRepairStepResult> RunPinnedStepAsync(
@@ -282,25 +180,21 @@ internal sealed class WindowsUpdateAndHealthRepairService
             }
         });
 
-        var tail = new Queue<string>(8);
-        var stdoutTask = PumpStreamAsync(process.StandardOutput, tail, progress, ct);
-        var stderrTask = PumpStreamAsync(process.StandardError, tail, progress, ct);
+        var output = new List<string>();
+        var stdoutTask = PumpStreamAsync(process.StandardOutput, output, progress, ct);
+        var stderrTask = PumpStreamAsync(process.StandardError, output, progress, ct);
 
         await Task.WhenAll(stdoutTask, stderrTask).ConfigureAwait(false);
         await process.WaitForExitAsync(ct).ConfigureAwait(false);
 
-        string summary;
-        lock (tail)
-        {
-            summary = tail.Count > 0 ? string.Join(" | ", tail) : UiText.Pick($"Çıkış kodu {process.ExitCode}", $"Exit code {process.ExitCode}");
-        }
-
-        return new HealthRepairStepResult(stepName, cmdDisplay, process.ExitCode == 0, process.ExitCode, summary);
+        var isSfc = Path.GetFileName(exePath).Equals("sfc.exe", StringComparison.OrdinalIgnoreCase);
+        lock (output)
+            return JudgeStep(stepName, cmdDisplay, isSfc, process.ExitCode, output);
     }
 
     private static async Task PumpStreamAsync(
         StreamReader reader,
-        Queue<string> tail,
+        List<string> sink,
         IProgress<string>? progress,
         CancellationToken ct)
     {
@@ -313,147 +207,8 @@ internal sealed class WindowsUpdateAndHealthRepairService
             if (cleaned.Length == 0) continue;
 
             progress?.Report(cleaned);
-            lock (tail)
-            {
-                if (tail.Count >= 6)
-                    tail.Dequeue();
-                tail.Enqueue(cleaned);
-            }
-        }
-    }
-
-    private static (long SizeBytes, int FileCount) MeasureDirectory(string rootDir, CancellationToken ct)
-    {
-        long size = 0;
-        var count = 0;
-        var stack = new Stack<string>();
-        stack.Push(rootDir);
-
-        while (stack.Count > 0)
-        {
-            ct.ThrowIfCancellationRequested();
-            var current = stack.Pop();
-            if (HasReparsePoint(current))
-                continue;
-
-            try
-            {
-                var di = new DirectoryInfo(current);
-                foreach (var sub in di.GetDirectories())
-                {
-                    if ((sub.Attributes & FileAttributes.ReparsePoint) == 0)
-                        stack.Push(sub.FullName);
-                }
-
-                foreach (var file in di.EnumerateFiles())
-                {
-                    try
-                    {
-                        size += file.Length;
-                        count++;
-                    }
-                    catch
-                    {
-                        // Ignore inaccessible file metadata.
-                    }
-                }
-            }
-            catch
-            {
-                // Ignore inaccessible subdirectories.
-            }
-        }
-
-        return (size, count);
-    }
-
-    private static (long FreedBytes, int DeletedFiles, int SkippedLocked) CleanDirectory(
-        string rootDir,
-        bool removeRootIfEmpty,
-        CancellationToken ct)
-    {
-        long freed = 0;
-        var deleted = 0;
-        var skipped = 0;
-
-        var stack = new Stack<string>();
-        var dirs = new List<string>();
-        stack.Push(rootDir);
-
-        while (stack.Count > 0)
-        {
-            ct.ThrowIfCancellationRequested();
-            var current = stack.Pop();
-            if (HasReparsePoint(current))
-                continue;
-
-            if (removeRootIfEmpty || !current.Equals(rootDir, StringComparison.OrdinalIgnoreCase))
-                dirs.Add(current);
-
-            try
-            {
-                var di = new DirectoryInfo(current);
-                foreach (var sub in di.GetDirectories())
-                {
-                    if ((sub.Attributes & FileAttributes.ReparsePoint) == 0)
-                        stack.Push(sub.FullName);
-                }
-
-                foreach (var file in di.EnumerateFiles())
-                {
-                    if ((file.Attributes & FileAttributes.ReparsePoint) != 0)
-                    {
-                        skipped++;
-                        continue;
-                    }
-
-                    try
-                    {
-                        var len = file.Length;
-                        if ((file.Attributes & FileAttributes.ReadOnly) != 0)
-                            file.Attributes &= ~FileAttributes.ReadOnly;
-
-                        file.Delete();
-                        freed += len;
-                        deleted++;
-                    }
-                    catch
-                    {
-                        skipped++;
-                    }
-                }
-            }
-            catch
-            {
-                skipped++;
-            }
-        }
-
-        for (var i = dirs.Count - 1; i >= 0; i--)
-        {
-            try
-            {
-                if (Directory.Exists(dirs[i]) && !Directory.EnumerateFileSystemEntries(dirs[i]).Any())
-                    Directory.Delete(dirs[i], recursive: false);
-            }
-            catch
-            {
-                // Keep non-empty or locked folders.
-            }
-        }
-
-        return (freed, deleted, skipped);
-    }
-
-    private static bool HasReparsePoint(string path)
-    {
-        try
-        {
-            return (File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0;
-        }
-        catch
-        {
-            return true;
+            lock (sink)
+                sink.Add(cleaned);
         }
     }
 }

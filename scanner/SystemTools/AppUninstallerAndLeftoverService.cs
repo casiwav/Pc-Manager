@@ -14,20 +14,77 @@ internal sealed record InstalledProgramEntry(
     string InstallLocation,
     string UninstallString,
     long EstimatedSizeKb,
-    bool PerUser = false);
+    bool PerUser = false)
+{
+    /// <summary>The program's own .exe, from the icon Windows shows for it.</summary>
+    public string MainExe { get; init; } = string.Empty;
+
+    /// <summary>Folders this entry points at; a folder another program points at is never offered.</summary>
+    public IReadOnlyList<string> Folders { get; init; } = [];
+
+    public bool Removed { get; init; }
+
+    public string VersionText => Removed ? UiText.Pick("Kaldırıldı", "Removed") : Version;
+}
 
 internal sealed record LeftoverItemEntry(
     string Path,
     string Name,
     string Scope,
-    long SizeBytes);
+    long SizeBytes)
+{
+    public LeftoverKind Kind { get; init; } = LeftoverKind.Folder;
+
+    /// <summary>The value, task, service or rule name; empty for files and keys.</summary>
+    public string Data { get; init; } = string.Empty;
+
+    /// <summary>The program a firewall rule names.</summary>
+    public string Target { get; init; } = string.Empty;
+}
+
+/// <summary>Where leftovers are looked for. Empty entries are skipped.</summary>
+internal sealed record LeftoverRoots(
+    string Roaming,
+    string Local,
+    string LocalLow,
+    string ProgramData,
+    IReadOnlyList<string> ProgramFiles,
+    IReadOnlyList<string> Shortcuts,
+    IReadOnlyList<string> Personal)
+{
+    private static string Folder(Environment.SpecialFolder folder) => Environment.GetFolderPath(folder);
+
+    internal static LeftoverRoots Windows()
+    {
+        var profile = Folder(Environment.SpecialFolder.UserProfile);
+        return new(
+            Folder(Environment.SpecialFolder.ApplicationData),
+            Folder(Environment.SpecialFolder.LocalApplicationData),
+            profile.Length == 0 ? string.Empty : Path.Combine(profile, "AppData", "LocalLow"),
+            Folder(Environment.SpecialFolder.CommonApplicationData),
+            [Folder(Environment.SpecialFolder.ProgramFiles), Folder(Environment.SpecialFolder.ProgramFilesX86)],
+            [
+                Folder(Environment.SpecialFolder.Programs), Folder(Environment.SpecialFolder.CommonPrograms),
+                Folder(Environment.SpecialFolder.DesktopDirectory), Folder(Environment.SpecialFolder.CommonDesktopDirectory)
+            ],
+            [
+                Folder(Environment.SpecialFolder.MyDocuments), Folder(Environment.SpecialFolder.DesktopDirectory),
+                Folder(Environment.SpecialFolder.MyPictures), Folder(Environment.SpecialFolder.MyMusic),
+                Folder(Environment.SpecialFolder.MyVideos), profile.Length == 0 ? string.Empty : Path.Combine(profile, "Downloads")
+            ]);
+    }
+}
 
 internal sealed record LeftoverCleanResult(
     int MovedCount,
     int FailedCount,
     long FreedBytes,
     IReadOnlyList<string> MovedPaths,
-    IReadOnlyList<string> Errors);
+    IReadOnlyList<string> Errors)
+{
+    /// <summary>Where copies of removed keys, tasks, services and rules were saved; empty when none were.</summary>
+    public string BackupFolder { get; init; } = string.Empty;
+}
 
 internal sealed record UninstallerLaunchResult(
     bool Success,
@@ -78,23 +135,63 @@ internal sealed partial class AppUninstallerAndLeftoverService
     };
 
     private readonly Func<IReadOnlyList<InstalledProgramEntry>> _installedPrograms;
-    private readonly string? _roamingAppDataOverride;
-    private readonly string? _localAppDataOverride;
-    private readonly string? _programDataOverride;
+    private readonly LeftoverRoots _roots;
+    private readonly ILeftoverSystem _system;
+    private readonly RemovedProgramStore _store;
     private readonly Func<string, FindingCleanResult> _recycleMover;
+    private readonly string _backupRoot;
 
+    /// <summary>With an overridden folder, nothing else of the real PC is read unless it is passed too.</summary>
     internal AppUninstallerAndLeftoverService(
         string? roamingAppDataOverride = null,
         string? localAppDataOverride = null,
         string? programDataOverride = null,
         Func<string, FindingCleanResult>? recycleMoverOverride = null,
-        Func<IReadOnlyList<InstalledProgramEntry>>? installedProgramsOverride = null)
+        Func<IReadOnlyList<InstalledProgramEntry>>? installedProgramsOverride = null,
+        LeftoverRoots? roots = null,
+        ILeftoverSystem? system = null,
+        RemovedProgramStore? store = null,
+        string? backupRootOverride = null)
     {
+        var isolated = roamingAppDataOverride is not null || localAppDataOverride is not null || programDataOverride is not null;
         _installedPrograms = installedProgramsOverride ?? ListInstalledPrograms;
-        _roamingAppDataOverride = roamingAppDataOverride;
-        _localAppDataOverride = localAppDataOverride;
-        _programDataOverride = programDataOverride;
+        _roots = roots ?? (isolated
+            ? new LeftoverRoots(roamingAppDataOverride ?? string.Empty, localAppDataOverride ?? string.Empty, string.Empty,
+                programDataOverride ?? string.Empty, [], [], [])
+            : LeftoverRoots.Windows());
+        _system = system ?? (isolated ? new NoLeftoverSystem() : new WindowsLeftoverSystem());
+        _store = store ?? new RemovedProgramStore();
         _recycleMover = recycleMoverOverride ?? FindingCleaner.MoveFindingToRecycleBin;
+        _backupRoot = backupRootOverride ?? Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "FOSHEPTIC", "leftover-backups");
+    }
+
+    /// <summary>The installed programs, followed by the ones removed since an earlier look.</summary>
+    internal IReadOnlyList<InstalledProgramEntry> ListInstalledAndRemoved()
+    {
+        var installed = _installedPrograms();
+        return
+        [
+            .. installed,
+            .. _store.Update(installed).Select(r => r.Program with { Removed = true })
+        ];
+    }
+
+    /// <summary>Waits for the uninstall entry to disappear; false when it is still there after the time limit.</summary>
+    internal async Task<bool> WaitUntilRemovedAsync(
+        InstalledProgramEntry app,
+        TimeSpan interval,
+        TimeSpan limit,
+        CancellationToken cancellationToken)
+    {
+        var until = DateTime.UtcNow + limit;
+        while (DateTime.UtcNow < until)
+        {
+            await Task.Delay(interval, cancellationToken).ConfigureAwait(false);
+            if (!await Task.Run(() => IsStillInstalled(app.DisplayName, app.InstallLocation), cancellationToken).ConfigureAwait(false))
+                return true;
+        }
+        return false;
     }
 
     internal IReadOnlyList<InstalledProgramEntry> ListInstalledPrograms()
@@ -139,14 +236,16 @@ internal sealed partial class AppUninstallerAndLeftoverService
                             if (!seen.Add(dedupKey))
                                 continue;
 
-                            results.Add(new InstalledProgramEntry(
-                                displayName,
-                                publisher,
-                                version,
-                                installLocation,
-                                uninstallString,
-                                sizeKb,
-                                PerUser: root == Registry.CurrentUser));
+                            results.Add(Describe(
+                                new InstalledProgramEntry(
+                                    displayName,
+                                    publisher,
+                                    version,
+                                    installLocation,
+                                    uninstallString,
+                                    sizeKb,
+                                    PerUser: root == Registry.CurrentUser),
+                                sub.GetValue("DisplayIcon")?.ToString()));
                         }
                         catch
                         {
@@ -205,6 +304,9 @@ internal sealed partial class AppUninstallerAndLeftoverService
             if (!Path.IsPathRooted(resolvedExe) || !File.Exists(resolvedExe))
                 return new UninstallerLaunchResult(false, UiText.Pick($"Kaldırma programı bulunamadı: '{resolvedExe}'.", $"Uninstaller executable not found: '{resolvedExe}'."));
 
+            if (Path.GetFileName(resolvedExe).Equals("msiexec.exe", StringComparison.OrdinalIgnoreCase))
+                arguments = RemoveInsteadOfRepair(arguments);
+
             var opened = UiText.Pick($"'{entry.DisplayName}' için kaldırma programı açıldı.", $"Launched uninstaller for '{entry.DisplayName}'.");
             if (RunsWithUserRights(entry, resolvedExe))
             {
@@ -233,7 +335,59 @@ internal sealed partial class AppUninstallerAndLeftoverService
         }
     }
 
-    internal IReadOnlyList<LeftoverItemEntry> ScanProgramLeftovers(string appName, string? installLocation = null)
+    /// <summary>"/I{GUID}" opens change-or-repair; "/X{GUID}" removes.</summary>
+    internal static string RemoveInsteadOfRepair(string arguments) => MsiInstallSwitchRegex().Replace(arguments, "/X", 1);
+
+    [GeneratedRegex(@"(?<![^\s])/I(?=\s*\{)", RegexOptions.IgnoreCase)]
+    private static partial Regex MsiInstallSwitchRegex();
+
+    /// <summary>Adds the program's .exe and folders; fills a missing install folder when one is plainly the program's own.</summary>
+    internal static InstalledProgramEntry Describe(InstalledProgramEntry entry, string? displayIcon)
+    {
+        var icon = (displayIcon ?? string.Empty).Trim();
+        var comma = icon.LastIndexOf(',');
+        if (comma > 0) icon = icon[..comma];
+        icon = icon.Trim().Trim('"');
+        var exe = icon.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) ? icon : string.Empty;
+
+        var uninstaller = SplitCommandLine(entry.UninstallString, File.Exists).FileName.Trim('"');
+        var pointed = new[] { exe, uninstaller }
+            .Select(p => Path.IsPathRooted(p) ? NormalizeDirectory(Path.GetDirectoryName(p)) : string.Empty)
+            .Where(p => p.Length > 0)
+            .ToList();
+
+        var location = entry.InstallLocation;
+        var product = NameKey(StripVersionSuffix(entry.DisplayName));
+        if (NormalizeDirectory(location).Length == 0)
+        {
+            location = pointed.FirstOrDefault(dir =>
+            {
+                var leaf = NameKey(Path.GetFileName(dir));
+                return leaf.Length >= 4 && !GenericLeafNames.Contains(leaf) && product.Contains(leaf, StringComparison.Ordinal);
+            }) ?? location;
+        }
+
+        var own = NormalizeDirectory(entry.InstallLocation);
+        return entry with
+        {
+            InstallLocation = location,
+            MainExe = exe,
+            Folders = own.Length > 0 ? [own, .. pointed] : pointed
+        };
+    }
+
+    /// <summary>Letters and digits only, so "OBS Studio" and "obs-studio" are the same name.</summary>
+    internal static string NameKey(string? name) =>
+        string.Concat((name ?? string.Empty).Where(char.IsLetterOrDigit)).ToLowerInvariant();
+
+    internal IReadOnlyList<LeftoverItemEntry> ScanProgramLeftovers(InstalledProgramEntry app) =>
+        ScanProgramLeftovers(app.DisplayName, app.InstallLocation, app.Publisher, app.MainExe);
+
+    internal IReadOnlyList<LeftoverItemEntry> ScanProgramLeftovers(
+        string appName,
+        string? installLocation = null,
+        string? publisher = null,
+        string? mainExe = null)
     {
         if (string.IsNullOrWhiteSpace(appName) || appName.Trim().Length < 3)
             return [];
@@ -242,35 +396,46 @@ internal sealed partial class AppUninstallerAndLeftoverService
         if (IsStillInstalled(appName, installLocation))
             return [];
 
-        var names = BuildMatchNames(appName, installLocation);
+        var names = BuildMatchNames(appName, installLocation, mainExe);
         if (names.Folders.Count == 0)
             return [];
 
-        var roaming = _roamingAppDataOverride ?? Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
-        var local = _localAppDataOverride ?? Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
-        var programData = _programDataOverride ?? Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData);
-
-        var roots = new (string Scope, string Dir)[]
-        {
-            ("AppData\\Roaming", roaming),
-            ("AppData\\Local", local),
-            ("ProgramData", programData)
-        };
+        var others = OtherPrograms(appName);
+        var publisherKey = PublisherKey(publisher);
+        // A folder named after the maker is shared with the maker's other programs.
+        if (publisherKey.Length > 0 && others.Publishers.Contains(publisherKey))
+            names.Folders.Remove(publisherKey);
+        names.Folders.ExceptWith(others.Names);
+        names.Products.ExceptWith(others.Names);
 
         var results = new List<LeftoverItemEntry>();
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        var otherInstalls = OtherInstallLocations(appName);
 
         void Add(string dir, string scope)
         {
             var folderName = Path.GetFileName(dir.TrimEnd('\\'));
             if (!IsSafeLeftoverCandidate(folderName, dir) ||
-                IsUsedByOtherProgram(dir, otherInstalls) ||
+                IsUsedByOtherProgram(dir, others.Folders) ||
                 !seen.Add(NormalizeDirectory(dir)))
                 return;
 
             results.Add(new LeftoverItemEntry(dir, folderName, scope, MeasureDirectorySize(dir)));
         }
+
+        var firstWord = appName.Trim().Contains(' ') ? NameKey(appName.Trim().Split(' ')[0]) : string.Empty;
+        bool HoldsProducts(string name) =>
+            VendorRootNames.Contains(name) ||
+            (publisherKey.Length > 0 && NameKey(name) == publisherKey) ||
+            (firstWord.Length >= 3 && NameKey(name) == firstWord);
+
+        var roots = new List<(string Scope, string Dir)>
+        {
+            ("AppData\\Roaming", _roots.Roaming),
+            ("AppData\\Local", _roots.Local),
+            ("AppData\\LocalLow", _roots.LocalLow),
+            ("ProgramData", _roots.ProgramData)
+        };
+        roots.AddRange(_roots.ProgramFiles.Select(dir => ("Program Files", dir)));
 
         foreach (var (scope, rootDir) in roots)
         {
@@ -282,16 +447,16 @@ internal sealed partial class AppUninstallerAndLeftoverService
                 foreach (var dir in Directory.EnumerateDirectories(rootDir))
                 {
                     var folderName = Path.GetFileName(dir);
-                    if (VendorRootNames.Contains(folderName))
+                    if (!VendorRootNames.Contains(folderName) && names.Folders.Contains(NameKey(folderName)))
+                    {
+                        Add(dir, scope);
+                    }
+                    else if (HoldsProducts(folderName))
                     {
                         // "Programs" is a per-user install root, not a vendor: the install folder name counts there too.
                         var wanted = folderName.Equals("Programs", StringComparison.OrdinalIgnoreCase) ? names.Folders : names.Products;
                         foreach (var child in FindVendorProducts(dir, folderName, wanted))
                             Add(child, scope);
-                    }
-                    else if (names.Folders.Contains(folderName))
-                    {
-                        Add(dir, scope);
                     }
                 }
             }
@@ -302,13 +467,145 @@ internal sealed partial class AppUninstallerAndLeftoverService
         }
 
         var location = NormalizeDirectory(installLocation);
-        if (location.Length > 0 && Directory.Exists(location))
+        var ownFolder = IsOwnInstallFolder(location, names.Folders) && !IsUsedByOtherProgram(location, others.Folders);
+        if (ownFolder && Directory.Exists(location))
             Add(location, "InstallLocation");
 
-        return results
+        // What points into the program's own folder belongs to it, wherever that reference is.
+        var removedFolders = results.Select(r => r.Path).ToList();
+        if (ownFolder) removedFolders.Add(location);
+        results = results
             .OrderByDescending(l => l.SizeBytes)
             .ThenBy(l => l.Name, StringComparer.OrdinalIgnoreCase)
             .ToList();
+        results.AddRange(FindShortcuts(removedFolders));
+        results.AddRange(FindRegistryKeys(names.Products, HoldsProducts));
+        results.AddRange(FindReferences(removedFolders));
+        return results;
+    }
+
+    /// <summary>
+    /// True when the folder can only be this program's: never a Windows, data or personal folder or one above them,
+    /// never a shared installer folder, and right below a drive only under the program's own name.
+    /// </summary>
+    private bool IsOwnInstallFolder(string location, HashSet<string> names)
+    {
+        if (location.Length <= 3 || !IsSafeLeftoverCandidate(Path.GetFileName(location), location))
+            return false;
+
+        if (FindingCleaner.IsUnderProtectedWindowsPath(location) ||
+            new[] { @"\Common Files\", @"\Package Cache", @"\InstallShield Installation Information" }
+                .Any(shared => location.Contains(shared, StringComparison.OrdinalIgnoreCase)))
+            return false;
+
+        var profile = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+        var real = LeftoverRoots.Windows();
+        var roots = new[] { _roots, real }
+            .SelectMany(r => new[] { r.Roaming, r.Local, r.LocalLow, r.ProgramData }.Concat(r.ProgramFiles).Concat(r.Personal))
+            .Append(profile)
+            .Append(Path.Combine(real.Local, "Programs"))
+            .Append(Path.GetTempPath())
+            .Select(NormalizeDirectory)
+            .Where(r => r.Length > 0);
+        // The folder itself is one of them, or one of them lies inside it.
+        if (roots.Any(r => IsSameOrInside(r, location)))
+            return false;
+
+        if (_roots.Personal.Concat(real.Personal).Select(NormalizeDirectory).Any(p => p.Length > 0 && IsSameOrInside(location, p)))
+            return false;
+
+        var parent = Path.GetDirectoryName(location);
+        return parent is not null && (Path.GetDirectoryName(parent) is not null || names.Contains(NameKey(Path.GetFileName(location))));
+    }
+
+    private static bool IsSameOrInside(string path, string folder) =>
+        path.Equals(folder, StringComparison.OrdinalIgnoreCase) || path.StartsWith(folder + "\\", StringComparison.OrdinalIgnoreCase);
+
+    private static bool PointsInto(string command, IReadOnlyList<string> folders)
+    {
+        var path = Environment.ExpandEnvironmentVariables(command.Trim()).TrimStart('"');
+        if (path.StartsWith(@"\??\", StringComparison.Ordinal)) path = path[4..];
+        return folders.Any(f => path.StartsWith(f.TrimEnd('\\') + "\\", StringComparison.OrdinalIgnoreCase));
+    }
+
+    private IEnumerable<LeftoverItemEntry> FindShortcuts(IReadOnlyList<string> folders)
+    {
+        if (folders.Count == 0) yield break;
+        var options = new EnumerationOptions { RecurseSubdirectories = true, IgnoreInaccessible = true };
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var root in _roots.Shortcuts.Where(Directory.Exists))
+        {
+            foreach (var link in Directory.EnumerateFiles(root, "*.lnk", options))
+            {
+                string? target;
+                long size;
+                try
+                {
+                    var bytes = File.ReadAllBytes(link);
+                    size = bytes.Length;
+                    target = LnkTargetParser.Parse(bytes).TargetPath;
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                    continue;
+                }
+
+                if (target is not null && PointsInto(target, folders) && seen.Add(link))
+                    yield return new LeftoverItemEntry(link, Path.GetFileName(link), UiText.Pick("Kısayol", "Shortcut"), size) { Kind = LeftoverKind.Shortcut };
+            }
+        }
+    }
+
+    private static readonly HashSet<string> SharedRegistryKeys = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "Microsoft", "Windows", "Classes", "Policies", "WOW6432Node", "RegisteredApplications", "Clients", "ODBC", "OEM",
+        "Khronos", "Fosheptic"
+    };
+
+    private IEnumerable<LeftoverItemEntry> FindRegistryKeys(HashSet<string> products, Func<string, bool> holdsProducts)
+    {
+        foreach (var root in new[] { @"HKCU\Software", @"HKLM\SOFTWARE", @"HKLM\SOFTWARE\WOW6432Node" })
+        {
+            foreach (var name in _system.KeyNames(root))
+            {
+                if (SharedRegistryKeys.Contains(name)) continue;
+                if (!VendorRootNames.Contains(name) && products.Contains(NameKey(name)))
+                    yield return RegistryKeyItem($@"{root}\{name}", name);
+                else if (holdsProducts(name))
+                {
+                    foreach (var child in _system.KeyNames($@"{root}\{name}"))
+                    {
+                        if (products.Contains(NameKey(child)) || products.Contains(NameKey($"{name} {child}")))
+                            yield return RegistryKeyItem($@"{root}\{name}\{child}", child);
+                    }
+                }
+            }
+        }
+    }
+
+    private static LeftoverItemEntry RegistryKeyItem(string key, string name) =>
+        new(key, name, UiText.Pick("Kayıt defteri", "Registry"), 0) { Kind = LeftoverKind.RegistryKey };
+
+    private IEnumerable<LeftoverItemEntry> FindReferences(IReadOnlyList<string> folders)
+    {
+        if (folders.Count == 0) yield break;
+
+        foreach (var run in _system.RunValues().Where(r => PointsInto(r.Command, folders)))
+            yield return new LeftoverItemEntry(run.Key, run.Name, UiText.Pick("Açılış kaydı", "Startup entry"), 0) { Kind = LeftoverKind.RunValue, Data = run.Name };
+
+        foreach (var task in _system.Tasks().Where(t => PointsInto(t.Command, folders)))
+            yield return new LeftoverItemEntry(task.Command, task.Name.TrimStart('\\'), UiText.Pick("Zamanlanmış görev", "Scheduled task"), 0) { Kind = LeftoverKind.Task, Data = task.Name };
+
+        foreach (var service in _system.Services().Where(s => PointsInto(s.Command, folders)))
+            yield return new LeftoverItemEntry(service.Command, service.Name, UiText.Pick("Hizmet", "Service"), 0) { Kind = LeftoverKind.Service, Data = service.Name };
+
+        foreach (var rule in _system.FirewallRules().Where(r => PointsInto(r.Command, folders)))
+            yield return new LeftoverItemEntry(rule.Command, rule.Name, UiText.Pick("Güvenlik duvarı kuralı", "Firewall rule"), 0)
+            {
+                Kind = LeftoverKind.FirewallRule,
+                Data = rule.Name,
+                Target = rule.Command
+            };
     }
 
     /// <summary>
@@ -379,6 +676,43 @@ internal sealed partial class AppUninstallerAndLeftoverService
         return new LeftoverCleanResult(moved, failed, freed, movedPaths, errors);
     }
 
+    /// <summary>Folders and shortcuts go to the Recycle Bin; everything else is saved to a file and then removed.</summary>
+    internal LeftoverCleanResult CleanLeftovers(IReadOnlyList<LeftoverItemEntry> items, string appName, string? installLocation = null)
+    {
+        ArgumentNullException.ThrowIfNull(items);
+        if (IsStillInstalled(appName, installLocation))
+            return new LeftoverCleanResult(0, items.Count, 0, [], [StillInstalledMessage(appName)]);
+
+        var files = items.Where(i => i.Kind is LeftoverKind.Folder or LeftoverKind.Shortcut).Select(i => i.Path).ToList();
+        var result = CleanLeftoversToRecycleBin(files, appName, installLocation);
+
+        var moved = result.MovedCount;
+        var failed = result.FailedCount;
+        var done = result.MovedPaths.ToList();
+        var errors = result.Errors.ToList();
+        var backup = Path.Combine(_backupRoot, DateTime.Now.ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture));
+        var others = items.Where(i => i.Kind is not (LeftoverKind.Folder or LeftoverKind.Shortcut)).ToList();
+        foreach (var item in others)
+        {
+            if (_system.Remove(item, backup) is { } problem)
+            {
+                failed++;
+                errors.Add(problem);
+            }
+            else
+            {
+                moved++;
+                done.Add(Identity(item));
+            }
+        }
+
+        return new LeftoverCleanResult(moved, failed, result.FreedBytes, done, errors) { BackupFolder = others.Count > 0 ? backup : string.Empty };
+    }
+
+    /// <summary>What <see cref="LeftoverCleanResult.MovedPaths"/> holds for an item that was removed.</summary>
+    internal static string Identity(LeftoverItemEntry item) =>
+        item.Kind is LeftoverKind.Folder or LeftoverKind.Shortcut ? Path.GetFullPath(item.Path) : $"{item.Kind}|{item.Path}|{item.Data}";
+
     internal static bool IsSafeLeftoverCandidate(string? folderName, string? fullPath)
     {
         if (string.IsNullOrWhiteSpace(folderName) || string.IsNullOrWhiteSpace(fullPath))
@@ -434,30 +768,54 @@ internal sealed partial class AppUninstallerAndLeftoverService
     private static partial Regex VersionFolderRegex();
 
     /// <summary>
-    /// Folders: exact folder names accepted directly under a data root.
-    /// Products: exact product names accepted one level inside a vendor root.
+    /// Folders: names (as <see cref="NameKey"/>) accepted directly under a data root.
+    /// Products: product names accepted one level inside a vendor folder and as registry keys.
     /// </summary>
-    private static (HashSet<string> Folders, HashSet<string> Products) BuildMatchNames(string appName, string? installLocation)
+    private static (HashSet<string> Folders, HashSet<string> Products) BuildMatchNames(string appName, string? installLocation, string? mainExe)
     {
-        var products = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var products = new HashSet<string>(StringComparer.Ordinal);
         foreach (var name in new[] { appName.Trim(), StripVersionSuffix(appName) })
         {
-            if (name.Length >= 3)
-                products.Add(name);
+            if (NameKey(name).Length >= 3)
+                products.Add(NameKey(name));
         }
 
-        var folders = new HashSet<string>(products, StringComparer.OrdinalIgnoreCase);
+        var folders = new HashSet<string>(products, StringComparer.Ordinal);
         var location = NormalizeDirectory(installLocation);
         if (location.Length > 0)
         {
             var leaf = Path.GetFileName(location);
             if (leaf.Length >= 3 && !GenericLeafNames.Contains(leaf) && !VersionFolderRegex().IsMatch(leaf))
-                folders.Add(leaf);
+                folders.Add(NameKey(leaf));
         }
 
-        folders.ExceptWith(VendorRootNames);
-        folders.ExceptWith(ProtectedLeftoverNames);
+        // "Code.exe" keeps its data in "Code"; words every program uses say nothing.
+        var exe = Path.GetFileNameWithoutExtension(mainExe ?? string.Empty);
+        if (NameKey(exe).Length >= 4 && !GenericExeNames.Contains(NameKey(exe)) && !GenericLeafNames.Contains(exe))
+            folders.Add(NameKey(exe));
+
+        folders.ExceptWith(VendorRootNames.Select(NameKey));
+        folders.ExceptWith(ProtectedLeftoverNames.Select(NameKey));
         return (folders, products);
+    }
+
+    private static readonly HashSet<string> GenericExeNames = new(StringComparer.Ordinal)
+    {
+        "update", "updater", "uninstall", "uninstaller", "unins000", "setup", "install", "installer", "launcher", "start",
+        "main", "host", "helper", "service", "agent", "client", "server", "gui", "player", "editor", "viewer", "console"
+    };
+
+    private static readonly string[] CompanyWords =
+        ["inc", "llc", "ltd", "limited", "corporation", "corp", "co", "gmbh", "company", "software", "technologies", "team", "ab", "sa", "sro"];
+
+    /// <summary>"Acme Software Inc." → "acme".</summary>
+    internal static string PublisherKey(string? publisher)
+    {
+        var words = (publisher ?? string.Empty).Split([' ', ',', '.'], StringSplitOptions.RemoveEmptyEntries).ToList();
+        while (words.Count > 1 && CompanyWords.Contains(words[^1], StringComparer.OrdinalIgnoreCase))
+            words.RemoveAt(words.Count - 1);
+        var key = NameKey(string.Concat(words));
+        return key.Length >= 3 ? key : string.Empty;
     }
 
     private static List<string> FindVendorProducts(string vendorDir, string vendor, HashSet<string> products)
@@ -475,9 +833,9 @@ internal sealed partial class AppUninstallerAndLeftoverService
                 if (VendorRootNames.Contains(name))
                     continue;
 
-                if (products.Contains(name) ||
-                    products.Contains($"{vendor} {name}") ||
-                    products.Contains($"{vendorWord} {name}"))
+                if (products.Contains(NameKey(name)) ||
+                    products.Contains(NameKey($"{vendor} {name}")) ||
+                    products.Contains(NameKey($"{vendorWord} {name}")))
                 {
                     matches.Add(child);
                 }
@@ -491,12 +849,21 @@ internal sealed partial class AppUninstallerAndLeftoverService
         return matches;
     }
 
-    private List<string> OtherInstallLocations(string appName) =>
-        _installedPrograms()
+    /// <summary>What the other installed programs call their own.</summary>
+    private (List<string> Folders, HashSet<string> Names, HashSet<string> Publishers) OtherPrograms(string appName)
+    {
+        var others = _installedPrograms()
             .Where(p => !p.DisplayName.Equals(appName.Trim(), StringComparison.OrdinalIgnoreCase))
-            .Select(p => NormalizeDirectory(p.InstallLocation))
+            .ToList();
+        var folders = others
+            .SelectMany(p => p.Folders.Prepend(p.InstallLocation))
+            .Select(NormalizeDirectory)
             .Where(p => p.Length > 0)
             .ToList();
+        var names = others.Select(p => NameKey(StripVersionSuffix(p.DisplayName))).ToHashSet(StringComparer.Ordinal);
+        var publishers = others.Select(p => PublisherKey(p.Publisher)).Where(p => p.Length > 0).ToHashSet(StringComparer.Ordinal);
+        return (folders, names, publishers);
+    }
 
     private static bool IsUsedByOtherProgram(string dir, List<string> otherInstalls)
     {
@@ -529,8 +896,8 @@ internal sealed partial class AppUninstallerAndLeftoverService
     {
         var list = string.Join(Environment.NewLine, paths);
         return UiText.Pick(
-            $"Aşağıdaki klasörler içindeki her şeyle birlikte Geri Dönüşüm Kutusu'na taşınacak:\n\n{list}\n\nBunlar ayarlarınızı ve kayıtlı verilerinizi içerebilir. Devam edilsin mi?",
-            $"The following folders, with everything inside, will be moved to the Recycle Bin:\n\n{list}\n\nThey may contain your settings and saved data. Continue?");
+            $"Aşağıdakiler kaldırılacak:\n\n{list}\n\nKlasörler ve kısayollar içindekilerle birlikte Geri Dönüşüm Kutusu'na taşınır. Kayıt defteri, görev, hizmet ve güvenlik duvarı girdileri yedeği alındıktan sonra silinir. Ayarlarınız ve kayıtlı verileriniz de içinde olabilir. Devam edilsin mi?",
+            $"The following will be removed:\n\n{list}\n\nFolders and shortcuts go to the Recycle Bin with everything inside. Registry, task, service and firewall entries are backed up and then deleted. Your settings and saved data may be among them. Continue?");
     }
 
     private static long MeasureDirectorySize(string dirPath) => FolderSize.Measure(dirPath).Bytes;

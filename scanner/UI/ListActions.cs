@@ -9,8 +9,8 @@ internal static class ListActions
 {
     internal static readonly IReadOnlyDictionary<string, string> TableOfButton = new Dictionary<string, string>(StringComparer.Ordinal)
     {
-        ["BtnSelectAllAppCaches"] = "AppCacheGrid",
-        ["BtnCleanAppCaches"] = "AppCacheGrid",
+        ["BtnSelectAllCaches"] = "CacheGrid",
+        ["BtnCleanCaches"] = "CacheGrid",
         ["BtnSelectAllOrphans"] = "OrphanGrid",
         ["BtnTrashOrphans"] = "OrphanGrid",
         ["BtnDefenderExclRemove"] = "DefenderExclusionsGrid",
@@ -24,12 +24,11 @@ internal static class ListActions
         ["BtnAcQuarantineRemnant"] = "AcRemnantsGrid",
         ["BtnAcRecycleRemnant"] = "AcRemnantsGrid",
         ["BtnAcRestoreRollback"] = "AcRollbackGrid",
-        ["BtnCleanUpdateRemnants"] = "UpdateRemnantsGrid",
-        ["BtnSelectAllUpdateRemnants"] = "UpdateRemnantsGrid",
         ["BtnStorageTrashDupes"] = "StorageDuplicatesGrid",
+        ["BtnStorageOpenLocation"] = "StorageLargeFilesGrid",
+        ["BtnStorageTrashLarge"] = "StorageLargeFilesGrid",
         ["BtnStorageSelectExtras"] = "StorageDuplicatesGrid",
         ["BtnStorageClearSelection"] = "StorageDuplicatesGrid",
-        ["BtnDeepCleanRun"] = "DeepCleanTargetsGrid",
         ["BtnApplySelectedDns"] = "DnsBenchmarkGrid",
         ["BtnGuardBlockSelected"] = "GuardResultsGrid",
         ["BtnFirewallUnblock"] = "FirewallRulesGrid",

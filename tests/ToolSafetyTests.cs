@@ -36,7 +36,7 @@ public sealed class ToolSafetyTests : IDisposable
 
     [Theory]
     [InlineData("StorageDuplicatesGrid")]
-    [InlineData("DeepCleanTargetsGrid")]
+    [InlineData("CacheGrid")]
     public void Checkbox_grids_are_editable_and_bind_both_ways(string gridName)
     {
         var folder = new DirectoryInfo(AppContext.BaseDirectory);
@@ -60,28 +60,10 @@ public sealed class ToolSafetyTests : IDisposable
     {
         Assert.False(new DuplicateFileRowVm().IsSelected);
 
-        var protectedRow = new DeepCleanTargetRowVm { CanSelect = false };
+        var source = new CleanSourcePreview(new("shader", CleanGroupKind.ShaderCache, "NVIDIA", @"C:\x\DXCache", TimeSpan.Zero), 10, 1, 0);
+        var protectedRow = new CacheRowVm(source, new(CleanGroupKind.ShaderCache, 10, 1, false, [source], []) { Protected = true });
         protectedRow.IsSelected = true;
         Assert.False(protectedRow.IsSelected);
-    }
-
-    [Fact]
-    public void Only_ticked_deep_clean_targets_are_cleaned()
-    {
-        var first = Dir("a", "D3DSCache");
-        var second = Dir("b", "D3DSCache");
-        var kept = Write(second, "keep.bin");
-        var removed = Write(first, "remove.bin");
-        var cleaner = new DeepSystemCleanerAndRepair(targetsOverride:
-        [
-            new DeepCleanTargetSpec("first", "First", "Cache", first, false),
-            new DeepCleanTargetSpec("second", "Second", "Cache", second, false)
-        ]);
-
-        cleaner.CleanTargets(["first"], protectGameShaderCaches: false, excludedEntries: []);
-
-        Assert.False(File.Exists(removed));
-        Assert.True(File.Exists(kept));
     }
 
     [Theory]
@@ -268,41 +250,6 @@ public sealed class ToolSafetyTests : IDisposable
         Assert.Equal(8u, made.SequenceNumber);
     }
 
-    [Fact]
-    public void Boost_removes_only_day_old_temp_files()
-    {
-        var temp = Dir("temp");
-        var shader = Dir("DXCache");
-        var dumps = Dir("CrashDumps");
-        var old = Write(temp, "old.tmp");
-        var fresh = Write(temp, "fresh.tmp");
-        var unpacked = Write(temp, "unpacked.tmp");
-        var dump = Write(temp, "app.dmp");
-        var shaderFile = Write(shader, "s.bin");
-        var crashFile = Write(dumps, "c.dmp");
-        var past = DateTime.UtcNow.AddDays(-3);
-        foreach (var file in new[] { old, dump, shaderFile, crashFile })
-        {
-            File.SetCreationTimeUtc(file, past);
-            File.SetLastWriteTimeUtc(file, past);
-        }
-        File.SetLastWriteTimeUtc(unpacked, past); // old write time, created just now
-
-        new PerformanceOptimizer(Path.Combine(_root, "b.json"), cacheTargetsOverride:
-        [
-            ("user-temp", "Temp", temp),
-            ("nvidia-dxcache", "NVIDIA DXCache", shader),
-            ("crash-dumps", "Crash Dumps", dumps)
-        ]).CleanCachesForBoost();
-
-        Assert.False(File.Exists(old));
-        Assert.True(File.Exists(fresh));
-        Assert.True(File.Exists(unpacked));
-        Assert.True(File.Exists(dump));
-        Assert.True(File.Exists(shaderFile));
-        Assert.True(File.Exists(crashFile));
-    }
-
     private sealed class MemoryRegistry : IPrivacyRegistryStore
     {
         public Dictionary<string, int> Values { get; } = [];
@@ -389,6 +336,10 @@ public sealed class ToolSafetyTests : IDisposable
             TaskChanges.Add((fullName, enabled));
             return true;
         }
+
+        public int PackagedState { get; private set; } = 2;
+        public IReadOnlyList<(string Key, int State)> ReadPackagedTasks() => [(@"Vendor.App_abc\Startup", PackagedState)];
+        public bool WritePackagedTask(string key, int state) { PackagedState = state; return true; }
     }
 
     [Fact]
@@ -403,6 +354,7 @@ public sealed class ToolSafetyTests : IDisposable
 
         Assert.Equal(5, fake.Approved.Count);
         Assert.Equal([(@"\Vendor\Updater", false)], fake.TaskChanges);
+        Assert.Equal(1, fake.PackagedState);
         Assert.All(StartupManager.ListEntries(fake).Where(e => e.Source != StartupSourceKind.LogonTask), e => Assert.False(e.Enabled));
         Assert.EndsWith(@"\StartupApproved\Run32", WindowsStartupSources.ApprovedSubKey(StartupSourceKind.MachineRun32));
         Assert.EndsWith(@"\StartupApproved\StartupFolder", WindowsStartupSources.ApprovedSubKey(StartupSourceKind.CommonFolder));
@@ -432,4 +384,38 @@ public sealed class ToolSafetyTests : IDisposable
         Assert.Equal("/q", task.Arguments);
         Assert.False(task.Enabled);
     }
+
+    [Fact]
+    public void Full_repair_does_not_call_an_unrepaired_sfc_run_a_success_and_3010_means_restart()
+    {
+        var sfc = WindowsUpdateAndHealthRepairService.JudgeStep("3/4 SFC", "sfc /scannow", isSfc: true, 0,
+            ["Verification 100% complete.", "Windows Resource Protection found corrupt files but was unable to fix some of them."]);
+        var dism = WindowsUpdateAndHealthRepairService.JudgeStep("2/4 DISM", "dism", isSfc: false, 3010, []);
+        Assert.False(sfc.Success);
+        Assert.True(dism.Success);
+        Assert.True(dism.RestartNeeded);
+
+        var result = WindowsUpdateAndHealthRepairService.SummarizePipeline([dism, sfc], ["2/4 DISM", "3/4 SFC", "4/4 CHKDSK"], cancelled: true);
+        Assert.False(result.Success);
+        Assert.Contains("unable to fix", result.SummaryMessage);
+        Assert.Contains("4/4 CHKDSK", result.SummaryMessage);
+    }
+
+    [Fact]
+    public async Task Full_repair_cancel_keeps_the_finished_steps_and_runs_no_more()
+    {
+        using var cts = new CancellationTokenSource();
+        var ran = 0;
+        var result = await new WindowsUpdateAndHealthRepairService().RunFullHealthRepairAsync(ct: cts.Token, stepRunner: (name, _, _, _, _) =>
+        {
+            ran++;
+            cts.Cancel(); // the runner is a fake: nothing is started on this machine
+            return Task.FromResult(new HealthRepairStepResult(name, "fake", true, 0, "ok"));
+        });
+
+        Assert.Equal(1, ran);
+        Assert.False(result.Success);
+        Assert.Single(result.Steps);
+    }
+
 }

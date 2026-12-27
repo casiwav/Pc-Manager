@@ -223,6 +223,80 @@ public sealed class DeepTweakEngineTests
         }
     }
 
+    [Fact]
+    public void Service_tweaks_stop_the_service_now_and_revert_brings_back_start_type_and_state()
+    {
+        var folder = Directory.CreateTempSubdirectory("fosheptic-tweak-");
+        try
+        {
+            var env = new FakeDeepTweakEnvironment();
+            const string diag = @"SYSTEM\CurrentControlSet\Services\DiagTrack";
+            const string remote = @"SYSTEM\CurrentControlSet\Services\RemoteRegistry";
+            env.Seed(true, diag, "Start", 2, RegistryValueKind.DWord);
+            env.Seed(true, remote, "Start", 4, RegistryValueKind.DWord);
+            const string push = @"SYSTEM\CurrentControlSet\Services\dmwappushservice";
+            env.Seed(true, push, "Start", 2, RegistryValueKind.DWord);
+            env.Seed(true, push, "DelayedAutostart", 1, RegistryValueKind.DWord);
+            env.Running.Add("DiagTrack");
+            var engine = new DeepTweakEngine(Path.Combine(folder.FullName, "t.json"), env);
+
+            Assert.True(engine.ApplyTweak("svc-telemetry-slim").Success);
+            Assert.Equal(4, env.ReadRegistry(true, diag, "Start").Value);
+            Assert.DoesNotContain("DiagTrack", env.Running);
+
+            Assert.True(engine.RevertTweak("svc-telemetry-slim").Success);
+            Assert.Equal(2, env.ReadRegistry(true, diag, "Start").Value);
+            Assert.Equal(4, env.ReadRegistry(true, remote, "Start").Value);
+            Assert.Equal(1, env.ReadRegistry(true, push, "DelayedAutostart").Value);
+            Assert.False(env.ReadRegistry(true, diag, "DelayedAutostart").Exists);
+            Assert.Contains("DiagTrack", env.Running);
+        }
+        finally
+        {
+            folder.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
+    public void A_revert_returns_the_users_latest_value_and_every_tweak_has_a_windows_default()
+    {
+        var folder = Directory.CreateTempSubdirectory("fosheptic-tweak-");
+        try
+        {
+            var env = new FakeDeepTweakEnvironment();
+            env.ActiveNics.Add(@"SYSTEM\CurrentControlSet\Services\Tcpip\Parameters\Interfaces\{11111111-2222-3333-4444-555555555555}");
+            env.Seed(true, @"SYSTEM\CurrentControlSet\Services\DiagTrack", "Start", 4, RegistryValueKind.DWord);
+            const string dwm = @"SOFTWARE\Microsoft\Windows\Dwm";
+            var engine = new DeepTweakEngine(Path.Combine(folder.FullName, "t.json"), env);
+
+            // Applied, changed back by something else, applied again: the revert must give the newer value.
+            env.Seed(true, dwm, "OverlayTestMode", 1, RegistryValueKind.DWord);
+            Assert.True(engine.ApplyTweak("gpu-mpo-off").Success);
+            env.Seed(true, dwm, "OverlayTestMode", 3, RegistryValueKind.DWord);
+            Assert.True(engine.ApplyTweak("gpu-mpo-off").Success);
+            Assert.True(engine.RevertTweak("gpu-mpo-off").Success);
+            Assert.Equal(3, env.ReadRegistry(true, dwm, "OverlayTestMode").Value);
+
+            // Already set before Fosheptic touched it: no backup of the tweaked value, revert goes to the default.
+            foreach (var id in new[] { "cpu-mmcss-games", "gpu-gamedvr-off", "gpu-hags-on", "net-nagle-off", "svc-telemetry-slim", "svc-bg-uwp-off", "visual-animations-slim" })
+            {
+                Assert.True(engine.ApplyTweak(id).Success, id);
+                File.Delete(engine.BackupPath);
+                var already = engine.ApplyTweak(id);
+                Assert.Equal(0, already.AppliedCount);
+                Assert.False(engine.HasBackup(), id);
+                Assert.True(engine.RevertTweak(id).Success, id);
+                Assert.False(engine.ReadAllStates().Single(s => s.Definition.Id == id).IsApplied, id);
+            }
+
+            Assert.True(env.LiveAnimation);
+        }
+        finally
+        {
+            folder.Delete(recursive: true);
+        }
+    }
+
     private sealed class FakeDeepTweakEnvironment : IDeepTweakEnvironment
     {
         private readonly Dictionary<(bool Lm, string Key, string Name), (object Val, RegistryValueKind Kind)> _reg = new();
@@ -315,6 +389,28 @@ public sealed class DeepTweakEngineTests
             return schemeGuid == ActiveScheme
                 ? WritePowerAcIndex(subgroupGuid, settingGuid, value)
                 : (true, $"AC index set to {value}");
+        }
+
+        public bool? LiveAnimation { get; private set; }
+        public void ApplyVisualEffectsLive(bool animateWindows) => LiveAnimation = animateWindows;
+
+        public HashSet<string> Running { get; } = new(StringComparer.OrdinalIgnoreCase);
+        public IServiceControl Services => new FakeServices(this);
+
+        private sealed class FakeServices(FakeDeepTweakEnvironment env) : IServiceControl
+        {
+            private static string Key(string name) => $@"SYSTEM\CurrentControlSet\Services\{name}";
+            public int? StartType(string name) => env.ReadRegistry(true, Key(name), "Start").Value as int?;
+            public bool? IsRunning(string name) => env.Running.Contains(name);
+            public (bool Ok, string Error) SetStart(string name, int start, bool? delayed = null)
+            {
+                // Like sc.exe: plain "auto" switches the delay off.
+                if (start == 2) env.Seed(true, Key(name), "DelayedAutostart", delayed == true ? 1 : 0, RegistryValueKind.DWord);
+                env.Seed(true, Key(name), "Start", start, RegistryValueKind.DWord);
+                return (true, "");
+            }
+            public (bool Ok, string Error) Stop(string name) { env.Running.Remove(name); return (true, ""); }
+            public (bool Ok, string Error) Start(string name) { env.Running.Add(name); return (true, ""); }
         }
 
         public bool ApplyMouseAccelerationLive(int threshold1, int threshold2, int speed)

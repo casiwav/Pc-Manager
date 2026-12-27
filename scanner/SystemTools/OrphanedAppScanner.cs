@@ -46,10 +46,6 @@ internal sealed class OrphanedAppScanner
         "INetCache",
         "INetCookies",
         "Application Data",
-        "Google",
-        "Mozilla",
-        "BraveSoftware",
-        "Discord",
         "NuGet",
         "pip",
         "npm-cache",
@@ -58,6 +54,7 @@ internal sealed class OrphanedAppScanner
         "Package Cache",
         "USOShared",
         "USOPrivate",
+        "SoftwareDistribution",
         "Identities",
         "VirtualStore",
         "System32",
@@ -79,6 +76,22 @@ internal sealed class OrphanedAppScanner
         "ssh"
     };
 
+    /// <summary>Folders a maker shares between its programs: looked into one level deep, never offered whole.</summary>
+    private static readonly HashSet<string> VendorFolders = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "Google", "Mozilla", "BraveSoftware", "Adobe", "JetBrains", "Electronic Arts", "EA", "Ubisoft", "Autodesk",
+        "Apple", "Apple Computer", "Valve"
+    };
+
+    /// <summary>Inside a maker's folder these serve several programs.</summary>
+    private static readonly HashSet<string> SharedChildNames = new(StringComparer.Ordinal)
+    {
+        "common", "commonfiles", "shared", "cache", "caches", "logs", "log", "crashreports", "crashpad", "crashes", "update",
+        "updates", "updater", "data", "userdata", "profiles", "settings", "config", "temp", "licensing", "license", "backup"
+    };
+
+    private readonly IReadOnlyCollection<string>? _removedOverride;
+    private readonly HashSet<string> _vendorDirs = new(StringComparer.OrdinalIgnoreCase);
     private readonly IReadOnlyList<(string RootCategory, string RootPath)>? _rootsOverride;
     private readonly IReadOnlyCollection<string>? _installedTokensOverride;
     private readonly TimeSpan _unusedFor;
@@ -92,8 +105,10 @@ internal sealed class OrphanedAppScanner
     internal OrphanedAppScanner(
         IReadOnlyList<(string RootCategory, string RootPath)>? rootsOverride = null,
         IReadOnlyCollection<string>? installedTokensOverride = null,
-        TimeSpan? unusedFor = null)
+        TimeSpan? unusedFor = null,
+        IReadOnlyCollection<string>? removedProgramsOverride = null)
     {
+        _removedOverride = removedProgramsOverride;
         _unusedFor = unusedFor ?? DefaultUnusedFor;
         _rootsOverride = rootsOverride;
         _installedTokensOverride = installedTokensOverride;
@@ -102,93 +117,62 @@ internal sealed class OrphanedAppScanner
     internal List<OrphanCandidate> ScanOrphans()
     {
         var roots = _rootsOverride ?? GetDefaultRoots();
-        var installedTokens = _installedTokensOverride is not null
-            ? BuildNormalizedTokenSet(_installedTokensOverride)
-            : ReadInstalledAppTokens();
+        var installed = _installedTokensOverride is not null
+            ? BuildInstalledNames(_installedTokensOverride)
+            : ReadInstalledNames();
+        // A program that was removed is known to be gone; its folders need not be old.
+        var removed = _removedOverride ?? (_rootsOverride is null ? ReadRemovedNames() : []);
 
-        return ScanRoots(roots, installedTokens, _unusedFor);
+        var results = ScanRoots(roots, installed, _unusedFor, removed);
+        _vendorDirs.Clear();
+        _vendorDirs.UnionWith(results.Select(r => Path.GetDirectoryName(r.Path)!)
+            .Where(parent => !roots.Any(r => parent.Equals(r.RootPath, StringComparison.OrdinalIgnoreCase))));
+        return results;
     }
 
     internal static List<OrphanCandidate> ScanRoots(
         IEnumerable<(string RootCategory, string RootPath)> roots,
-        HashSet<string> installedNormalizedTokens,
-        TimeSpan unusedFor)
+        InstalledNames installed,
+        TimeSpan unusedFor,
+        IReadOnlyCollection<string> removedPrograms)
     {
         var usedSince = DateTimeOffset.UtcNow - unusedFor;
+        var removed = removedPrograms.Select(AppUninstallerAndLeftoverService.NameKey).Where(k => k.Length >= 3).ToHashSet(StringComparer.Ordinal);
         var results = new List<OrphanCandidate>();
         var seenPaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
         foreach (var (category, rootPath) in roots)
         {
-            if (string.IsNullOrWhiteSpace(rootPath) || !Directory.Exists(rootPath))
+            if (string.IsNullOrWhiteSpace(rootPath))
                 continue;
 
-            IEnumerable<string> subdirs;
-            try
+            foreach (var dir in Folders(rootPath))
             {
-                subdirs = Directory.EnumerateDirectories(rootPath);
-            }
-            catch
-            {
-                continue;
-            }
+                var name = Path.GetFileName(dir);
+                if (!seenPaths.Add(dir) || IsProtectedFolderName(name))
+                    continue;
 
-            foreach (var dir in subdirs)
-            {
-                try
+                var isVendor = VendorFolders.Contains(name);
+                if (!isVendor && installed.HasProduct(name))
+                    continue;
+
+                if (isVendor || installed.HasMaker(name))
                 {
-                    if (!seenPaths.Add(dir))
-                        continue;
-
-                    var info = new DirectoryInfo(dir);
-                    if ((info.Attributes & FileAttributes.ReparsePoint) != 0)
-                        continue;
-
-                    var folderName = info.Name;
-                    if (IsProtectedFolderName(folderName))
-                        continue;
-
-                    if (MatchesInstalledToken(folderName, installedNormalizedTokens))
-                        continue;
-
-                    var (sizeBytes, fileCount, latestWriteUtc) = MeasureDirectoryStats(dir);
-                    if (fileCount == 0 && sizeBytes == 0)
+                    foreach (var child in Folders(dir))
                     {
-                        var lastWrite = info.LastWriteTimeUtc == DateTime.MinValue
-                            ? DateTimeOffset.UtcNow
-                            : new DateTimeOffset(DateTime.SpecifyKind(info.LastWriteTimeUtc, DateTimeKind.Utc));
-                        if (lastWrite > usedSince) continue;
-                        results.Add(new OrphanCandidate(
-                            dir,
-                            0,
-                            lastWrite,
-                            UiText.Pick($"{category} içinde boş klasör, kurulu bir programla eşleşmiyor", $"Empty folder in {category} with no matching installed application in Uninstall registry"))
-                        {
-                            FolderName = folderName,
-                            RootCategory = category
-                        });
-                        continue;
+                        var childName = Path.GetFileName(child);
+                        var both = $"{name} {childName}";
+                        if (IsProtectedFolderName(childName) ||
+                            SharedChildNames.Contains(AppUninstallerAndLeftoverService.NameKey(childName)) ||
+                            installed.HasProduct(childName) || installed.HasProduct(both))
+                            continue;
+                        Consider(child, childName, category, removed.Contains(AppUninstallerAndLeftoverService.NameKey(both)),
+                            UiText.Pick($"'{name}' üretici klasörünün içinde; aynı üreticinin kurulu programı bunu da kullanıyor olabilir", $"Inside the maker folder '{name}'; an installed program of the same maker may use it"));
                     }
-
-                    var modified = latestWriteUtc > DateTime.MinValue
-                        ? new DateTimeOffset(DateTime.SpecifyKind(latestWriteUtc, DateTimeKind.Utc))
-                        : new DateTimeOffset(DateTime.SpecifyKind(info.LastWriteTimeUtc, DateTimeKind.Utc));
-                    if (modified > usedSince) continue;
-
-                    results.Add(new OrphanCandidate(
-                        dir,
-                        sizeBytes,
-                        modified,
-                        UiText.Pick($"Kurulu bir programla eşleşmiyor ve uzun süredir değişmedi ({category})", $"Matches no installed program and has not changed for a long time ({category}, Uninstall keys)"))
-                    {
-                        FolderName = folderName,
-                        RootCategory = category
-                    });
+                    continue;
                 }
-                catch
-                {
-                    // Skip inaccessible directories.
-                }
+
+                Consider(dir, name, category, removed.Contains(AppUninstallerAndLeftoverService.NameKey(name)), note: null);
             }
         }
 
@@ -196,13 +180,67 @@ internal sealed class OrphanedAppScanner
             .OrderByDescending(o => o.SizeBytes)
             .ThenBy(o => o.FolderName, StringComparer.OrdinalIgnoreCase)
             .ToList();
+
+        void Consider(string dir, string folderName, string category, bool wasRemoved, string? note)
+        {
+            try
+            {
+                var info = new DirectoryInfo(dir);
+                if ((info.Attributes & FileAttributes.ReparsePoint) != 0)
+                    return;
+
+                var (sizeBytes, fileCount, latestWriteUtc) = MeasureDirectoryStats(dir);
+                var written = fileCount > 0 && latestWriteUtc > DateTime.MinValue ? latestWriteUtc : info.LastWriteTimeUtc;
+                var modified = written > DateTime.MinValue
+                    ? new DateTimeOffset(DateTime.SpecifyKind(written, DateTimeKind.Utc))
+                    : DateTimeOffset.UtcNow;
+                if (!wasRemoved && modified > usedSince)
+                    return;
+
+                var reason = wasRemoved
+                    ? UiText.Pick("Kaldırdığınız bir programın adını taşıyor", "Carries the name of a program you removed")
+                    : note ?? (fileCount == 0 && sizeBytes == 0
+                        ? UiText.Pick($"{category} içinde boş klasör, kurulu bir programla eşleşmiyor", $"Empty folder in {category} with no matching installed application in Uninstall registry")
+                        : UiText.Pick($"Kurulu bir programla eşleşmiyor ve uzun süredir değişmedi ({category})", $"Matches no installed program and has not changed for a long time ({category}, Uninstall keys)"));
+                results.Add(new OrphanCandidate(dir, sizeBytes, modified, reason) { FolderName = folderName, RootCategory = category });
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                // Skip inaccessible directories.
+            }
+        }
     }
+
+    private static IReadOnlyList<string> Folders(string path)
+    {
+        try
+        {
+            return Directory.Exists(path) && (File.GetAttributes(path) & FileAttributes.ReparsePoint) == 0
+                ? Directory.GetDirectories(path)
+                : [];
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return [];
+        }
+    }
+
+    private static List<string> ReadRemovedNames() =>
+        new RemovedProgramStore().Removed()
+            .SelectMany(r => new[]
+            {
+                AppUninstallerAndLeftoverService.StripVersionSuffix(r.Program.DisplayName),
+                Path.GetFileName(r.Program.InstallLocation.TrimEnd('\\'))
+            })
+            .ToList();
 
     internal OrphanDeleteResult SafeDeleteOrphan(string path)
     {
         var allowedRoots = (_rootsOverride ?? GetDefaultRoots())
             .Select(r => r.RootPath)
             .Where(p => !string.IsNullOrWhiteSpace(p))
+            // Items inside a maker's folder, as the last scan listed them.
+            .Concat(_vendorDirs)
             .ToList();
 
         return SafeDeleteOrphan(path, allowedRoots);
@@ -330,39 +368,63 @@ internal sealed class OrphanedAppScanner
         return new string(buf[..len]);
     }
 
-    internal static HashSet<string> BuildNormalizedTokenSet(IEnumerable<string> rawTokens)
+    /// <summary>
+    /// Whole names of what is installed. A folder also counts as installed when it is the first words of such a name
+    /// ("Zoom" for "Zoom Workplace") or the other way round. Parts in the middle of a name never count.
+    /// </summary>
+    internal sealed class InstalledNames
     {
-        var set = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var token in rawTokens)
+        private readonly Names _products = new();
+        private readonly Names _makers = new();
+
+        internal void AddProduct(string? raw) => _products.Add(raw);
+        internal void AddMaker(string? raw) => _makers.Add(raw);
+        internal bool HasProduct(string folder) => _products.Has(folder);
+        internal bool HasMaker(string folder) => _makers.Has(folder);
+
+        private sealed class Names
         {
-            AddTokenAndParts(token, set);
-        }
-        return set;
-    }
+            private readonly HashSet<string> _whole = new(StringComparer.Ordinal);
+            private readonly HashSet<string> _starts = new(StringComparer.Ordinal);
 
-    private static bool MatchesInstalledToken(string folderName, HashSet<string> installedTokens)
-    {
-        var normFolder = NormalizeToken(folderName);
-        if (normFolder.Length < 2)
-            return true;
-
-        if (installedTokens.Contains(normFolder))
-            return true;
-
-        if (normFolder.Length >= 4)
-        {
-            foreach (var tok in installedTokens)
+            internal void Add(string? raw)
             {
-                if (tok.Length >= 4 &&
-                    (tok.Contains(normFolder, StringComparison.Ordinal) ||
-                     normFolder.Contains(tok, StringComparison.Ordinal)))
+                var keys = Keys(raw);
+                if (keys.Count == 0) return;
+                _whole.Add(keys[^1]);
+                _starts.UnionWith(keys);
+            }
+
+            internal bool Has(string folder)
+            {
+                var keys = Keys(folder);
+                // Too short to tell anything apart: treated as in use.
+                return keys.Count == 0 || _starts.Contains(keys[^1]) || keys.Any(_whole.Contains);
+            }
+
+            /// <summary>"Zoom Workplace" → "zoom", "zoomworkplace"; the last one is the whole name.</summary>
+            private static List<string> Keys(string? raw)
+            {
+                var keys = new List<string>();
+                var joined = string.Empty;
+                foreach (var word in (raw ?? string.Empty).Split([' ', '-', '_', '.', '(', ')', '[', ']', ','], StringSplitOptions.RemoveEmptyEntries))
                 {
-                    return true;
+                    var key = AppUninstallerAndLeftoverService.NameKey(word);
+                    if (key.Length == 0) continue;
+                    joined += key;
+                    if (joined.Length >= 3) keys.Add(joined);
                 }
+                return keys;
             }
         }
+    }
 
-        return false;
+    internal static InstalledNames BuildInstalledNames(IEnumerable<string> products)
+    {
+        var names = new InstalledNames();
+        foreach (var product in products)
+            names.AddProduct(product);
+        return names;
     }
 
     private static IReadOnlyList<(string RootCategory, string RootPath)> GetDefaultRoots()
@@ -378,33 +440,40 @@ internal sealed class OrphanedAppScanner
         return list;
     }
 
-    private static HashSet<string> ReadInstalledAppTokens()
+    private static InstalledNames ReadInstalledNames()
     {
-        var tokens = new HashSet<string>(StringComparer.Ordinal);
+        var names = new InstalledNames();
         if (!OperatingSystem.IsWindows())
-            return tokens;
+            return names;
 
         const string uninstallPath = @"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall";
         const string wowUninstallPath = @"SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall";
 
-        ReadUninstallHive(Registry.LocalMachine, uninstallPath, tokens);
-        ReadUninstallHive(Registry.LocalMachine, wowUninstallPath, tokens);
-        ReadUninstallHive(Registry.CurrentUser, uninstallPath, tokens);
-        AddStoreApps(tokens);
-        AddGames(tokens);
+        ReadUninstallHive(Registry.LocalMachine, uninstallPath, names);
+        ReadUninstallHive(Registry.LocalMachine, wowUninstallPath, names);
+        ReadUninstallHive(Registry.CurrentUser, uninstallPath, names);
+        AddStoreApps(names);
+        AddGames(names);
+        AddShortcutTargets(names);
 
-        return tokens;
+        return names;
     }
 
     /// <summary>Store and MSIX apps, such as Claude or WhatsApp, are not in the uninstall list.</summary>
-    private static void AddStoreApps(HashSet<string> tokens)
+    private static void AddStoreApps(InstalledNames names)
     {
         try
         {
             using var packages = Registry.CurrentUser.OpenSubKey(
                 @"Software\Classes\Local Settings\Software\Microsoft\Windows\CurrentVersion\AppModel\Repository\Packages");
             foreach (var fullName in packages?.GetSubKeyNames() ?? [])
-                AddTokenAndParts(StoreAppName(fullName), tokens);
+            {
+                // "SpotifyAB.SpotifyMusic" is maker and program.
+                var parts = StoreAppName(fullName).Split('.');
+                names.AddProduct(StoreAppName(fullName));
+                names.AddProduct(parts[^1]);
+                if (parts.Length > 1) names.AddMaker(parts[0]);
+            }
         }
         catch (Exception ex) when (ex is System.Security.SecurityException or IOException or UnauthorizedAccessException)
         {
@@ -415,15 +484,15 @@ internal sealed class OrphanedAppScanner
     /// <summary>"Claude_1.2.0.0_x64__pzs8sxrjxfjjc" is the app "Claude".</summary>
     internal static string StoreAppName(string packageFullName) => packageFullName.Split('_')[0];
 
-    private static void AddGames(HashSet<string> tokens)
+    private static void AddGames(InstalledNames names)
     {
         foreach (var (_, folder) in CheatRemnantCleaner.DiscoverGameFolders())
         {
             try
             {
-                AddTokenAndParts(Path.GetFileName(folder), tokens);
+                names.AddProduct(Path.GetFileName(folder));
                 foreach (var game in Directory.EnumerateDirectories(folder))
-                    AddTokenAndParts(Path.GetFileName(game), tokens);
+                    names.AddProduct(Path.GetFileName(game));
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
@@ -432,7 +501,30 @@ internal sealed class OrphanedAppScanner
         }
     }
 
-    private static void ReadUninstallHive(RegistryKey hive, string subKeyPath, HashSet<string> tokens)
+    /// <summary>Portable programs are only known by their shortcuts.</summary>
+    private static void AddShortcutTargets(InstalledNames names)
+    {
+        var options = new EnumerationOptions { RecurseSubdirectories = true, IgnoreInaccessible = true };
+        foreach (var root in LeftoverRoots.Windows().Shortcuts.Where(Directory.Exists))
+        {
+            foreach (var link in Directory.EnumerateFiles(root, "*.lnk", options))
+            {
+                try
+                {
+                    var target = LnkTargetParser.Parse(File.ReadAllBytes(link)).TargetPath;
+                    if (target is null || !File.Exists(target)) continue;
+                    names.AddProduct(Path.GetFileNameWithoutExtension(link));
+                    AddProgramPath(target, names);
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                    // An unreadable shortcut.
+                }
+            }
+        }
+    }
+
+    private static void ReadUninstallHive(RegistryKey hive, string subKeyPath, InstalledNames names)
     {
         try
         {
@@ -441,17 +533,31 @@ internal sealed class OrphanedAppScanner
 
             foreach (var subName in root.GetSubKeyNames())
             {
-                AddTokenAndParts(subName, tokens);
+                names.AddProduct(subName);
                 try
                 {
                     using var appKey = root.OpenSubKey(subName);
                     if (appKey is null) continue;
 
-                    AddTokenAndParts(appKey.GetValue("DisplayName")?.ToString(), tokens);
-                    AddTokenAndParts(appKey.GetValue("Publisher")?.ToString(), tokens);
-                    AddPathSegments(appKey.GetValue("InstallLocation")?.ToString(), tokens);
-                    AddPathSegments(appKey.GetValue("UninstallString")?.ToString(), tokens);
-                    AddPathSegments(appKey.GetValue("DisplayIcon")?.ToString(), tokens);
+                    var displayName = appKey.GetValue("DisplayName")?.ToString();
+                    if (displayName is not null)
+                        names.AddProduct(AppUninstallerAndLeftoverService.StripVersionSuffix(displayName));
+                    var publisher = appKey.GetValue("Publisher")?.ToString();
+                    names.AddMaker(publisher);
+                    names.AddMaker(AppUninstallerAndLeftoverService.PublisherKey(publisher));
+
+                    var location = appKey.GetValue("InstallLocation")?.ToString()?.Trim().Trim('"').TrimEnd('\\');
+                    if (!string.IsNullOrEmpty(location))
+                    {
+                        names.AddProduct(Path.GetFileName(location));
+                        names.AddMaker(Path.GetFileName(Path.GetDirectoryName(location)));
+                    }
+                    foreach (var value in new[] { "UninstallString", "DisplayIcon" })
+                    {
+                        var command = appKey.GetValue(value)?.ToString();
+                        if (command is not null)
+                            AddProgramPath(AppUninstallerAndLeftoverService.SplitCommandLine(command).FileName, names);
+                    }
                 }
                 catch
                 {
@@ -465,32 +571,13 @@ internal sealed class OrphanedAppScanner
         }
     }
 
-    private static void AddTokenAndParts(string? raw, HashSet<string> tokens)
+    private static void AddProgramPath(string path, InstalledNames names)
     {
-        if (string.IsNullOrWhiteSpace(raw)) return;
-        var full = NormalizeToken(raw);
-        if (full.Length >= 3)
-            tokens.Add(full);
-
-        foreach (var part in raw.Split([' ', '-', '_', '.', '(', ')', '[', ']', '/', '\\', ','], StringSplitOptions.RemoveEmptyEntries))
-        {
-            var norm = NormalizeToken(part);
-            if (norm.Length >= 3)
-                tokens.Add(norm);
-        }
-    }
-
-    private static void AddPathSegments(string? rawPath, HashSet<string> tokens)
-    {
-        if (string.IsNullOrWhiteSpace(rawPath)) return;
-        var cleaned = rawPath.Trim().Trim('"');
-        foreach (var seg in cleaned.Split(['\\', '/'], StringSplitOptions.RemoveEmptyEntries))
-        {
-            if (seg.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
-                AddTokenAndParts(Path.GetFileNameWithoutExtension(seg), tokens);
-            else if (seg.Length >= 3 && !seg.Contains(':'))
-                AddTokenAndParts(seg, tokens);
-        }
+        var comma = path.LastIndexOf(',');
+        var clean = (comma > 0 ? path[..comma] : path).Trim().Trim('"');
+        if (clean.Length == 0 || clean.Any(char.IsControl)) return;
+        names.AddProduct(Path.GetFileNameWithoutExtension(clean));
+        names.AddProduct(Path.GetFileName(Path.GetDirectoryName(clean)));
     }
 
     private static (long Bytes, int FileCount, DateTime LatestWriteUtc) MeasureDirectoryStats(string dir)

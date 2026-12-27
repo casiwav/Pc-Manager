@@ -7,6 +7,11 @@ using Fosheptic.Wire;
 
 namespace Fosheptic.Tests;
 
+/// <summary>These tests watch work that runs side by side, so other tests must not take the threads meanwhile.</summary>
+[CollectionDefinition(nameof(RunsAlone), DisableParallelization = true)]
+public sealed class RunsAlone;
+
+[Collection(nameof(RunsAlone))]
 public sealed class ScanEngineFixesTests : IDisposable
 {
     private readonly string _temp = Directory.CreateTempSubdirectory("FoshepticEngine").FullName;

@@ -14,6 +14,10 @@ internal sealed record LockingProcessEntry(
     string AppType,
     bool IsProtectedSystemProcess);
 
+/// <param name="Problem">Why the search could not be done; null when it was, even with nothing found.</param>
+/// <param name="Note">What the search did not cover.</param>
+internal sealed record LockSearchResult(IReadOnlyList<LockingProcessEntry> Processes, string? Problem = null, string? Note = null);
+
 internal sealed record ProcessTerminateResult(
     bool Success,
     int Pid,
@@ -27,7 +31,7 @@ internal sealed record WingetUpgradeEntry(
     string Source);
 
 /// <param name="Problem">Why the list could not be read; null when the list is complete, even if it is empty.</param>
-internal sealed record WingetCheckResult(IReadOnlyList<WingetUpgradeEntry> Apps, string? Problem);
+internal sealed record WingetCheckResult(IReadOnlyList<WingetUpgradeEntry> Apps, string? Problem, int UnreadTables = 0);
 
 internal sealed record WingetUpgradeResult(
     bool Success,
@@ -41,6 +45,7 @@ internal sealed class FileUnlockerAndWingetService
     private const int ErrorMoreData = 234;
     private const int CchRmMaxAppName = 255;
     private const int CchRmMaxSvcName = 63;
+    internal const int MaxFolderFiles = 2000;
 
     private static readonly HashSet<string> ProtectedProcessNames = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -68,41 +73,50 @@ internal sealed class FileUnlockerAndWingetService
         return ProtectedProcessNames.Contains(trimmed);
     }
 
-    internal IReadOnlyList<LockingProcessEntry> FindLockingProcesses(string filePath)
-    {
-        if (string.IsNullOrWhiteSpace(filePath) || !OperatingSystem.IsWindows())
-            return [];
+    internal IReadOnlyList<LockingProcessEntry> FindLockingProcesses(string path) => FindLocks(path).Processes;
 
-        var fullPath = Path.GetFullPath(filePath.Trim());
-        if (!File.Exists(fullPath))
-            return [];
+    /// <summary>For a folder, the programs holding any of the files inside it.</summary>
+    internal LockSearchResult FindLocks(string path)
+    {
+        if (string.IsNullOrWhiteSpace(path) || !OperatingSystem.IsWindows())
+            return new([]);
+
+        var fullPath = Path.GetFullPath(path.Trim());
+        var (files, note) = FilesToCheck(fullPath);
+        if (files.Length == 0)
+        {
+            return new([], Directory.Exists(fullPath)
+                ? UiText.Pick("Klasörde okunabilen dosya yok. Klasörün kendisini açık tutan program bulunamaz.", "The folder has no readable files. A program holding the folder itself cannot be found.")
+                : UiText.Pick("Bu yolda bir dosya yok.", "There is no file at this path."));
+        }
 
         var sessionKey = Guid.NewGuid().ToString("N");
         var res = RmStartSession(out var handle, 0, sessionKey);
         if (res != 0)
-            return [];
+            return new([], SearchFailed(res));
 
         try
         {
-            var resources = new[] { fullPath };
-            res = RmRegisterResources(handle, (uint)resources.Length, resources, 0, null, 0, null);
+            res = RmRegisterResources(handle, (uint)files.Length, files, 0, null, 0, null);
             if (res != 0)
-                return [];
+                return new([], SearchFailed(res));
 
             uint pnProcInfoNeeded = 0;
             uint pnProcInfo = 0;
             uint lpdwRebootReasons = RmRebootReasonNone;
 
             res = RmGetList(handle, out pnProcInfoNeeded, ref pnProcInfo, null, out lpdwRebootReasons);
-            if (res != ErrorMoreData || pnProcInfoNeeded == 0)
-                return [];
+            if (res == 0 || (res == ErrorMoreData && pnProcInfoNeeded == 0))
+                return new([], null, note);
+            if (res != ErrorMoreData)
+                return new([], SearchFailed(res));
 
             var processInfo = new RM_PROCESS_INFO[pnProcInfoNeeded];
             pnProcInfo = pnProcInfoNeeded;
 
             res = RmGetList(handle, out pnProcInfoNeeded, ref pnProcInfo, processInfo, out lpdwRebootReasons);
             if (res != 0)
-                return [];
+                return new([], SearchFailed(res));
 
             var results = new List<LockingProcessEntry>((int)pnProcInfo);
             var seenPids = new HashSet<int>();
@@ -145,12 +159,28 @@ internal sealed class FileUnlockerAndWingetService
                 results.Add(new LockingProcessEntry(pid, name, appType, isProtected));
             }
 
-            return results;
+            return new(results, null, note);
         }
         finally
         {
             _ = RmEndSession(handle);
         }
+    }
+
+    private static string SearchFailed(int code) => UiText.Pick(
+        $"Windows kilitleri okuyamadı (hata {code}).", $"Windows could not read the locks (error {code}).");
+
+    internal static (string[] Files, string? Note) FilesToCheck(string path)
+    {
+        if (File.Exists(path)) return ([path], null);
+        if (!Directory.Exists(path)) return ([], null);
+
+        var options = new EnumerationOptions { RecurseSubdirectories = true, IgnoreInaccessible = true, AttributesToSkip = FileAttributes.ReparsePoint };
+        var files = Directory.EnumerateFiles(path, "*", options).Take(MaxFolderFiles + 1).ToArray();
+        var note = files.Length > MaxFolderFiles
+            ? UiText.Pick($"Yalnızca ilk {MaxFolderFiles} dosya kontrol edildi.", $"Only the first {MaxFolderFiles} files were checked.")
+            : UiText.Pick("Klasörün kendisini açık tutan program (örneğin içinde açık bir komut penceresi) bulunamaz.", "A program holding the folder itself (for example a command window open in it) cannot be found.");
+        return (files.Length > MaxFolderFiles ? files[..MaxFolderFiles] : files, note);
     }
 
     internal ProcessTerminateResult TerminateLockingProcess(int pid)
@@ -174,7 +204,8 @@ internal sealed class FileUnlockerAndWingetService
             }
 
             proc.Kill(entireProcessTree: false);
-            proc.WaitForExit(3000);
+            if (!proc.WaitForExit(3000))
+                return new ProcessTerminateResult(false, pid, UiText.Pick($"'{procName}' (PID {pid}) kapatma isteğine rağmen hâlâ çalışıyor.", $"'{procName}' (PID {pid}) is still running although it was told to end."));
             return new ProcessTerminateResult(true, pid, UiText.Pick($"Dosyayı kilitleyen '{procName}' kapatıldı (PID {pid}).", $"Terminated locking process '{procName}' (PID {pid})."));
         }
         catch (ArgumentException)
@@ -193,7 +224,7 @@ internal sealed class FileUnlockerAndWingetService
             return new([], "Winget is supported on Windows only.");
 
         var (exitCode, stdout, stderr) = await RunWingetAsync(
-            ["upgrade", "--accept-source-agreements", "--disable-interactivity"],
+            ["upgrade", "--include-unknown", "--accept-source-agreements", "--disable-interactivity"],
             cancellationToken).ConfigureAwait(false);
         return ReadCheck(exitCode, stdout, stderr);
     }
@@ -201,10 +232,13 @@ internal sealed class FileUnlockerAndWingetService
     /// <summary>A table counts even when winget also reports a source it could not reach.</summary>
     internal static WingetCheckResult ReadCheck(int exitCode, string stdout, string stderr)
     {
-        var apps = ParseWingetUpgradeOutput(stdout);
-        return apps.Count > 0 || exitCode is 0 or NoPackagesFound or NoApplicableUpdate
-            ? new(apps, null)
-            : new([], ExplainFailure(exitCode, stdout, stderr));
+        var apps = ParseWingetUpgradeOutput(stdout, out var unread);
+        if (apps.Count > 0)
+            return new(apps, null, unread);
+        if (exitCode is not (0 or NoPackagesFound or NoApplicableUpdate))
+            return new([], ExplainFailure(exitCode, stdout, stderr));
+        // A table that is there but was not understood is not the same as no updates.
+        return new([], unread == 0 ? null : UiText.Pick("winget'in listesi okunamadı.", "The list winget printed could not be read."), unread);
     }
 
     internal async Task<WingetUpgradeResult> UpgradeAppAsync(string appId, CancellationToken cancellationToken = default)
@@ -233,7 +267,7 @@ internal sealed class FileUnlockerAndWingetService
     /// </summary>
     internal static string[] UpgradeArguments(string id)
     {
-        string[] rest = ["--silent", "--accept-package-agreements", "--accept-source-agreements", "--disable-interactivity"];
+        string[] rest = ["--include-unknown", "--silent", "--accept-package-agreements", "--accept-source-agreements", "--disable-interactivity"];
         return id.EndsWith('…')
             ? ["upgrade", "--id", id.TrimEnd('…'), .. rest]
             : ["upgrade", "--id", id, "--exact", .. rest];
@@ -269,12 +303,17 @@ internal sealed class FileUnlockerAndWingetService
     }
 
     /// <summary>
-    /// Parses the table of `winget upgrade`. Column titles and footer are translated, so nothing here
-    /// depends on words: the header is the line above the dashed separator, and each column starts
-    /// where a title starts (measured in console cells, the unit winget pads with).
+    /// Parses the tables of `winget upgrade`; the second one holds the programs that are only updated by name.
+    /// Column titles and footers are translated, so nothing here depends on words: a header is the line above a
+    /// dashed separator, and each column starts where a title starts (measured in console cells, the unit winget
+    /// pads with).
     /// </summary>
-    internal static IReadOnlyList<WingetUpgradeEntry> ParseWingetUpgradeOutput(string? output)
+    internal static IReadOnlyList<WingetUpgradeEntry> ParseWingetUpgradeOutput(string? output) =>
+        ParseWingetUpgradeOutput(output, out _);
+
+    internal static IReadOnlyList<WingetUpgradeEntry> ParseWingetUpgradeOutput(string? output, out int unreadTables)
     {
+        unreadTables = 0;
         if (string.IsNullOrWhiteSpace(output))
             return [];
 
@@ -284,10 +323,22 @@ internal sealed class FileUnlockerAndWingetService
             .Replace('\r', '\n')
             .Split('\n');
 
-        var separatorIdx = Array.FindIndex(lines, 1, static l => IsSeparatorLine(l));
-        if (separatorIdx < 1)
-            return [];
+        var results = new List<WingetUpgradeEntry>();
+        for (var i = 1; i < lines.Length; i++)
+        {
+            if (!IsSeparatorLine(lines[i]))
+                continue;
+            var before = results.Count;
+            ReadTable(lines, i, results);
+            if (results.Count == before)
+                unreadTables++;
+        }
 
+        return results.DistinctBy(r => r.Id, StringComparer.OrdinalIgnoreCase).ToList();
+    }
+
+    private static void ReadTable(string[] lines, int separatorIdx, List<WingetUpgradeEntry> results)
+    {
         var header = ToCells(lines[separatorIdx - 1].TrimStart(' ', '\t', '\b', '-', '\\', '|', '/', '█', '▒'));
         var starts = new List<int>(5);
         for (var c = 0; c < header.Count; c++)
@@ -298,20 +349,19 @@ internal sealed class FileUnlockerAndWingetService
 
         // Name, Id, Version, Available and (unless a single source was requested) Source.
         if (starts.Count is < 4 or > 5)
-            return [];
+            return;
 
         var idCol = starts[1];
         var verCol = starts[2];
         var availCol = starts[3];
         var srcCol = starts.Count == 5 ? starts[4] : -1;
 
-        var results = new List<WingetUpgradeEntry>();
         for (var i = separatorIdx + 1; i < lines.Length; i++)
         {
             if (string.IsNullOrWhiteSpace(lines[i]))
                 continue;
 
-            // The first line that does not fit the columns is the footer; later tables are not read.
+            // The first line that does not fit the columns is the footer.
             var cells = ToCells(lines[i]);
             if (cells.Count <= availCol ||
                 cells[idCol - 1] != " " || cells[verCol - 1] != " " || cells[availCol - 1] != " " ||
@@ -335,7 +385,6 @@ internal sealed class FileUnlockerAndWingetService
             results.Add(new WingetUpgradeEntry(name, id, current, available, source));
         }
 
-        return results;
     }
 
     private static bool IsSeparatorLine(string line)

@@ -48,7 +48,8 @@ public sealed record PreFormatBackupResult(
     string BackupFolder,
     IReadOnlyList<string> ExportedFiles,
     int InstalledProgramCount,
-    string Summary);
+    string Summary,
+    int DriverCount = 0);
 
 public sealed class BootAndDiskBenchmarkService
 {
@@ -61,8 +62,16 @@ public sealed class BootAndDiskBenchmarkService
 
     private readonly string _settingsFilePath;
 
-    public BootAndDiskBenchmarkService(string? settingsFilePathOverride = null)
+    private const int NoDrivers = 259; // ERROR_NO_MORE_ITEMS
+    private const int RestartNeeded = 3010;
+
+    private readonly Func<string, IProgress<string>?, Task<(int Code, string Output)>> _exportDrivers;
+
+    public BootAndDiskBenchmarkService(
+        string? settingsFilePathOverride = null,
+        Func<string, IProgress<string>?, Task<(int Code, string Output)>>? exportDrivers = null)
     {
+        _exportDrivers = exportDrivers ?? ExportDriversAsync;
         _settingsFilePath = string.IsNullOrWhiteSpace(settingsFilePathOverride)
             ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "FOSHEPTIC", "settings.json")
             : settingsFilePathOverride;
@@ -96,7 +105,7 @@ public sealed class BootAndDiskBenchmarkService
                 ReverseDirection = true
             };
             using var reader101 = new EventLogReader(query101);
-            for (var i = 0; i < 15; i++)
+            for (var i = 0; i < 100; i++)
             {
                 using var evt = reader101.ReadEvent();
                 if (evt is null) break;
@@ -117,6 +126,8 @@ public sealed class BootAndDiskBenchmarkService
 
         return ParseBootEventXmls(event100Xmls, event101Xmls);
     }
+
+    private static readonly TimeSpan SameBoot = TimeSpan.FromMinutes(10);
 
     public static BootPerformanceReport ParseBootEventXmls(
         IEnumerable<string> event100Xmls,
@@ -174,8 +185,12 @@ public sealed class BootAndDiskBenchmarkService
             }
         }
 
+        // Event 101 is written together with the boot it belongs to; older boots are not what slows the PC now.
+        var newest = lastBootTime ?? slowApps.Max(a => a.RecordedAtUtc);
         var orderedSlowApps = slowApps
+            .Where(a => newest is null || a.RecordedAtUtc is null || (newest.Value - a.RecordedAtUtc.Value).Duration() <= SameBoot)
             .OrderByDescending(a => a.DegradationTimeMs)
+            .DistinctBy(a => a.Name, StringComparer.OrdinalIgnoreCase)
             .ToList();
 
         if (!bootDuration.HasValue && orderedSlowApps.Count == 0)
@@ -296,7 +311,7 @@ public sealed class BootAndDiskBenchmarkService
         }
     }
 
-    public async Task<PreFormatBackupResult> ExportPreFormatBackupAsync(string outputDir)
+    public async Task<PreFormatBackupResult> ExportPreFormatBackupAsync(string outputDir, IProgress<string>? progress = null)
     {
         if (string.IsNullOrWhiteSpace(outputDir))
             return new PreFormatBackupResult(false, string.Empty, [], 0, UiText.Pick("Hedef klasör seçilmedi.", "Output directory cannot be empty."));
@@ -350,16 +365,69 @@ public sealed class BootAndDiskBenchmarkService
             await File.WriteAllTextAsync(networkPath, netSummary).ConfigureAwait(false);
             exportedFiles.Add(networkPath);
 
-            return new PreFormatBackupResult(
-                Success: true,
-                BackupFolder: backupFolder,
-                ExportedFiles: exportedFiles,
-                InstalledProgramCount: programs.Count,
-                Summary: UiText.Pick($"{exportedFiles.Count} yedek dosyası yazıldı ({programs.Count} kurulu program): {backupFolder}.", $"Exported {exportedFiles.Count} backup file(s) ({programs.Count} installed programs) to {backupFolder}."));
+            // 5. The driver packages themselves, so that they can be installed again after the format.
+            var driverFolder = Path.Combine(backupFolder, "drivers");
+            Directory.CreateDirectory(driverFolder);
+            progress?.Report(UiText.Pick("Sürücüler kopyalanıyor...", "Copying drivers..."));
+            var (code, output) = await _exportDrivers(driverFolder, progress).ConfigureAwait(false);
+            var drivers = Directory.EnumerateFiles(driverFolder, "*.inf", SearchOption.AllDirectories).Count();
+            var driversOk = code is 0 or RestartNeeded || (code == NoDrivers && drivers == 0);
+
+            var summary = UiText.Pick(
+                $"Yedek yazıldı: {backupFolder}. {programs.Count} kurulu programın listesi ve ağ ayarları kaydedildi.",
+                $"Backup written to {backupFolder}. The list of {programs.Count} installed programs and the network settings were saved.");
+            summary += " " + (driversOk
+                ? UiText.Pick($"{drivers} sürücü paketi 'drivers' klasörüne kopyalandı.", $"{drivers} driver packages were copied to the 'drivers' folder.")
+                : UiText.Pick($"Sürücüler tam kopyalanamadı ({drivers} paket kopyalandı): {LastLine(output, code)}", $"Not all drivers could be copied ({drivers} packages copied): {LastLine(output, code)}"));
+            summary += " " + UiText.Pick("Kişisel dosyalarınız (belgeler, fotoğraflar, oyun kayıtları) ve programların kendisi bu yedekte yok.", "Your personal files (documents, photos, game saves) and the programs themselves are not in this backup.");
+            if (string.Equals(Path.GetPathRoot(Path.GetFullPath(backupFolder)), Path.GetPathRoot(Environment.SystemDirectory), StringComparison.OrdinalIgnoreCase))
+                summary += " " + UiText.Pick("Bu klasör Windows sürücüsünde: format atmadan önce başka bir diske kopyalayın.", "This folder is on the Windows drive: copy it to another disk before you format.");
+
+            return new PreFormatBackupResult(driversOk, backupFolder, exportedFiles, programs.Count, summary, drivers);
         }
         catch (Exception ex)
         {
             return new PreFormatBackupResult(false, backupFolder, exportedFiles, 0, UiText.Pick($"Yedek alınamadı: {ex.Message}", $"Pre-format backup failed: {ex.Message}"));
+        }
+    }
+
+    private static string LastLine(string output, int code) =>
+        output.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).LastOrDefault()
+        ?? UiText.Pick($"pnputil {code} koduyla bitti.", $"pnputil ended with code {code}.");
+
+    // No time limit: copying every driver package can take minutes.
+    private static async Task<(int Code, string Output)> ExportDriversAsync(string folder, IProgress<string>? progress)
+    {
+        var psi = new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "pnputil.exe"))
+        {
+            UseShellExecute = false,
+            CreateNoWindow = true,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            StandardOutputEncoding = ToolOutput.Oem,
+            StandardErrorEncoding = ToolOutput.Oem,
+            WorkingDirectory = Environment.SystemDirectory
+        };
+        foreach (var arg in new[] { "/export-driver", "*", folder }) psi.ArgumentList.Add(arg);
+
+        try
+        {
+            using var process = Process.Start(psi);
+            if (process is null) return (-1, UiText.Pick("pnputil başlatılamadı.", "Failed to start pnputil."));
+            var error = process.StandardError.ReadToEndAsync();
+            var text = new StringBuilder();
+            while (await process.StandardOutput.ReadLineAsync().ConfigureAwait(false) is { } line)
+            {
+                if (string.IsNullOrWhiteSpace(line)) continue;
+                text.AppendLine(line);
+                progress?.Report(line.Trim());
+            }
+            await process.WaitForExitAsync().ConfigureAwait(false);
+            return (process.ExitCode, text + await error.ConfigureAwait(false));
+        }
+        catch (Exception ex) when (ex is Win32Exception or IOException or InvalidOperationException)
+        {
+            return (-1, ex.Message);
         }
     }
 

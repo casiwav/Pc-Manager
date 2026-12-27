@@ -93,7 +93,7 @@ function Get-Settings {
 
 # Tools that only look: pressed on every page they are on. Nothing here deletes, repairs or changes a setting.
 $lookingTools = "BtnSmartCareAudit", "BtnDriversRefresh", "BtnRunMemScan", "BtnRefreshProcTree", "BtnPersistScan", "BtnAcRunAudit",
-    "BtnAcScanServices", "BtnAcScanGames", "BtnScanUpdateRemnants", "BtnStorageAnalyze", "BtnDeepCleanPreview", "BtnRefreshRestorePoints",
+    "BtnAcScanServices", "BtnAcScanGames", "BtnScanCaches", "BtnStorageAnalyze", "BtnScanOrphans", "BtnRefreshRestorePoints",
     "BtnRefreshPowerBattery", "BtnRunDnsBench", "BtnAnalyzeBsod", "BtnLoadHwDrivers", "BtnGuardCapture", "BtnFirewallRefresh",
     "BtnRefreshCamMic", "BtnScanExtensions", "BtnLoadInstalledApps", "BtnLoadAppx", "BtnLoadTasks", "BtnLoadContextMenu",
     "BtnHubCheckWinget", "BtnRunGamePing", "BtnAnalyzeBoot", "BtnRunDiskBench", "BtnScanDriversUpd", "BtnCheckWinUpdates", "BtnFanRefresh"

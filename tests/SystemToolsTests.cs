@@ -6,7 +6,7 @@ namespace Fosheptic.Tests;
 public sealed class SystemToolsTests
 {
     [Fact]
-    public void PerformanceOptimizer_protects_windows_system_paths_and_cleans_isolated_caches()
+    public void PerformanceOptimizer_protects_windows_system_paths_and_keeps_a_backup()
     {
         Assert.True(PerformanceOptimizer.IsProtectedSystemPath(@"C:\Windows"));
         Assert.True(PerformanceOptimizer.IsProtectedSystemPath(@"C:\Windows\System32"));
@@ -27,35 +27,8 @@ public sealed class SystemToolsTests
         var tempRoot = Path.Combine(Path.GetTempPath(), "FoshepticPerfTest-" + Guid.NewGuid().ToString("N"));
         try
         {
-            var safeCacheDir = Path.Combine(tempRoot, "cache");
-            var protectedDir = Path.Combine(tempRoot, "Windows", "System32");
             var backupPath = Path.Combine(tempRoot, "backups", "perf-backup.json");
-            Directory.CreateDirectory(safeCacheDir);
-            Directory.CreateDirectory(protectedDir);
-
-            File.WriteAllBytes(Path.Combine(safeCacheDir, "temp1.dat"), new byte[1024]);
-            File.WriteAllBytes(Path.Combine(protectedDir, "protected.bin"), new byte[2048]);
-
-            var opt = new PerformanceOptimizer(
-                backupPath: backupPath,
-                cacheTargetsOverride:
-                [
-                    ("test-cache", "Test Cache", safeCacheDir),
-                    ("protected-sys", "Protected System", protectedDir)
-                ]);
-
-            var preview = opt.PreviewCaches();
-            // Protected system path is excluded even from preview
-            Assert.Single(preview);
-            Assert.Equal("test-cache", preview[0].Id);
-            Assert.Equal(1024, preview[0].Bytes);
-            Assert.Equal(1, preview[0].FileCount);
-
-            var clean = opt.CleanCaches();
-            Assert.True(clean.FreedBytes >= 1024);
-            Assert.Equal(1, clean.DeletedFiles);
-            Assert.Empty(Directory.GetFiles(safeCacheDir));
-            Assert.True(File.Exists(Path.Combine(protectedDir, "protected.bin")));
+            var opt = new PerformanceOptimizer(backupPath: backupPath);
 
             // Backup save/read round-trip in isolated path
             var savedBackup = opt.CaptureAndSaveBackup(overwrite: true);
@@ -199,7 +172,7 @@ public sealed class SystemToolsTests
     }
 
     [Fact]
-    public void CacheCleaners_and_OrphanScanner_skip_ntfs_junctions_without_deleting_target_contents()
+    public void OrphanScanner_and_hosts_skip_ntfs_junctions_without_deleting_target_contents()
     {
         if (!OperatingSystem.IsWindows()) return;
 
@@ -212,73 +185,7 @@ public sealed class SystemToolsTests
             var secretFile = Path.Combine(protectedTarget, "do-not-delete.txt");
             File.WriteAllText(secretFile, new string('S', 4096));
 
-            // 1. PerformanceOptimizer: regular file + nested junction + junction-as-root
-            var perfCacheDir = Path.Combine(tempRoot, "PerfCache");
-            Directory.CreateDirectory(perfCacheDir);
-            var perfNormalFile = Path.Combine(perfCacheDir, "normal.tmp");
-            File.WriteAllBytes(perfNormalFile, new byte[512]);
-
-            var perfNestedJunction = Path.Combine(perfCacheDir, "NestedLink");
-            var perfRootJunction = Path.Combine(tempRoot, "PerfRootJunction");
-            Assert.True(TryCreateNtfsJunction(perfNestedJunction, protectedTarget));
-            junctions.Add(perfNestedJunction);
-            Assert.True(TryCreateNtfsJunction(perfRootJunction, protectedTarget));
-            junctions.Add(perfRootJunction);
-
-            var perfOpt = new PerformanceOptimizer(
-                backupPath: Path.Combine(tempRoot, "perf-backup.json"),
-                cacheTargetsOverride:
-                [
-                    ("perf-nested", "Perf Nested", perfCacheDir),
-                    ("perf-root-link", "Perf Root Link", perfRootJunction)
-                ]);
-
-            var perfPreview = perfOpt.PreviewCaches();
-            var nestedPreview = Assert.Single(perfPreview, p => p.Id == "perf-nested");
-            Assert.Equal(512, nestedPreview.Bytes);
-            Assert.Equal(1, nestedPreview.FileCount);
-            var rootLinkPreview = Assert.Single(perfPreview, p => p.Id == "perf-root-link");
-            Assert.Equal(0, rootLinkPreview.Bytes);
-            Assert.Equal(0, rootLinkPreview.FileCount);
-
-            var perfClean = perfOpt.CleanCaches();
-            Assert.Equal(512, perfClean.FreedBytes);
-            Assert.Equal(1, perfClean.DeletedFiles);
-            Assert.False(File.Exists(perfNormalFile));
-            Assert.True(File.Exists(secretFile));
-
-            // 2. AppCacheCleaner: nested junction inside Cache + GPUCache as junction
-            var appCacheDir = Path.Combine(tempRoot, "Chrome", "Default", "Cache");
-            Directory.CreateDirectory(appCacheDir);
-            var appNormalFile = Path.Combine(appCacheDir, "f_0001");
-            File.WriteAllBytes(appNormalFile, new byte[256]);
-            var appNestedJunction = Path.Combine(appCacheDir, "LinkToProtected");
-            var appRootJunction = Path.Combine(tempRoot, "Chrome", "Default", "GPUCache");
-            Assert.True(TryCreateNtfsJunction(appNestedJunction, protectedTarget));
-            junctions.Add(appNestedJunction);
-            Assert.True(TryCreateNtfsJunction(appRootJunction, protectedTarget));
-            junctions.Add(appRootJunction);
-
-            var appCleaner = new AppCacheCleaner(targetsOverride:
-            [
-                new AppCacheTargetSpec("app-cache", "TestApp", "Browser Cache", appCacheDir),
-                new AppCacheTargetSpec("app-gpu-link", "TestApp", "Browser GPU Cache", appRootJunction)
-            ]);
-
-            var appPreview = appCleaner.PreviewCaches();
-            var appNormalPreview = Assert.Single(appPreview, p => p.Id == "app-cache");
-            Assert.Equal(256, appNormalPreview.SizeBytes);
-            Assert.Equal(1, appNormalPreview.FileCount);
-            var appGpuPreview = Assert.Single(appPreview, p => p.Id == "app-gpu-link");
-            Assert.Equal(0, appGpuPreview.SizeBytes);
-
-            var appClean = appCleaner.CleanTargets(["app-cache", "app-gpu-link"]);
-            Assert.Equal(256, appClean.FreedBytes);
-            Assert.Equal(1, appClean.DeletedFiles);
-            Assert.False(File.Exists(appNormalFile));
-            Assert.True(File.Exists(secretFile));
-
-            // 3. OrphanedAppScanner: must not follow junction when measuring orphan folder size
+            // 1. OrphanedAppScanner: must not follow junction when measuring orphan folder size
             var orphanRoot = Path.Combine(tempRoot, "LocalAppMock");
             var orphanDir = Path.Combine(orphanRoot, "OrphanedApp");
             Directory.CreateDirectory(orphanDir);
@@ -295,13 +202,16 @@ public sealed class SystemToolsTests
             var orphan = Assert.Single(orphans);
             Assert.Equal(128, orphan.SizeBytes);
 
-            // 4. PrivacyAndHostsManager: refuses saving HOSTS when backupDir or hosts dir is a reparse point
+            // 2. PrivacyAndHostsManager: refuses saving HOSTS when backupDir or hosts dir is a reparse point
             var hostsFile = Path.Combine(tempRoot, "hosts");
             File.WriteAllText(hostsFile, "127.0.0.1 localhost\n");
+            var linkedBackups = Path.Combine(tempRoot, "BackupLink");
+            Assert.True(TryCreateNtfsJunction(linkedBackups, protectedTarget));
+            junctions.Add(linkedBackups);
             var hostsMgr = new PrivacyAndHostsManager(
-                optimizer: perfOpt,
+                optimizer: new PerformanceOptimizer(Path.Combine(tempRoot, "perf-backup.json")),
                 hostsPath: hostsFile,
-                backupDir: perfRootJunction);
+                backupDir: linkedBackups);
             var hostsRes = hostsMgr.SaveHostsWithBackup([new HostsEntry(1, "127.0.0.1", "localhost", null, true, "")]);
             Assert.False(hostsRes.Success);
             Assert.True(File.Exists(secretFile));
