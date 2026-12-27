@@ -1618,7 +1618,7 @@
                                                     <ColumnDefinition Width="Auto" />
                                                 </Grid.ColumnDefinitions>
                                                 <CheckBox x:Name="ChkProtectGameCaches" Grid.Column="0" IsChecked="True"
-                                                          Content="Protect Game &amp; GPU Shader Caches (DirectX / NVIDIA / AMD / Intel)"
+                                                          Content="Protect game shader caches"
                                                           Foreground="#EDEDED" FontSize="12.5" VerticalAlignment="Center" Margin="0,0,14,0"
                                                           Checked="OnCacheProtectionChanged" Unchecked="OnCacheProtectionChanged" />
                                                 <TextBox x:Name="CacheExclusionInput" Grid.Column="1" Style="{StaticResource DarkTextBox}"

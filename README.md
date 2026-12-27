@@ -8,7 +8,7 @@ Open-source, 100% local **Windows System Scanner, File Classifier, Security & Sy
 - **Clean Windows Installer & SHA-256 Verified Updater** — Downloads as a single `Fosheptic-Setup-<version>.exe` installer from GitHub Releases, installs self-contained runtime files into `C:\Program Files\Fosheptic\`, and has an in-app updater verified against `SHA256SUMS.txt`.
 - **Dark Metallic Studio (`EN / TR`)** — Opens directly into the full Dark Metallic Studio in English by default (with Turkish available via the header switcher), auto-loads the latest saved scan if available, and runs scans only on demand. Home says in one sentence how the PC is doing and what to do next.
 - **Simple View & Keyboard Support** — One tick in Settings hides the Expert Tools (Ctrl+K still opens every page). Every control can be reached by keyboard and has a name for screen readers.
-- **600+ Automated Unit Tests** — Core collectors, parsers, file classifiers, security/repair engines, CLI, and updater logic are backed by 600+ automated xUnit v3 unit tests.
+- **700+ Automated Unit Tests** — Core collectors, parsers, file classifiers, security/repair engines, CLI, and updater logic are backed by 700+ automated xUnit v3 unit tests.
 
 ## Features
 
@@ -30,10 +30,11 @@ Open-source, 100% local **Windows System Scanner, File Classifier, Security & Sy
 - **BYOVD & Proxy DLL Remnant Cleaner** — Detects and safely removes leftover vulnerable driver artifacts and proxy DLL remnants (to the Windows Recycle Bin / Quarantine) without installing any kernel driver or injecting into any process.
 
 ### 4. Storage & System Repair
-- **Clean my PC** — One guided page previews temporary files, old update downloads, crash records, browser and app caches and the Recycle Bin, and deletes only the groups you leave ticked. Passwords, sign-ins and history are never touched.
-- **Undo Center** — Lists every Windows setting the app has changed with its old value, to put back one by one or all at once. The uninstaller offers the same.
+- **Clean my PC** — One guided page previews temporary files, old update downloads, crash records, browser, app and game caches, driver and Windows setup leftovers and the Recycle Bin on every drive, and deletes only the groups you leave ticked. It can close the programs that lock their cache, says what stayed and why, and can delete the rest at the next restart. Passwords, sign-ins and history are never touched.
+- **Uninstall with Leftovers** — Runs a program's own uninstaller, then lists the folders, shortcuts, registry keys, startup entries, tasks, services and firewall rules it left. You pick what goes; folders go to the Recycle Bin and the rest is backed up.
+- **Undo Center** — Lists every Windows setting the app has changed with its old value, to put back one by one or all at once. Startup hijacks, Defender exclusions and driver services it removed come back from here too. The uninstaller offers the same.
 - **Disk & Duplicate Analyzer** — Maps large folders and identifies duplicate files locally by size and SHA-256 hash.
-- **Shader Cache & Windows Update Cleaner** — Safely clears GPU shader caches (NVIDIA/AMD/DirectX) and stale Windows Update download caches.
+- **Every Cache, One by One** — The same places folder by folder. Game shader caches (NVIDIA/AMD/Intel/DirectX) are protected unless you say otherwise.
 - **SFC / DISM & Restore Points** — Guided 1-click System File Checker (`sfc /scannow`), DISM image health repair (`RestoreHealth`), and Windows System Restore Point creation.
 - **Protected UWP/Appx & Scheduled Tasks Manager** — Inspects and manages non-critical UWP/Appx packages and scheduled tasks while guarding critical Windows system components against accidental removal.
 - **Reversible Performance, Privacy & HOSTS Suite** — 1-click Power Plan switcher, Game Mode & HAGS toggles, RAM working-set trim, DNS cache flush, App-Aware Cache Cleaner, Orphaned App Leftover Scanner (Recycle Bin), Startup Manager, and Telemetry toggles backed up to `perf-backup.json` for 1-click restore. HOSTS edits keep untouched lines as they are and save a timestamped `hosts-*.bak` copy first.
@@ -145,7 +146,7 @@ Outputs:
 ```text
 scanner/        WPF desktop app, 20 collectors, 5-tier classifier, Security/Anti-Cheat/Repair/Diagnostics & CLI
 shared/         Shared scan report & evidence wire models (JSON export/import)
-tests/          600+ xUnit v3 unit tests for collectors, parsers, classification, security/repair tools, updater & CLI
+tests/          700+ xUnit v3 unit tests for collectors, parsers, classification, security/repair tools, updater & CLI
 installer/      Inno Setup 6 Windows installer definition (Fosheptic.iss) & SETUP_README.md
 scripts/        Installer & release build script (Build-Release.ps1)
 .github/        GitHub Actions CI and tag-triggered Release workflows

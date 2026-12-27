@@ -178,8 +178,8 @@ public partial class ScanWindow
         BtnPerfRefresh.Content = UiText.Pick("Yenile", "Refresh");
         BtnPerfRestore.Content = UiText.Pick("Yedekten Geri Al (1-Tık)", "1-Click Restore Backup");
         ChkProtectGameCaches.Content = UiText.Pick(
-            "Oyun ve GPU Shader önbelleklerini koru (DirectX / NVIDIA / AMD / Intel)",
-            "Protect Game & GPU Shader Caches (DirectX / NVIDIA / AMD / Intel)");
+            "Oyun gölgelendirici önbelleklerini koru",
+            "Protect game shader caches");
         BtnAddCacheExclusion.Content = UiText.Pick("Hariç Tut", "Exclude App/Path");
         BtnBrowseCacheExclusion.Content = UiText.Pick("Klasör...", "Folder...");
         CacheExclusionInput.ToolTip = UiText.Pick(
