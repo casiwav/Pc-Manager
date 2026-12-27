@@ -1109,8 +1109,13 @@ public partial class ScanWindow
     {
         if (ChkGameWatcherEnabled.IsChecked == true)
         {
+            // What is typed in the list is what gets watched, saved or not.
+            if (_netGameLoaded) SaveGameConfigFromPage();
             _gameMode.StartWatcher();
-            PowerBatteryStatusText.Say("Oto Oyun/Odak Modu izleyicisi başlatıldı.", "Auto Game/Focus Mode watcher started.");
+            var watched = _gameMode.LoadConfig().WatchExecutables.Count;
+            PowerBatteryStatusText.Text = watched > 0
+                ? UiText.Pick($"Oto Oyun/Odak Modu izleyicisi {watched} programı izliyor.", $"Auto Game/Focus Mode watcher is watching {watched} programs.")
+                : UiText.Pick("İzleyici açık ama izlenecek program yok: listeye oyunun exe adını yazıp kaydedin.", "The watcher is on but has nothing to watch: type the game's exe name in the list and save.");
         }
         else
         {
@@ -1126,13 +1131,26 @@ public partial class ScanWindow
 
     private void OnSaveGameConfigClick(object sender, RoutedEventArgs args)
     {
+        SaveGameConfigFromPage();
+        ShowToast(UiText.Pick("Oyun Modu yapılandırması kaydedildi.", "Game Mode config saved."));
+    }
+
+    // Raised on the watcher's thread while it holds its lock, so only post to the UI.
+    private void OnGameModeChanged(GameModeEvaluationResult result) =>
+        Dispatcher.BeginInvoke(() =>
+        {
+            PowerBatteryStatusText.Text = result.StatusMessage;
+            ShowToast(result.StatusMessage);
+        });
+
+    private void SaveGameConfigFromPage()
+    {
         var exes = GameWatchExesBox.Text
             .Split([',', ';'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
             .ToList();
         var plan = (GamePowerPlanCombo.SelectedItem as PowerPlanChoice)?.Plan ?? PowerPlanPreset.HighPerformance;
         var existing = _gameMode.LoadConfig();
         _gameMode.SaveConfig(new GameModeConfig(exes, plan, ChkGameThrottleBg.IsChecked == true, existing.ProcessRules));
-        ShowToast(UiText.Pick("Oyun Modu yapılandırması kaydedildi.", "Game Mode config saved."));
     }
 
     private void OnRestoreGameStateClick(object sender, RoutedEventArgs args)

@@ -113,6 +113,7 @@ public partial class ScanWindow
         }
         if (_shuttingDown) return;
 
+        _gameMode.StateChanged += OnGameModeChanged;
         if (enabled)
             ChkGameWatcherEnabled.IsChecked = true;
         RoutedEventHandler save = (_, _) =>
