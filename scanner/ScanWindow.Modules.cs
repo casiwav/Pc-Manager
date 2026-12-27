@@ -795,9 +795,10 @@ public partial class ScanWindow
         using var busy = BusyButton.Hold(sender);
         if (busy is null) return;
         var res = await Task.Run(() => PerformanceOptimizer.TrimWorkingSets());
-        PerfLiveResultText.Say(
-            $"RAM temizlendi: {ShellHelpers.FormatBytes(res.FreedWorkingSetBytes)} ({res.ProcessesTrimmed} işlem).",
-            $"RAM trimmed: {ShellHelpers.FormatBytes(res.FreedWorkingSetBytes)} ({res.ProcessesTrimmed} processes).");
+        var change = AutoOptimizerService.DescribeGain(res.AvailableGainBytes, res.PercentBefore, res.PercentAfter);
+        PerfLiveResultText.Text = UiText.Pick(
+            $"{res.ProcessesTrimmed} programın belleği daraltıldı: {change}. Programlar ihtiyaç duydukça belleği geri alır.",
+            $"Memory of {res.ProcessesTrimmed} programs trimmed: {change}. Programs take memory back as they need it.");
         ShowToast(PerfLiveResultText.Text);
     }
 

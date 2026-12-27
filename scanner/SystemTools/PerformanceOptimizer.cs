@@ -19,7 +19,7 @@ internal sealed record PerfBackupState(DateTimeOffset SavedAt, string? PreviousP
     /// <summary>What the app really changed since the capture. Null in backups from older versions.</summary>
     public IReadOnlyList<string>? ChangedSettings { get; init; }
 }
-internal sealed record RamTrimResult(int ProcessesTrimmed, long FreedWorkingSetBytes);
+internal sealed record RamTrimResult(int ProcessesTrimmed, long AvailableGainBytes, double PercentBefore, double PercentAfter);
 internal sealed record PerfOperationOutcome(bool Success, string Message);
 internal sealed record PerfActionInfo(string Id, string Title, string WhatItChanges, string Effect, bool SupportsRevert);
 internal sealed record PerfStatusSnapshot(
@@ -306,11 +306,22 @@ internal sealed partial class PerformanceOptimizer
             : "Hardware-Accelerated GPU Scheduling (HAGS) disabled (reboot required).");
     }
 
-    internal static RamTrimResult TrimWorkingSets()
+    /// <summary>The result is the change in available memory, not the sum of what the programs gave up.</summary>
+    internal static RamTrimResult TrimWorkingSets(
+        Func<(double UsedPercent, ulong TotalBytes, ulong AvailableBytes)>? readMemory = null,
+        Func<int>? trim = null)
     {
-        if (!OperatingSystem.IsWindows()) return new(0, 0);
+        readMemory ??= AutoOptimizerService.ReadMemoryStatus;
+        var before = readMemory();
+        var trimmed = (trim ?? TrimEveryWorkingSet)();
+        var after = readMemory();
+        return new(trimmed, AutoOptimizerService.AvailableGain(before.AvailableBytes, after.AvailableBytes), before.UsedPercent, after.UsedPercent);
+    }
+
+    private static int TrimEveryWorkingSet()
+    {
+        if (!OperatingSystem.IsWindows()) return 0;
         var trimmed = 0;
-        long freed = 0;
         var currentPid = Environment.ProcessId;
         var currentSession = Process.GetCurrentProcess().SessionId;
 
@@ -330,25 +341,19 @@ internal sealed partial class PerformanceOptimizer
                     name.Equals("winlogon", StringComparison.OrdinalIgnoreCase))
                     continue;
 
-                var before = proc.WorkingSet64;
                 var handle = OpenProcess(ProcessQueryInformation | ProcessSetQuota, false, (uint)proc.Id);
                 if (handle == IntPtr.Zero) continue;
                 try
                 {
                     if (EmptyWorkingSet(handle))
-                    {
-                        proc.Refresh();
-                        var after = proc.WorkingSet64;
-                        if (before > after) freed += before - after;
                         trimmed++;
-                    }
                 }
                 finally { CloseHandle(handle); }
             }
             catch (Exception ex) when (ex is Win32Exception or InvalidOperationException or NotSupportedException) { }
             finally { proc.Dispose(); }
         }
-        return new(trimmed, freed);
+        return trimmed;
     }
 
     internal static Task<PerfOperationOutcome> FlushDnsCacheAsync(CancellationToken token = default) =>

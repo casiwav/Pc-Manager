@@ -166,26 +166,36 @@ public partial class ScanWindow
         }
     }
 
-    private async void OnRunFullHealthRepairClick(object sender, RoutedEventArgs args)
-    {
-        BtnRunFullHealthRepair.IsEnabled = false;
-        HealthRepairLogText.Clear();
-        var progress = new Progress<string>(line =>
+    private CancellationTokenSource? _fullRepairCts;
+
+    // Shares the "repair" lock with the single SFC and DISM buttons: Windows cannot run two of them at once.
+    private async void OnRunFullHealthRepairClick(object sender, RoutedEventArgs args) =>
+        await RunExclusiveAsync("repair", async () =>
         {
-            HealthRepairLogText.AppendText(line + Environment.NewLine);
-            HealthRepairLogText.ScrollToEnd();
-        });
-        try
-        {
-            var res = await _wuRepairService.RunFullHealthRepairAsync(progress);
-            HealthRepairLogText.AppendText(res.SummaryMessage + Environment.NewLine);
-            ShowToast(res.SummaryMessage);
-        }
-        finally
-        {
-            BtnRunFullHealthRepair.IsEnabled = true;
-        }
-    }
+            using var cts = new CancellationTokenSource();
+            _fullRepairCts = cts;
+            BtnCancelFullHealthRepair.IsEnabled = true;
+            HealthRepairLogText.Clear();
+            var progress = new Progress<string>(line =>
+            {
+                HealthRepairLogText.AppendText(line + Environment.NewLine);
+                HealthRepairLogText.ScrollToEnd();
+            });
+            try
+            {
+                var res = await _wuRepairService.RunFullHealthRepairAsync(progress, cts.Token);
+                HealthRepairLogText.AppendText(res.SummaryMessage + Environment.NewLine);
+                HealthRepairLogText.ScrollToEnd();
+                ShowToast(res.SummaryMessage);
+            }
+            finally
+            {
+                _fullRepairCts = null;
+                BtnCancelFullHealthRepair.IsEnabled = false;
+            }
+        }, BtnRunFullHealthRepair, BtnRepairSfc, BtnRepairDism, BtnRepairDismAnalyze, BtnRepairIconCache);
+
+    private void OnCancelFullHealthRepairClick(object sender, RoutedEventArgs args) => _fullRepairCts?.Cancel();
 
     // =========================================================================
     // PRO GUARD & TOOLS TAB

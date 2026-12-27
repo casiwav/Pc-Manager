@@ -419,6 +419,17 @@ internal sealed partial class DeepSystemCleanerAndRepair
         return psi;
     }
 
+    /// <summary>ERROR_SUCCESS_REBOOT_REQUIRED: the work is done and Windows finishes it at the next start.</summary>
+    internal const int RestartNeededExitCode = 3010;
+
+    internal static string CommandName(RepairCommandKind kind) => kind switch
+    {
+        RepairCommandKind.SfcScanNow => "SFC /scannow",
+        RepairCommandKind.DismRestoreHealth => "DISM /RestoreHealth",
+        RepairCommandKind.DismAnalyzeComponentStore => "DISM /AnalyzeComponentStore",
+        _ => UiText.Pick("Simge ve yazı tipi önbelleği", "Icon and font cache")
+    };
+
     /// <summary>
     /// Exit code 0 from SFC does not mean the files are fine, so its own closing message is shown:
     /// the lines after the last progress line, whatever the Windows language is.
@@ -430,9 +441,13 @@ internal sealed partial class DeepSystemCleanerAndRepair
     {
         if (kind != RepairCommandKind.SfcScanNow)
         {
-            return exitCode == 0
-                ? (true, UiText.Pick($"{kind} tamamlandı (çıkış kodu 0).", $"{kind} completed successfully (exit code 0)."))
-                : (false, UiText.Pick($"{kind} {exitCode} koduyla çıktı.", $"{kind} exited with code {exitCode}."));
+            var name = CommandName(kind);
+            return exitCode switch
+            {
+                0 => (true, UiText.Pick($"{name} tamamlandı.", $"{name} completed.")),
+                RestartNeededExitCode => (true, UiText.Pick($"{name} tamamlandı; bitmesi için bilgisayarı yeniden başlatın.", $"{name} completed; restart the PC to finish.")),
+                _ => (false, UiText.Pick($"{name} {exitCode} koduyla çıktı.", $"{name} exited with code {exitCode}."))
+            };
         }
 
         var lastProgress = -1;
@@ -513,7 +528,7 @@ internal sealed partial class DeepSystemCleanerAndRepair
 
         if (cancellationToken.IsCancellationRequested)
         {
-            return new RepairExecutionResult(kind, false, -1, UiText.Pick($"{kind} iptal edildi.", $"{kind} cancelled."), output);
+            return new RepairExecutionResult(kind, false, -1, UiText.Pick($"{CommandName(kind)} iptal edildi.", $"{CommandName(kind)} cancelled."), output);
         }
 
         var (ok, summary) = SummarizeRepair(kind, process.ExitCode, output);

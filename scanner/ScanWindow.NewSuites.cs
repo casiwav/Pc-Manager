@@ -860,7 +860,8 @@ public partial class ScanWindow
         try
         {
             RepairOutputBox.Clear();
-            RepairStatusText.Say($"{kind} çalıştırılıyor...", $"Running {kind}...");
+            var name = DeepSystemCleanerAndRepair.CommandName(kind);
+            RepairStatusText.Say($"{name} çalıştırılıyor...", $"Running {name}...");
             var progress = new Progress<RepairStreamLine>(line =>
             {
                 RepairOutputBox.AppendText(line.Text + Environment.NewLine);
@@ -876,7 +877,7 @@ public partial class ScanWindow
                 // Reported below as cancelled.
             }
             var summary = res is null || cts.IsCancellationRequested
-                ? UiText.Pick($"{kind} iptal edildi.", $"{kind} cancelled.")
+                ? UiText.Pick($"{name} iptal edildi.", $"{name} cancelled.")
                 : res.Summary;
             RepairStatusText.Text = summary;
             ShowToast(summary);
@@ -886,7 +887,7 @@ public partial class ScanWindow
             _repairCts = null;
             BtnRepairCancel.IsEnabled = false;
         }
-    }, BtnRepairSfc, BtnRepairDism, BtnRepairDismAnalyze, BtnRepairIconCache);
+    }, BtnRepairSfc, BtnRepairDism, BtnRepairDismAnalyze, BtnRepairIconCache, BtnRunFullHealthRepair);
 
     private void OnRepairCancelClick(object sender, RoutedEventArgs args) => _repairCts?.Cancel();
 

@@ -14,6 +14,9 @@ internal sealed record RamCleanResult(
     int TrimmedProcesses,
     string Summary);
 
+/// <summary>What one process looked like when the idle sample started.</summary>
+internal sealed record ProcessSample(int Pid, string Name, int SessionId, TimeSpan? CpuTime, string? Path);
+
 internal sealed class AutoOptimizerService : IDisposable
 {
     private const int SystemMemoryListInformation = 80;
@@ -30,6 +33,9 @@ internal sealed class AutoOptimizerService : IDisposable
     internal static readonly TimeSpan BalloonInterval = TimeSpan.FromHours(1);
     internal const int RearmMarginPercent = 5;
     internal const long LittleFreedBytes = 256L * 1024 * 1024;
+    private static readonly TimeSpan IdleSample = TimeSpan.FromSeconds(1);
+    private static readonly string[] GameLibraryMarkers =
+        [@"\steamapps\common\", @"\Epic Games\", @"\Riot Games\", @"\XboxGames\", @"\GOG Games\", @"\EA Games\", @"\Ubisoft Game Launcher\games\"];
 
     private readonly object _sync = new();
     private readonly PerformanceOptimizer _optimizer;
@@ -240,22 +246,40 @@ internal sealed class AutoOptimizerService : IDisposable
         }
 
         var (pctAfter, _, availAfter) = _readMemory();
-        // Only the real change in available memory counts: trimmed working sets often come straight back.
-        var freedBytes = availAfter > availBefore ? (long)(availAfter - availBefore) : 0L;
-        var freedMb = Math.Round(freedBytes / (1024.0 * 1024.0), 1);
+        var freedBytes = AvailableGain(availBefore, availAfter);
+        var summary = Describe(standbyPurged, trimIdleProcesses || !standbyPurged, trimmedCount, freedBytes, pctBefore, pctAfter);
 
-        var success = standbyPurged || trimmedCount > 0;
-        var trimmedPart = trimmedCount > 0
-            ? UiText.Pick($", {trimmedCount} boştaki programın belleği daraltıldı", $", {trimmedCount} idle programs trimmed")
-            : string.Empty;
-        var change = UiText.Pick($"{freedMb:0} MB açıldı (%{pctBefore:0} → %{pctAfter:0})", $"{freedMb:0} MB freed ({pctBefore:0}% → {pctAfter:0}%)");
-        var summary = standbyPurged
-            ? UiText.Pick($"Bekleyen bellek boşaltıldı{trimmedPart}: {change}.", $"Standby memory cleared{trimmedPart}: {change}.")
-            : trimmedCount > 0
-                ? UiText.Pick($"Boştaki {trimmedCount} programın belleği daraltıldı: {change}.", $"{trimmedCount} idle programs trimmed: {change}.")
-                : UiText.Pick("Bekleme listesini boşaltmak yönetici izni ister; bellek boşaltılamadı.", "Standby list purge requires Administrator privileges; no user working sets freed.");
+        return new(standbyPurged || trimmedCount > 0, freedBytes, pctBefore, pctAfter, trimmedCount, summary);
+    }
 
-        return new(success, freedBytes, pctBefore, pctAfter, trimmedCount, summary);
+    /// <summary>The one number every RAM button reports: how much more memory Windows says is available.</summary>
+    internal static long AvailableGain(ulong availableBefore, ulong availableAfter) =>
+        availableAfter > availableBefore ? (long)(availableAfter - availableBefore) : 0L;
+
+    internal static string DescribeGain(long gainBytes, double percentBefore, double percentAfter)
+    {
+        var mb = (gainBytes / (1024.0 * 1024.0)).ToString("N0", UiText.Numbers);
+        return gainBytes >= 1024 * 1024
+            ? UiText.Pick($"kullanılabilir bellek {mb} MB arttı (%{percentBefore:0} → %{percentAfter:0})", $"available memory rose by {mb} MB ({percentBefore:0}% → {percentAfter:0}%)")
+            : UiText.Pick($"kullanılabilir bellek artmadı (%{percentBefore:0} → %{percentAfter:0})", $"available memory did not rise ({percentBefore:0}% → {percentAfter:0}%)");
+    }
+
+    // A standby-only run does not lower memory use (standby memory already counts as available), so it claims nothing.
+    internal static string Describe(bool standbyPurged, bool trimTried, int trimmed, long gainBytes, double percentBefore, double percentAfter)
+    {
+        if (trimmed > 0)
+        {
+            var standby = standbyPurged ? UiText.Pick("Bekleme listesi boşaltıldı. ", "Standby list cleared. ") : string.Empty;
+            var change = DescribeGain(gainBytes, percentBefore, percentAfter);
+            return standby + UiText.Pick($"Boştaki {trimmed} programın belleği daraltıldı: {change}.", $"Memory of {trimmed} idle programs trimmed: {change}.");
+        }
+
+        if (!standbyPurged)
+            return UiText.Pick("Bellek boşaltılamadı: bekleme listesi boşaltılamadı ve daraltılacak boşta program bulunamadı.", "Nothing was freed: the standby list could not be cleared and no idle program was found to trim.");
+
+        return trimTried
+            ? UiText.Pick("Bekleme listesi boşaltıldı. Daraltılacak boşta program bulunamadı, kullanım yüzdesi değişmez.", "Standby list cleared. No idle program was found to trim, so memory use does not change.")
+            : UiText.Pick("Bekleme listesi boşaltıldı. Bu, kullanım yüzdesini düşürmez; boştaki programları da daraltmak için ilgili seçeneği açın.", "Standby list cleared. This does not lower memory use; turn on trimming of idle programs for that.");
     }
 
     private static bool TryPurgeStandbyList()
@@ -330,13 +354,84 @@ internal sealed class AutoOptimizerService : IDisposable
         !string.Equals(name, foregroundName, StringComparison.OrdinalIgnoreCase) &&
         !NeverTrim.Contains(name);
 
+    /// <summary>A running game is never trimmed, even when it sits idle in the background.</summary>
+    internal static bool IsGame(string name, string? path, IReadOnlyCollection<string> watched) =>
+        watched.Contains(GameModeAndPowerService.NormalizeExecutableName(name)) ||
+        (path is not null && GameLibraryMarkers.Any(marker => path.Contains(marker, StringComparison.OrdinalIgnoreCase)));
+
+    /// <summary>
+    /// Idle means: not the program in front, not a game, and no process of that name used the CPU between the two
+    /// samples. A process whose CPU time cannot be read is not called idle.
+    /// </summary>
+    internal static IReadOnlyList<int> SelectIdle(
+        IReadOnlyList<ProcessSample> first,
+        IReadOnlyDictionary<int, TimeSpan> second,
+        int currentPid,
+        int currentSession,
+        int foregroundPid,
+        string? foregroundName,
+        IReadOnlyCollection<string> watchedGames)
+    {
+        var busy = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var p in first)
+        {
+            if (p.CpuTime is not { } before || !second.TryGetValue(p.Pid, out var after) || after > before || IsGame(p.Name, p.Path, watchedGames))
+                busy.Add(p.Name);
+        }
+
+        return first
+            .Where(p => !busy.Contains(p.Name) && ShouldTrim(p.Pid, p.Name, p.SessionId, currentPid, currentSession, foregroundPid, foregroundName))
+            .Select(p => p.Pid)
+            .ToList();
+    }
+
+    private static TimeSpan? ReadCpuTime(Process process)
+    {
+        try { return process.TotalProcessorTime; }
+        catch (Exception ex) when (ex is Win32Exception or InvalidOperationException or NotSupportedException) { return null; }
+    }
+
+    private static string? ReadPath(Process process)
+    {
+        try { return process.MainModule?.FileName; }
+        catch (Exception ex) when (ex is Win32Exception or InvalidOperationException or NotSupportedException) { return null; }
+    }
+
+    private static List<ProcessSample> SampleSession(int session)
+    {
+        var samples = new List<ProcessSample>();
+        foreach (var proc in Process.GetProcesses())
+        {
+            using (proc)
+            {
+                try
+                {
+                    if (proc.SessionId == session)
+                        samples.Add(new(proc.Id, proc.ProcessName, session, ReadCpuTime(proc), ReadPath(proc)));
+                }
+                catch (Exception ex) when (ex is Win32Exception or InvalidOperationException or NotSupportedException)
+                {
+                    // The process just exited.
+                }
+            }
+        }
+        return samples;
+    }
+
     private static int TrimIdleWorkingSets(CancellationToken token)
     {
-        var trimmed = 0;
         var currentPid = Environment.ProcessId;
         int currentSession;
         using (var cur = Process.GetCurrentProcess())
             currentSession = cur.SessionId;
+
+        var first = SampleSession(currentSession);
+        if (token.WaitHandle.WaitOne(IdleSample)) return 0;
+        var second = new Dictionary<int, TimeSpan>();
+        foreach (var sample in SampleSession(currentSession))
+        {
+            if (sample.CpuTime is { } time) second[sample.Pid] = time;
+        }
 
         var foregroundPid = 0;
         string? foregroundName = null;
@@ -344,44 +439,28 @@ internal sealed class AutoOptimizerService : IDisposable
         if (foregroundWindow != IntPtr.Zero && GetWindowThreadProcessId(foregroundWindow, out var rawPid) != 0)
         {
             foregroundPid = (int)rawPid;
-            try
-            {
-                using var foreground = Process.GetProcessById(foregroundPid);
-                foregroundName = foreground.ProcessName;
-            }
-            catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or Win32Exception)
-            {
-                // The window's process just exited.
-            }
+            foregroundName = first.FirstOrDefault(p => p.Pid == foregroundPid)?.Name;
         }
 
-        foreach (var proc in Process.GetProcesses())
+        using var gameMode = new GameModeAndPowerService();
+        var watched = gameMode.LoadConfig().WatchExecutables
+            .Select(GameModeAndPowerService.NormalizeExecutableName)
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+        var trimmed = 0;
+        foreach (var pid in SelectIdle(first, second, currentPid, currentSession, foregroundPid, foregroundName, watched))
         {
+            if (token.IsCancellationRequested) break;
+            var handle = OpenProcess(ProcessQueryInformation | ProcessSetQuota, false, (uint)pid);
+            if (handle == IntPtr.Zero) continue;
             try
             {
-                if (token.IsCancellationRequested) break;
-                if (!ShouldTrim(proc.Id, proc.ProcessName, proc.SessionId, currentPid, currentSession, foregroundPid, foregroundName))
-                    continue;
-
-                var handle = OpenProcess(ProcessQueryInformation | ProcessSetQuota, false, (uint)proc.Id);
-                if (handle == IntPtr.Zero) continue;
-                try
-                {
-                    if (EmptyWorkingSet(handle))
-                        trimmed++;
-                }
-                finally
-                {
-                    _ = CloseHandle(handle);
-                }
-            }
-            catch (Exception ex) when (ex is Win32Exception or InvalidOperationException or NotSupportedException)
-            {
-                // Skip protected/exited processes.
+                if (EmptyWorkingSet(handle))
+                    trimmed++;
             }
             finally
             {
-                proc.Dispose();
+                _ = CloseHandle(handle);
             }
         }
 

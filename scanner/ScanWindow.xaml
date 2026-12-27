@@ -1487,7 +1487,7 @@
                                         </Grid.ColumnDefinitions>
                                         <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,16,0">
                                             <TextBlock Style="{StaticResource CardTitle}" Text="Free memory automatically" />
-                                            <TextBlock x:Name="AutoRamResultText" Text="Purges Windows standby memory list and optionally trims idle background processes when RAM usage crosses your threshold." FontSize="12.5" Foreground="#F4F4F5" TextWrapping="Wrap" Margin="0,2,0,0" />
+                                            <TextBlock x:Name="AutoRamResultText" Text="Clears the Windows standby list. This alone does not lower memory use; trimming idle programs does." FontSize="12.5" Foreground="#F4F4F5" TextWrapping="Wrap" Margin="0,2,0,0" />
                                         </StackPanel>
                                         <Button x:Name="BtnAutoCleanRamNow" Grid.Column="1" Content="Clean RAM Now" Style="{StaticResource PrimaryButton}" Height="34" Padding="16,6" VerticalAlignment="Center" Click="OnCleanRamNowClick" />
                                     </Grid>
@@ -1505,14 +1505,14 @@
                                                         <ComboBox x:Name="CmbAutoRamThreshold" Style="{StaticResource DarkComboBox}" Width="78" Height="26" SelectionChanged="OnAutoOptSettingChanged" />
                                                     </StackPanel>
                                                 </Grid>
-                                                <TextBlock Text="Automatically frees RAM the moment usage rises above your chosen % — no waiting for a timer." FontSize="12" Foreground="#A3A3A3" TextWrapping="Wrap" Margin="0,5,0,0" />
+                                                <TextBlock Text="Runs the cleanup when memory use rises above your chosen %, unless a full-screen app is in front." FontSize="12" Foreground="#A3A3A3" TextWrapping="Wrap" Margin="0,5,0,0" />
                                             </StackPanel>
                                         </Border>
 
                                         <Border Background="#38000000" BorderBrush="#1CFFFFFF" BorderThickness="1" CornerRadius="8" Padding="12,10">
                                             <StackPanel>
                                                 <CheckBox x:Name="ChkAutoTrimIdle" Content="Auto-Trim Idle Background Apps" Foreground="#EDEDED" FontWeight="SemiBold" FontSize="13" Checked="OnAutoOptSettingChanged" Unchecked="OnAutoOptSettingChanged" />
-                                                <TextBlock Text="Safely trims idle working sets of non-foreground user apps during RAM cleanup." FontSize="12" Foreground="#A3A3A3" TextWrapping="Wrap" Margin="0,5,0,0" />
+                                                <TextBlock Text="Trims programs that are not in front and used no processor time in the last second. Games are left alone." FontSize="12" Foreground="#A3A3A3" TextWrapping="Wrap" Margin="0,5,0,0" />
                                             </StackPanel>
                                         </Border>
 
@@ -2512,7 +2512,8 @@
                                         <Button x:Name="BtnScanUpdateRemnants" Content="Scan Update Remnants" Style="{StaticResource PrimaryButton}" Height="30" Margin="0,0,8,6" Click="OnScanUpdateRemnantsClick" />
                                         <Button x:Name="BtnCleanUpdateRemnants" Content="Clean Selected Remnants" Style="{StaticResource DangerButton}" Margin="0,0,8,6" Click="OnCleanUpdateRemnantsClick" />
                                         <Button x:Name="BtnSelectAllUpdateRemnants" Content="Select All" Style="{StaticResource GhostButton}" Margin="0,0,14,6" Click="OnSelectAllUpdateRemnantsClick" />
-                                        <Button x:Name="BtnRunFullHealthRepair" Content="Run Full System Health Repair" Style="{StaticResource GhostButton}" Height="30" Margin="0,0,0,6" Click="OnRunFullHealthRepairClick" />
+                                        <Button x:Name="BtnRunFullHealthRepair" Content="Run Full System Health Repair" Style="{StaticResource GhostButton}" Height="30" Margin="0,0,8,6" Click="OnRunFullHealthRepairClick" />
+                                        <Button x:Name="BtnCancelFullHealthRepair" Content="Cancel" Style="{StaticResource GhostButton}" Height="30" Margin="0,0,0,6" IsEnabled="False" Click="OnCancelFullHealthRepairClick" />
                                     </WrapPanel>
                                     <DataGrid x:Name="UpdateRemnantsGrid" Style="{StaticResource DarkDataGrid}" AutoGenerateColumns="False" IsReadOnly="True" MaxHeight="320" Margin="0,0,0,8" SelectionMode="Extended">
                                         <DataGrid.Columns>
