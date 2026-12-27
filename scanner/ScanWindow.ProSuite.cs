@@ -800,24 +800,36 @@ public partial class ScanWindow
             CleanRam: () => Dispatcher.InvokeAsync(() => _ = RunCleanRamNowAsync(fromTray: true)),
             ToggleFanMode: () =>
             {
-                var nextCurve = _gpuFanControl.CurrentProfile.PreferredMode != FanControlMode.CustomCurve;
+                var nextCurve = _gpuFanControl.ActiveMode != FanControlMode.CustomCurve;
                 var res = nextCurve
                     ? _gpuFanControl.ApplyCustomCurve(_gpuFanControl.CurrentCurve)
                     : _gpuFanControl.ApplyAuto();
                 if (IsVisible && PanelFanControl.Visibility == Visibility.Visible) RefreshFanControlUi();
                 ShowToast(res.Message);
-                return nextCurve ? UiText.Pick("Eğri", "Curve") : UiText.Pick("Oto", "Auto");
+                return FanBadge(); // what is active now, also when the change failed
             },
             ToggleMiniHud: () => Dispatcher.InvokeAsync(ToggleMiniHud),
             DisableDock: () => Dispatcher.InvokeAsync(HideCommandDockFromUser)));
 
-        var fanLabel = _gpuFanControl.CurrentProfile.PreferredMode == FanControlMode.CustomCurve
-            ? UiText.Pick("Eğri", "Curve")
-            : UiText.Pick("Oto", "Auto");
-        _commandDock.SetFanBadge(fanLabel);
+        _commandDock.SetFanBadge(FanBadge());
         _commandDock.SetUpdateAvailable(_latestRelease?.TagName);
         return _commandDock;
     }
+
+    private string FanBadge() => _gpuFanControl.ActiveMode switch
+    {
+        FanControlMode.CustomCurve => UiText.Pick("Eğri", "Curve"),
+        FanControlMode.Manual => UiText.Pick("Sabit", "Manual"),
+        _ => UiText.Pick("Oto", "Auto")
+    };
+
+    private void OnFanOverrideLost(string message) =>
+        Dispatcher.BeginInvoke(() =>
+        {
+            _commandDock?.SetFanBadge(FanBadge());
+            if (PanelFanControl.Visibility == Visibility.Visible) RefreshFanControlUi();
+            ShowToast(message);
+        });
 
     private void ToggleAttachedSectionFromDock(string tabTag, Rect dockVisibleDip, DockEdge dockEdge)
     {

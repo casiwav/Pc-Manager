@@ -86,7 +86,7 @@ internal sealed partial class PerformanceOptimizer
             "Offloads GPU memory scheduling from the CPU scheduler to a dedicated GPU hardware processor on WDDM 2.7+ drivers.", true),
         new("ram-trim", "RAM Working-Set Trim",
             "Calls Win32 EmptyWorkingSet on unlocked user-session processes (critical OS processes and this app are excluded).",
-            "Moves inactive pages out of process working sets to increase immediately available physical RAM.", false),
+            "Moves pages out of process working sets; programs take them back when they need them.", false),
         new("dns-flush", "Flush Windows DNS Resolver Cache",
             "Executes System32\\ipconfig.exe /flushdns.",
             "Clears cached DNS entries so Windows resolves fresh DNS records on subsequent connections.", false),
@@ -277,7 +277,7 @@ internal sealed partial class PerformanceOptimizer
         if (!OperatingSystem.IsWindows()) return new(false, "Supported on Windows only.");
         EnsureBackupSaved();
         if (!_registry.TryWriteDword(localMachine: false, GameBarSubKey, GameBarValue, enabled ? 1 : 0, out var error))
-            return new(false, "Unable to update Game Mode: " + error);
+            return new(false, UiText.Pick("Oyun Modu değiştirilemedi: " + error, "Unable to update Game Mode: " + error));
         MarkChanged(GameModeSetting);
         return new(true, enabled ? UiText.Pick("Windows Oyun Modu açıldı.", "Windows Game Mode enabled.") : UiText.Pick("Windows Oyun Modu kapatıldı.", "Windows Game Mode disabled."));
     }
@@ -302,8 +302,8 @@ internal sealed partial class PerformanceOptimizer
             return new(false, UiText.Pick("HAGS ayarını değiştirmek yönetici izni ister.", "Administrator privileges are required to modify HAGS."));
         MarkChanged(HagsSetting);
         return new(true, enabled
-            ? "Hardware-Accelerated GPU Scheduling (HAGS) enabled (reboot required)."
-            : "Hardware-Accelerated GPU Scheduling (HAGS) disabled (reboot required).");
+            ? UiText.Pick("Donanım hızlandırmalı GPU zamanlaması (HAGS) açıldı; bilgisayarı yeniden başlatınca etkili olur.", "Hardware-Accelerated GPU Scheduling (HAGS) enabled; takes effect after a restart.")
+            : UiText.Pick("Donanım hızlandırmalı GPU zamanlaması (HAGS) kapatıldı; bilgisayarı yeniden başlatınca etkili olur.", "Hardware-Accelerated GPU Scheduling (HAGS) disabled; takes effect after a restart."));
     }
 
     /// <summary>The result is the change in available memory, not the sum of what the programs gave up.</summary>
@@ -438,7 +438,7 @@ internal sealed partial class PerformanceOptimizer
         {
             var (ok, _, _) = _runTool("powercfg.exe", $"/setactive {guid:D}");
             if (!ok) okAll = false;
-            else notes.Add("Power Plan");
+            else notes.Add(UiText.Pick("Güç planı", "Power plan"));
         }
 
         if (OperatingSystem.IsWindows())
@@ -447,7 +447,7 @@ internal sealed partial class PerformanceOptimizer
             if (Changed(GameModeSetting))
             {
                 if (RestoreDword(localMachine: false, GameBarSubKey, GameBarValue, backup.PreviousAutoGameMode))
-                    notes.Add("Game Mode");
+                    notes.Add(UiText.Pick("Oyun Modu", "Game Mode"));
                 else
                     okAll = false;
             }
@@ -455,7 +455,7 @@ internal sealed partial class PerformanceOptimizer
             if (Changed(HagsSetting))
             {
                 if (RestoreDword(localMachine: true, HagsSubKey, HagsValue, backup.PreviousHwSchMode))
-                    notes.Add("HAGS");
+                    notes.Add(UiText.Pick("HAGS (yeniden başlatınca etkili olur)", "HAGS (takes effect after a restart)"));
                 else
                     okAll = false;
             }

@@ -134,17 +134,20 @@ internal static class SmartDiskMonitor
             warnings.Add(UiText.Pick($"Disk aşınması yüksek (%{wearPercent.Value})", $"High flash wear ({wearPercent.Value}%)"));
 
         if ((readErrorsTotal ?? 0) > 0)
-            warnings.Add($"Read errors: {readErrorsTotal!.Value}");
+            warnings.Add(UiText.Pick($"Okuma hatası: {readErrorsTotal!.Value}", $"Read errors: {readErrorsTotal!.Value}"));
 
         if ((writeErrorsTotal ?? 0) > 0)
-            warnings.Add($"Write errors: {writeErrorsTotal!.Value}");
+            warnings.Add(UiText.Pick($"Yazma hatası: {writeErrorsTotal!.Value}", $"Write errors: {writeErrorsTotal!.Value}"));
 
         if (warnings.Count > 0)
             return string.Join("; ", warnings);
 
+        if (!string.Equals(healthStatus, "Healthy", StringComparison.OrdinalIgnoreCase))
+            return UiText.Pick("Windows bu diskin sağlık durumunu bildirmiyor.", "Windows does not report the health of this disk.");
+
         return reliabilityAvailable
-            ? "No S.M.A.R.T. warnings"
-            : "Healthy · Standard S.M.A.R.T.";
+            ? UiText.Pick("S.M.A.R.T. uyarısı yok", "No S.M.A.R.T. warnings")
+            : UiText.Pick("Windows diski sağlıklı bildiriyor; aşınma ve hata sayaçları okunamadı.", "Healthy according to Windows; wear and error counters could not be read.");
     }
 
     private static Dictionary<string, ReliabilityCounterRow> TryQueryReliabilityCounters(object services)
@@ -370,7 +373,7 @@ internal static class SmartDiskMonitor
         {
             var query = new StoragePropertyQuery
             {
-                PropertyId = 49, // StorageDeviceTemperatureProperty
+                PropertyId = StorageDeviceTemperatureProperty,
                 QueryType = 0    // PropertyStandardQuery
             };
             var desc = default(StorageTemperatureDataDescriptor);
@@ -402,6 +405,7 @@ internal static class SmartDiskMonitor
         }
     }
 
+    internal const uint StorageDeviceTemperatureProperty = 52; // STORAGE_PROPERTY_ID; 49 is adapter protocol data
     private const uint IoctlStorageQueryProperty = 0x002D1400;
     private const uint FileShareRead = 0x00000001;
     private const uint FileShareWrite = 0x00000002;
@@ -442,8 +446,9 @@ internal static class SmartDiskMonitor
         internal byte AdditionalParameters;
     }
 
+    // STORAGE_TEMPERATURE_DATA_DESCRIPTOR followed by its first STORAGE_TEMPERATURE_INFO.
     [StructLayout(LayoutKind.Sequential)]
-    private struct StorageTemperatureDataDescriptor
+    internal struct StorageTemperatureDataDescriptor
     {
         internal uint Version;
         internal uint Size;
@@ -452,13 +457,13 @@ internal static class SmartDiskMonitor
         internal ushort InfoCount;
         private readonly ushort _reserved0;
         private readonly uint _reserved1;
+        private readonly uint _reserved2;
         internal ushort Index;
-        internal byte OverThreshold;
-        internal byte UnderThreshold;
         internal short Temperature;
-        private readonly short _reserved2;
-        internal short OverThresholdCount;
-        internal short UnderThresholdCount;
+        internal short OverThreshold;
+        internal short UnderThreshold;
+        private readonly uint _flags;
+        private readonly uint _reserved3;
     }
 
     private readonly record struct ReliabilityCounterRow(

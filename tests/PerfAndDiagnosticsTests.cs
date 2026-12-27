@@ -282,7 +282,7 @@ public sealed class PerfAndDiagnosticsTests
         Assert.Equal(38.0, SystemHealthMonitor.ExtractPrimaryDiskTempC(smartDisks));
 
         var summary = SystemHealthMonitor.FormatDiskAndThermalSummary(12.0, 45.2, 10.5, 38.0, 52.0);
-        Assert.Equal("Disk 12% · R 45.2 / W 10.5 MB/s · NVMe 38°C · CPU 52°C", summary);
+        Assert.Equal("Disk 12% · R 45.2 / W 10.5 MB/s · Disk 38°C · CPU 52°C", summary);
 
         Assert.Equal(15.5, SystemHealthMonitor.ComputeDiskActiveFromIdlePercent(84.5));
         Assert.Equal(0.0, SystemHealthMonitor.ComputeDiskActiveFromIdlePercent(105.0));
@@ -373,6 +373,10 @@ public sealed class PerfAndDiagnosticsTests
         Assert.Equal(42.5, SystemHealthMonitor.ComputeTaskManagerGpuPercent(samples));
         Assert.Null(SystemHealthMonitor.ComputeTaskManagerGpuPercent([]));
 
+        // winioctl.h: the property is 52 and the first reading starts 2 bytes into the info at offset 24.
+        Assert.Equal(52u, SmartDiskMonitor.StorageDeviceTemperatureProperty);
+        Assert.Equal(26, (int)System.Runtime.InteropServices.Marshal.OffsetOf<SmartDiskMonitor.StorageTemperatureDataDescriptor>("Temperature"));
+        Assert.DoesNotContain("S.M.A.R.T.", SmartDiskMonitor.BuildWarningSummary("Unknown", null, null, null, null, reliabilityAvailable: false));
         Assert.Equal(39.0, SmartDiskMonitor.ParseStorageTemperatureCelsius(39));
         Assert.Null(SmartDiskMonitor.ParseStorageTemperatureCelsius(0));
         Assert.Null(SmartDiskMonitor.ParseStorageTemperatureCelsius(-5));
