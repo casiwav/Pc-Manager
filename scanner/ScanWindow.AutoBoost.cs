@@ -26,7 +26,7 @@ public partial class ScanWindow
     private void InitializeTrayAndAutoOptimizer()
     {
         var data = _settings.Load();
-        _autoOptimizer = new AutoOptimizerService(data, _perf);
+        _autoOptimizer = new AutoOptimizerService(data);
         _autoOptimizer.AutoCleanCompleted += result =>
         {
             Dispatcher.InvokeAsync(() =>

@@ -14,7 +14,6 @@ namespace Fosheptic.Scanner;
 public partial class ScanWindow
 {
     private readonly OrphanedAppScanner _orphanScanner = new();
-    private readonly AppCacheCleaner _appCacheCleaner = new();
     private readonly PrivacyAndHostsManager _privacyManager = new();
     private readonly BaselineManager _baselineManager = new();
     internal LocalAllowlistStore AllowlistStore { get; set; } = new();
@@ -22,7 +21,6 @@ public partial class ScanWindow
     private IReadOnlyList<LiveNetConnVm> _allLiveNet = [];
     private IReadOnlyList<KernelDriverVm> _allDrivers = [];
     private IReadOnlyList<ProcessTreeRowVm> _allProcTree = [];
-    private List<SelectableAppCacheVm> _appCacheItems = [];
     private List<OrphanRowVm> _orphanItems = [];
     private System.Collections.ObjectModel.ObservableCollection<EditableHostsRowVm> _hostsItems = [];
 
@@ -484,63 +482,8 @@ public partial class ScanWindow
     }
 
     // =========================================================================
-    // FEATURES #7, #8, #9: APP CACHE CLEANER, ORPHANED APPS, PRIVACY & HOSTS
+    // FEATURES #7, #8, #9: ORPHANED APPS, PRIVACY & HOSTS
     // =========================================================================
-
-    private async void OnScanAppCachesClick(object sender, RoutedEventArgs args)
-    {
-        using var busy = BusyButton.Hold(sender);
-        if (busy is null) return;
-        var cfg = _settings.Load();
-        var targets = await Task.Run(() => _appCacheCleaner.PreviewCaches());
-        _appCacheItems = targets.Select(t =>
-        {
-            var vm = SelectableAppCacheVm.From(t);
-            if (CacheExclusionPolicy.IsExcluded(t.Id, t.AppName, t.Category, t.Path, cfg.ProtectGameShaderCaches, cfg.ExcludedCacheEntries))
-                vm.IsSelected = false;
-            return vm;
-        }).ToList();
-        AppCacheGrid.ItemsSource = _appCacheItems;
-        var total = targets.Sum(t => t.SizeBytes);
-        var files = targets.Sum(t => t.FileCount);
-        AppCacheSummaryText.Say(
-            $"Bulunan uygulama önbelleği: {ShellHelpers.FormatBytes(total)} ({files} dosya) · Çerezler ve parolalar korunur.",
-            $"Found app caches: {ShellHelpers.FormatBytes(total)} ({files} files) · Cookies & passwords are never touched.");
-    }
-
-    private async void OnCleanSelectedAppCachesClick(object sender, RoutedEventArgs args)
-    {
-        var ids = _appCacheItems.Where(x => x.IsSelected).Select(x => x.Id).ToList();
-        if (ids.Count == 0)
-        {
-            ShowToast(UiText.Pick("Önce temizlenecek önbellekleri tarayıp seçin.", "Scan and select at least one app cache first."));
-            return;
-        }
-        var cfg = _settings.Load();
-        BtnCleanAppCaches.IsEnabled = false;
-        try
-        {
-            var res = await Task.Run(() => _appCacheCleaner.CleanTargets(ids, cfg.ProtectGameShaderCaches, cfg.ExcludedCacheEntries));
-            ShowToast(UiText.Pick(
-                $"Uygulama önbelleği temizlendi: {ShellHelpers.FormatBytes(res.FreedBytes)} ({res.DeletedFiles} dosya).",
-                $"App caches cleaned: {ShellHelpers.FormatBytes(res.FreedBytes)} ({res.DeletedFiles} files)."));
-            OnScanAppCachesClick(sender, args);
-        }
-        finally
-        {
-            BtnCleanAppCaches.IsEnabled = true;
-        }
-    }
-
-    private void OnToggleSelectAllAppCachesClick(object sender, RoutedEventArgs args)
-    {
-        if (_appCacheItems.Count == 0) return;
-        var selectAll = _appCacheItems.Any(x => !x.IsSelected);
-        foreach (var item in _appCacheItems)
-            item.IsSelected = selectAll;
-        AppCacheGrid.Items.Refresh();
-        BtnSelectAllAppCaches.Content = selectAll ? UiText.Pick("Temizle", "Clear") : UiText.Pick("Tümünü Seç", "Select All");
-    }
 
     private async void OnScanOrphansClick(object sender, RoutedEventArgs args)
     {

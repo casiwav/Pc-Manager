@@ -25,50 +25,6 @@ public sealed class ProMaintenanceAndRepairTests
     }
 
     [Fact]
-    public async Task UpdateRemnants_scanner_and_cleaner_measures_and_cleans_temp_remnant_dirs_safely()
-    {
-        var ct = TestContext.Current.CancellationToken;
-        var root = CreateTempDir("FoshepticRemnantTest");
-        try
-        {
-            var winDir = Path.Combine(root, "Windows");
-            var wuDownload = Directory.CreateDirectory(Path.Combine(winDir, "SoftwareDistribution", "Download")).FullName;
-            var cbsLogs = Directory.CreateDirectory(Path.Combine(winDir, "Logs", "CBS")).FullName;
-            var winOld = Directory.CreateDirectory(Path.Combine(root, "Windows.old")).FullName;
-
-            await File.WriteAllBytesAsync(Path.Combine(wuDownload, "pkg1.cab"), new byte[4096], ct);
-            await File.WriteAllBytesAsync(Path.Combine(cbsLogs, "cbs.log"), new byte[2048], ct);
-            await File.WriteAllBytesAsync(Path.Combine(winOld, "old.dat"), new byte[1024], ct);
-
-            var service = new WindowsUpdateAndHealthRepairService(
-                systemDriveRootOverride: root,
-                windowsDirOverride: winDir);
-
-            var targets = await service.ScanUpdateRemnantsAsync(ct);
-            Assert.Equal(3, targets.Count);
-            Assert.Contains(targets, t => t.Id == "wu-download" && t.SizeBytes == 4096 && t.FileCount == 1);
-            Assert.Contains(targets, t => t.Id == "win-cbs-logs" && t.SizeBytes == 2048 && t.FileCount == 1);
-            Assert.Contains(targets, t => t.Id == "win-old" && t.SizeBytes == 1024 && t.FileCount == 1);
-
-            var unsafeTarget = new UpdateRemnantTarget("bad", "Bad", Path.Combine(root, "Users", "Docs"), 100, 1, true);
-            var cleanTargets = targets.Where(t => t.Id is "wu-download" or "win-old").Append(unsafeTarget);
-
-            var cleanRes = await service.CleanUpdateRemnantsAsync(cleanTargets, ct);
-            Assert.Equal(2, cleanRes.DeletedFiles);
-            Assert.Equal(5120, cleanRes.FreedBytes);
-            Assert.Single(cleanRes.Errors);
-            Assert.False(Directory.Exists(winOld));
-            Assert.True(Directory.Exists(wuDownload));
-            Assert.Empty(Directory.EnumerateFiles(wuDownload));
-            Assert.True(File.Exists(Path.Combine(cbsLogs, "cbs.log")));
-        }
-        finally
-        {
-            SafeDeleteDir(root);
-        }
-    }
-
-    [Fact]
     public void RevoLeftoverScan_enforces_strict_blocklist_and_cleans_matching_leftovers()
     {
         var root = CreateTempDir("FoshepticLeftoverTest");

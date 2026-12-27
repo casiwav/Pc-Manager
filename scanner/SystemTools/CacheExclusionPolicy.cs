@@ -2,51 +2,9 @@ using System.IO;
 
 namespace Fosheptic.Scanner.SystemTools;
 
+/// <summary>What the user told the cleaner to leave alone: program names or folders.</summary>
 internal static class CacheExclusionPolicy
 {
-    private static readonly HashSet<string> GameShaderTargetIds = new(StringComparer.OrdinalIgnoreCase)
-    {
-        "dx-shader-cache",
-        "nvidia-dxcache",
-        "amd-dxcache",
-        "intel-shadercache",
-        "gpu-nvidia-dxcache",
-        "gpu-nvidia-glcache",
-        "gpu-nvidia-nvcache-local",
-        "gpu-amd-dxcache",
-        "gpu-amd-dxccache",
-        "gpu-amd-glcache",
-        "gpu-amd-vkcache",
-        "gpu-intel-shadercache",
-        "gpu-directx-d3dscache"
-    };
-
-    private static readonly string[] GameShaderPathMarkers =
-    [
-        @"\D3DSCache",
-        @"\NVIDIA\DXCache",
-        @"\NVIDIA\GLCache",
-        @"\NVIDIA Corporation\NV_Cache",
-        @"\AMD\DxCache",
-        @"\AMD\DxcCache",
-        @"\AMD\GLCache",
-        @"\AMD\VkCache",
-        @"\Intel\ShaderCache",
-        "shadercache",
-        "dxcache",
-        "glcache",
-        "vkcache",
-        "nv_cache",
-        "fivem",
-        "steam",
-        "epicgames",
-        "riot games",
-        "rockstar games",
-        "ubisoft",
-        "battle.net",
-        "xboxgames"
-    ];
-
     internal static IReadOnlyList<string> NormalizeExclusions(IEnumerable<string>? entries)
     {
         if (entries is null)
@@ -66,53 +24,12 @@ internal static class CacheExclusionPolicy
         return result;
     }
 
-    internal static bool IsGameOrShaderCacheTarget(
-        string? id,
-        string? label,
-        string? category,
-        string? path)
-    {
-        if (!string.IsNullOrWhiteSpace(id) && GameShaderTargetIds.Contains(id.Trim()))
-            return true;
-
-        if (!string.IsNullOrWhiteSpace(category) &&
-            category.Contains("Shader", StringComparison.OrdinalIgnoreCase))
-            return true;
-
-        if (!string.IsNullOrWhiteSpace(label) &&
-            (label.Contains("Shader", StringComparison.OrdinalIgnoreCase) ||
-             label.Contains("DXCache", StringComparison.OrdinalIgnoreCase) ||
-             label.Contains("DxCache", StringComparison.OrdinalIgnoreCase) ||
-             label.Contains("D3DSCache", StringComparison.OrdinalIgnoreCase) ||
-             label.Contains("NV_Cache", StringComparison.OrdinalIgnoreCase) ||
-             label.Contains("GLCache", StringComparison.OrdinalIgnoreCase) ||
-             label.Contains("VkCache", StringComparison.OrdinalIgnoreCase)))
-            return true;
-
-        if (!string.IsNullOrWhiteSpace(path))
-        {
-            var norm = path.Trim().Replace('/', '\\');
-            foreach (var marker in GameShaderPathMarkers)
-            {
-                if (norm.Contains(marker, StringComparison.OrdinalIgnoreCase))
-                    return true;
-            }
-        }
-
-        return false;
-    }
-
     internal static bool IsExcluded(
         string? id,
         string? label,
-        string? category,
         string? path,
-        bool protectGameShaderCaches,
         IReadOnlyList<string>? excludedEntries)
     {
-        if (protectGameShaderCaches && IsGameOrShaderCacheTarget(id, label, category, path))
-            return true;
-
         if (excludedEntries is null || excludedEntries.Count == 0)
             return false;
 
@@ -126,8 +43,6 @@ internal static class CacheExclusionPolicy
             if (!string.IsNullOrWhiteSpace(id) && id.Contains(term, StringComparison.OrdinalIgnoreCase))
                 return true;
             if (!string.IsNullOrWhiteSpace(label) && label.Contains(term, StringComparison.OrdinalIgnoreCase))
-                return true;
-            if (!string.IsNullOrWhiteSpace(category) && category.Contains(term, StringComparison.OrdinalIgnoreCase))
                 return true;
             if (!string.IsNullOrWhiteSpace(path) && path.Contains(term, StringComparison.OrdinalIgnoreCase))
                 return true;
@@ -148,22 +63,12 @@ internal static class CacheExclusionPolicy
 
     internal static bool ShouldSkipPath(
         string? fullPath,
-        bool protectGameShaderCaches,
         IReadOnlyList<string>? excludedEntries)
     {
         if (string.IsNullOrWhiteSpace(fullPath))
             return true;
 
         var norm = NormalizePathSafe(fullPath);
-        if (protectGameShaderCaches)
-        {
-            foreach (var marker in GameShaderPathMarkers)
-            {
-                if (norm.Contains(marker, StringComparison.OrdinalIgnoreCase))
-                    return true;
-            }
-        }
-
         if (excludedEntries is null || excludedEntries.Count == 0)
             return false;
 

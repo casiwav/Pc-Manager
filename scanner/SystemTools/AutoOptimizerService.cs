@@ -32,7 +32,7 @@ internal sealed class AutoOptimizerService : IDisposable
     internal const long LittleFreedBytes = 256L * 1024 * 1024;
 
     private readonly object _sync = new();
-    private readonly PerformanceOptimizer _optimizer;
+    private readonly GuidedCleanService _cleaner;
     private readonly TimeSpan _pollInterval;
     private readonly TimeSpan _minimumGap;
     private readonly Func<(double UsedPercent, ulong TotalBytes, ulong AvailableBytes)> _readMemory;
@@ -51,7 +51,7 @@ internal sealed class AutoOptimizerService : IDisposable
 
     internal AutoOptimizerService(
         AppSettingsData? initialSettings = null,
-        PerformanceOptimizer? optimizer = null,
+        GuidedCleanService? cleaner = null,
         TimeSpan? pollInterval = null,
         TimeSpan? minimumGap = null,
         Func<(double UsedPercent, ulong TotalBytes, ulong AvailableBytes)>? memoryReader = null,
@@ -60,7 +60,7 @@ internal sealed class AutoOptimizerService : IDisposable
         Func<bool>? fullScreenActive = null)
     {
         _settings = initialSettings ?? new AppSettingsData();
-        _optimizer = optimizer ?? new PerformanceOptimizer();
+        _cleaner = cleaner ?? new GuidedCleanService();
         _pollInterval = pollInterval ?? DefaultPollInterval;
         _minimumGap = minimumGap ?? DefaultMinimumGap;
         _readMemory = memoryReader ?? ReadMemoryStatus;
@@ -144,7 +144,8 @@ internal sealed class AutoOptimizerService : IDisposable
             _startupTempCleanRan = true;
             try
             {
-                _optimizer.CleanCachesForBoost(CurrentSettings.ExcludedCacheEntries);
+                // The same temporary files and the same day of grace as in "Clean my PC".
+                _cleaner.Clean([CleanGroupKind.TemporaryFiles], exclusions: CurrentSettings.ExcludedCacheEntries, token: token);
             }
             catch
             {

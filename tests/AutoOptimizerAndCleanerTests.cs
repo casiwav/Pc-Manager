@@ -215,17 +215,13 @@ public sealed class AutoOptimizerAndCleanerTests
                 AutoTempCleanOnStartup = false
             });
 
-            var opt = new PerformanceOptimizer(
-                backupPath: Path.Combine(tempRoot, "perf-backup.json"),
-                cacheTargetsOverride: []);
-
             // Fakes only: a test must never purge the standby list or trim processes on the real machine.
             var available = 1_000UL * 1024 * 1024;
             var purges = 0;
             var trims = 0;
             using var svc = new AutoOptimizerService(
                 settingsStore.Load(),
-                opt,
+                new GuidedCleanService(() => []),
                 memoryReader: () => (50, 16_000UL * 1024 * 1024, available),
                 purgeStandby: () => { purges++; available += 300UL * 1024 * 1024; return true; },
                 trimIdle: _ => { trims++; return 3; },

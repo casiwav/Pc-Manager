@@ -205,61 +205,6 @@ public sealed class StorageAndRepairTests
     }
 
     [Fact]
-    public void DeepSystemCleaner_discovers_and_safely_cleans_shader_caches_and_rejects_arbitrary_paths()
-    {
-        var tempRoot = CreateTempDir("FoshepticShaderTest");
-        try
-        {
-            var localApp = Path.Combine(tempRoot, "LocalAppData");
-            var programData = Path.Combine(tempRoot, "ProgramData");
-            var winDir = Path.Combine(tempRoot, "Windows");
-            var userProfile = Path.Combine(tempRoot, "UserProfile");
-
-            var nvDx = Directory.CreateDirectory(Path.Combine(localApp, "NVIDIA", "DXCache")).FullName;
-            var amdDx = Directory.CreateDirectory(Path.Combine(localApp, "AMD", "DxCache")).FullName;
-            var intelSc = Directory.CreateDirectory(Path.Combine(localApp, "Intel", "ShaderCache")).FullName;
-            var d3d = Directory.CreateDirectory(Path.Combine(localApp, "D3DSCache")).FullName;
-            var wuDownload = Directory.CreateDirectory(Path.Combine(winDir, "SoftwareDistribution", "Download")).FullName;
-
-            File.WriteAllBytes(Path.Combine(nvDx, "shader1.bin"), new byte[1024]);
-            File.WriteAllBytes(Path.Combine(amdDx, "shader2.bin"), new byte[2048]);
-            File.WriteAllBytes(Path.Combine(intelSc, "shader3.bin"), new byte[512]);
-            File.WriteAllBytes(Path.Combine(d3d, "d3d.bin"), new byte[256]);
-            File.WriteAllBytes(Path.Combine(wuDownload, "update.cab"), new byte[4096]);
-
-            var cleaner = new DeepSystemCleanerAndRepair(
-                localAppDataOverride: localApp,
-                programDataOverride: programData,
-                windowsDirOverride: winDir,
-                userProfileOverride: userProfile);
-
-            var preview = cleaner.PreviewTargets();
-            Assert.Equal(5, preview.Count);
-            Assert.Contains(preview, t => t.Id == "gpu-nvidia-dxcache" && t.SizeBytes == 1024);
-            Assert.Contains(preview, t => t.Id == "gpu-amd-dxcache" && t.SizeBytes == 2048);
-            Assert.Contains(preview, t => t.Id == "gpu-intel-shadercache" && t.SizeBytes == 512);
-            Assert.Contains(preview, t => t.Id == "gpu-directx-d3dscache" && t.SizeBytes == 256);
-            Assert.Contains(preview, t => t.Id == "win-update-download" && t.SizeBytes == 4096);
-
-            // Safety path checks
-            Assert.False(DeepSystemCleanerAndRepair.IsSafeDeepCleanPath(@"C:\Windows\System32"));
-            Assert.False(DeepSystemCleanerAndRepair.IsSafeDeepCleanPath(Path.Combine(userProfile, "Documents")));
-            Assert.True(DeepSystemCleanerAndRepair.IsSafeDeepCleanPath(nvDx));
-
-            // Clean only NVIDIA & DirectX shader caches
-            var cleanRes = cleaner.CleanTargets(["gpu-nvidia-dxcache", "gpu-directx-d3dscache"]);
-            Assert.Equal(2, cleanRes.DeletedFiles);
-            Assert.Equal(1280, cleanRes.FreedBytes);
-            Assert.False(File.Exists(Path.Combine(nvDx, "shader1.bin")));
-            Assert.True(File.Exists(Path.Combine(amdDx, "shader2.bin")));
-        }
-        finally
-        {
-            SafeDeleteDir(tempRoot);
-        }
-    }
-
-    [Fact]
     public void PersistenceAndHijackCleaner_DetectBrowserShortcutHijacks_skips_missing_and_inaccessible_dirs_without_throwing()
     {
         var tempRoot = CreateTempDir("FoshepticShortcutTest");

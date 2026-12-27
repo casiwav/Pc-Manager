@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using System.IO;
 using System.Runtime.InteropServices;
 
@@ -8,24 +7,45 @@ internal enum CleanGroupKind
 {
     TemporaryFiles,
     WindowsUpdate,
+    WindowsCache,
+    Logs,
     CrashReports,
     BrowserCache,
     AppCache,
     DeveloperCache,
     ShaderCache,
+    GameDownloads,
+    SetupLeftovers,
     RecycleBin
 }
 
-/// <summary>One folder the guided clean may empty. Files newer than <paramref name="MinimumAge"/> are always kept.</summary>
+/// <summary>One folder the clean may empty. Files newer than <paramref name="MinimumAge"/> are always kept.</summary>
 internal sealed record CleanSource(
     string Id,
     CleanGroupKind Group,
     string Name,
     string Path,
     TimeSpan MinimumAge,
-    string? OwnerProcess = null);
+    string? OwnerProcess = null)
+{
+    /// <summary>Only files of these names directly in the folder; everything else in it stays.</summary>
+    internal IReadOnlyList<string>? Files { get; init; }
 
-internal sealed record CleanSourcePreview(CleanSource Source, long Bytes, int Files, int KeptRecent);
+    /// <summary>The program that uses this cache keeps this file open while it runs.</summary>
+    internal string? LockFile { get; init; }
+
+    /// <summary>The folder itself goes as well, not only what is in it.</summary>
+    internal bool WholeFolder { get; init; }
+}
+
+internal sealed record CleanSourcePreview(CleanSource Source, long Bytes, int Files, int KeptRecent, long KeptRecentBytes = 0)
+{
+    /// <summary>Null when nothing uses it; otherwise it can only be cleaned after this program is closed.</summary>
+    internal string? OpenIn { get; init; }
+}
+
+/// <summary>A program that is open right now, and what it keeps from being cleaned.</summary>
+internal sealed record CleanOpenApp(string Name, long Bytes, int Files, bool CanClose);
 
 internal sealed record CleanGroupPreview(
     CleanGroupKind Kind,
@@ -33,11 +53,26 @@ internal sealed record CleanGroupPreview(
     int Files,
     bool SelectedByDefault,
     IReadOnlyList<CleanSourcePreview> Sources,
-    IReadOnlyList<string> SkippedRunningApps);
+    IReadOnlyList<CleanOpenApp> OpenApps)
+{
+    /// <summary>Too new to be deleted: a running installer or program may still need it.</summary>
+    internal long RecentBytes { get; init; }
+
+    /// <summary>Windows has to restart to finish an update; until then its files stay.</summary>
+    internal long WaitingBytes { get; init; }
+
+    /// <summary>The user's setting keeps this group; only an own tick in the preview cleans it.</summary>
+    internal bool Protected { get; init; }
+}
 
 internal sealed record CleanProgress(CleanGroupKind Group, string SourceName, long FreedBytes, int DeletedFiles);
 
-internal sealed record CleanGroupResult(CleanGroupKind Kind, long FreedBytes, int DeletedFiles, int SkippedFiles);
+internal sealed record CleanGroupResult(CleanGroupKind Kind, long FreedBytes, int DeletedFiles, int SkippedFiles)
+{
+    internal long InUseBytes { get; init; }
+    internal long RecentBytes { get; init; }
+    internal int DeniedFiles { get; init; }
+}
 
 internal sealed record GuidedCleanResult(
     IReadOnlyList<CleanGroupResult> Groups,
@@ -47,6 +82,12 @@ internal sealed record GuidedCleanResult(
     internal long FreedBytes => Groups.Sum(g => g.FreedBytes);
     internal int DeletedFiles => Groups.Sum(g => g.DeletedFiles);
     internal int SkippedFiles => Groups.Sum(g => g.SkippedFiles);
+
+    /// <summary>Files another program held to the end. Windows can delete them at the next restart.</summary>
+    internal IReadOnlyList<string> InUse { get; init; } = [];
+
+    internal long InUseBytes => Groups.Sum(g => g.InUseBytes);
+    internal bool WaitsForRestart { get; init; }
 }
 
 internal interface IRecycleBin
@@ -56,69 +97,83 @@ internal interface IRecycleBin
 }
 
 /// <summary>
-/// The "Clean my PC" flow: one preview over every cache cleaner, then one clean of the groups the user ticked.
-/// Only cache, temp and report folders are ever listed; documents, downloads and saved logins are not reachable from here.
+/// The one cleaning engine: a preview over every place in <see cref="CleanPlaces"/>, then one clean of what the user ticked.
+/// Only cache, temp, log and report folders are ever listed; documents, downloads and saved logins are not reachable from here.
+/// Whatever stays is reported with its reason: open program, too new, or an update that waits for a restart.
 /// </summary>
 internal sealed class GuidedCleanService
 {
-    /// <summary>Installers and running programs keep working files in temp folders, so a day of grace is kept.</summary>
-    internal static readonly TimeSpan TempGrace = TimeSpan.FromHours(24);
-
-    /// <summary>A downloaded update can wait for its restart; removing it too early makes Windows download it again.</summary>
-    internal static readonly TimeSpan UpdateGrace = TimeSpan.FromDays(10);
-
     private readonly Func<IReadOnlyList<CleanSource>> _discover;
     private readonly IRecycleBin _recycleBin;
-    private readonly Func<string, bool> _isRunning;
+    private readonly IOpenApps _apps;
     private readonly Func<DateTime> _utcNow;
+    private readonly Func<bool> _updateWaits;
 
     internal GuidedCleanService(
         Func<IReadOnlyList<CleanSource>>? discover = null,
         IRecycleBin? recycleBin = null,
-        Func<string, bool>? isRunning = null,
-        Func<DateTime>? utcNow = null)
+        IOpenApps? apps = null,
+        Func<DateTime>? utcNow = null,
+        Func<bool>? updateWaits = null)
     {
-        _discover = discover ?? DiscoverSources;
+        _discover = discover ?? (() => CleanPlaces.Discover());
         _recycleBin = recycleBin ?? new WindowsRecycleBin();
-        _isRunning = isRunning ?? IsProcessRunning;
+        _apps = apps ?? new WindowsOpenApps();
         _utcNow = utcNow ?? (() => DateTime.UtcNow);
+        _updateWaits = updateWaits ?? FileRemover.UpdateWaitsForRestart;
     }
 
     /// <summary>Groups that cost the user something (slower first game start, new downloads, lost files) start unticked.</summary>
     internal static bool IsSelectedByDefault(CleanGroupKind kind) =>
-        kind is not (CleanGroupKind.ShaderCache or CleanGroupKind.DeveloperCache or CleanGroupKind.RecycleBin);
+        kind is not (CleanGroupKind.ShaderCache or CleanGroupKind.DeveloperCache or CleanGroupKind.GameDownloads
+            or CleanGroupKind.SetupLeftovers or CleanGroupKind.RecycleBin);
 
     internal IReadOnlyList<CleanGroupPreview> Preview(
         bool protectGameShaderCaches = false,
         IReadOnlyList<string>? exclusions = null,
         CancellationToken token = default)
     {
+        using var rights = FileRemover.UseBackupRights();
+        var updateWaits = _updateWaits();
+        var open = new OpenAppFinder(_apps);
         var groups = new List<CleanGroupPreview>();
-        foreach (var group in AllowedSources(protectGameShaderCaches, exclusions).GroupBy(s => s.Group).OrderBy(g => g.Key))
+        foreach (var group in AllowedSources(exclusions).GroupBy(s => s.Group).OrderBy(g => g.Key))
         {
-            var previews = new List<CleanSourcePreview>();
-            var running = new List<string>();
+            var free = new List<CleanSourcePreview>();
+            var held = new List<CleanSourcePreview>();
+            long waiting = 0, recent = 0;
             foreach (var source in group)
             {
                 token.ThrowIfCancellationRequested();
-                if (source.OwnerProcess is not null && _isRunning(source.OwnerProcess))
+                var preview = Measure(source, exclusions, token);
+                if (updateWaits && BelongsToUpdate(source))
                 {
-                    if (Directory.Exists(source.Path)) running.Add(source.Name);
+                    waiting += preview.Bytes + preview.KeptRecentBytes;
                     continue;
                 }
-
-                var preview = Measure(source, protectGameShaderCaches, exclusions, token);
-                if (preview.Files > 0) previews.Add(preview);
+                recent += preview.KeptRecentBytes;
+                if (preview.Files == 0) continue;
+                if (open.Of(source) is { } app) held.Add(preview with { OpenIn = app });
+                else free.Add(preview);
             }
 
-            if (previews.Count == 0 && running.Count == 0) continue;
+            // A group that only holds what stays is listed too: it says why it stays.
+            if (free.Count == 0 && held.Count == 0 && waiting == 0 && recent == 0) continue;
+            var isProtected = protectGameShaderCaches && group.Key == CleanGroupKind.ShaderCache;
             groups.Add(new CleanGroupPreview(
                 group.Key,
-                previews.Sum(p => p.Bytes),
-                previews.Sum(p => p.Files),
-                IsSelectedByDefault(group.Key) && previews.Count > 0,
-                previews.OrderByDescending(p => p.Bytes).ToList(),
-                running.Distinct(StringComparer.OrdinalIgnoreCase).ToList()));
+                free.Sum(p => p.Bytes),
+                free.Sum(p => p.Files),
+                IsSelectedByDefault(group.Key) && free.Count > 0,
+                free.Concat(held).OrderByDescending(p => p.Bytes).ToList(),
+                held.GroupBy(h => h.OpenIn!, StringComparer.OrdinalIgnoreCase)
+                    .Select(g => new CleanOpenApp(g.Key, g.Sum(p => p.Bytes), g.Sum(p => p.Files), open.CanClose(g.Key)))
+                    .OrderByDescending(a => a.Bytes).ToList())
+            {
+                RecentBytes = recent,
+                WaitingBytes = waiting,
+                Protected = isProtected
+            });
         }
 
         var (binBytes, binItems) = _recycleBin.Query();
@@ -128,62 +183,124 @@ internal sealed class GuidedCleanService
         return groups;
     }
 
+    /// <summary>
+    /// Cleans the ticked groups. <paramref name="closeApps"/> are programs of the preview the user wants closed first; their
+    /// caches are cleaned as well. <paramref name="onlyPaths"/> narrows it down to single folders.
+    /// </summary>
     internal GuidedCleanResult Clean(
         IReadOnlyCollection<CleanGroupKind> selected,
         bool protectGameShaderCaches = false,
         IReadOnlyList<string>? exclusions = null,
         IProgress<CleanProgress>? progress = null,
-        CancellationToken token = default)
+        CancellationToken token = default,
+        IReadOnlyCollection<string>? closeApps = null,
+        IReadOnlySet<string>? onlyPaths = null)
     {
         ArgumentNullException.ThrowIfNull(selected);
-        var results = new List<CleanGroupResult>();
+        using var rights = FileRemover.UseBackupRights();
+        var updateWaits = _updateWaits();
+        var open = new OpenAppFinder(_apps);
+        var places = AllowedSources(exclusions)
+            .Where(s => !(protectGameShaderCaches && s.Group == CleanGroupKind.ShaderCache))
+            .Where(s => onlyPaths is null || onlyPaths.Contains(s.Path))
+            .ToList();
+
+        // Who holds what is asked before anything is closed: a closed program no longer says which cache was its own.
+        var wanted = new List<CleanSource>();
+        var toClose = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var source in places)
+        {
+            var app = open.Of(source);
+            var closing = app is not null && closeApps?.Contains(app, StringComparer.OrdinalIgnoreCase) == true;
+            if (closing) toClose.Add(app!);
+            if (closing || selected.Contains(source.Group)) wanted.Add(source);
+        }
+        foreach (var app in toClose)
+        {
+            if (token.IsCancellationRequested) break;
+            progress?.Report(new CleanProgress(CleanGroupKind.AppCache, app, 0, 0));
+            open.Close(app);
+        }
+
+        var stillOpen = new OpenAppFinder(_apps);
         var running = new List<string>();
+        var tallies = new SortedDictionary<CleanGroupKind, Tally>();
+        var retry = new List<(CleanGroupKind Group, FileInfo File, long Length)>();
+        var emptied = new List<CleanSource>();
+        var waits = false;
         long totalFreed = 0;
         var totalDeleted = 0;
 
-        foreach (var group in AllowedSources(protectGameShaderCaches, exclusions)
-                     .Where(s => selected.Contains(s.Group))
-                     .GroupBy(s => s.Group)
-                     .OrderBy(g => g.Key))
+        foreach (var source in wanted.OrderBy(s => s.Group))
         {
-            long freed = 0;
-            int deleted = 0, skipped = 0;
-            foreach (var source in group)
+            if (token.IsCancellationRequested) break;
+            if (!tallies.TryGetValue(source.Group, out var tally)) tallies[source.Group] = tally = new Tally();
+            if (updateWaits && BelongsToUpdate(source))
+            {
+                waits |= Directory.Exists(source.Path);
+                continue;
+            }
+            // Checked again here: the browser may have been opened after the preview.
+            if (stillOpen.Of(source) is { } app)
+            {
+                if (Directory.Exists(source.Path)) running.Add(app);
+                continue;
+            }
+
+            progress?.Report(new CleanProgress(source.Group, source.Name, totalFreed, totalDeleted));
+            foreach (var file in EnumerateCandidates(source, exclusions, f => tally.Recent += LengthOf(f)))
             {
                 if (token.IsCancellationRequested) break;
-                // Checked again here: the browser may have been opened after the preview.
-                if (source.OwnerProcess is not null && _isRunning(source.OwnerProcess))
+                var length = LengthOf(file);
+                switch (FileRemover.Delete(file))
                 {
-                    if (Directory.Exists(source.Path)) running.Add(source.Name);
-                    continue;
-                }
-
-                progress?.Report(new CleanProgress(group.Key, source.Name, totalFreed, totalDeleted));
-                foreach (var file in EnumerateCandidates(source, protectGameShaderCaches, exclusions, null))
-                {
-                    if (token.IsCancellationRequested) break;
-                    try
-                    {
-                        var length = file.Length;
-                        if (file.IsReadOnly) file.IsReadOnly = false;
-                        file.Delete();
-                        freed += length;
+                    case RemoveOutcome.Removed:
+                        tally.Freed += length;
+                        tally.Deleted++;
                         totalFreed += length;
-                        deleted++;
                         if (++totalDeleted % 200 == 0)
-                            progress?.Report(new CleanProgress(group.Key, source.Name, totalFreed, totalDeleted));
-                    }
-                    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-                    {
-                        skipped++;
-                    }
+                            progress?.Report(new CleanProgress(source.Group, source.Name, totalFreed, totalDeleted));
+                        break;
+                    case RemoveOutcome.InUse:
+                        retry.Add((source.Group, file, length));
+                        break;
+                    case RemoveOutcome.Denied:
+                        tally.Denied++;
+                        break;
                 }
-
-                if (!token.IsCancellationRequested)
-                    RemoveEmptyFolders(source, protectGameShaderCaches, exclusions);
             }
-            results.Add(new CleanGroupResult(group.Key, freed, deleted, skipped));
+            emptied.Add(source);
         }
+
+        // Many files are only held for a moment (a virus scan, a program that is just closing), so they get a second try.
+        var inUse = new List<string>();
+        if (retry.Count > 0 && !token.IsCancellationRequested) token.WaitHandle.WaitOne(600);
+        foreach (var (group, file, length) in retry)
+        {
+            var tally = tallies[group];
+            var outcome = token.IsCancellationRequested ? RemoveOutcome.InUse : FileRemover.Delete(file);
+            if (outcome == RemoveOutcome.Removed)
+            {
+                tally.Freed += length;
+                tally.Deleted++;
+            }
+            else if (outcome is RemoveOutcome.InUse or RemoveOutcome.Denied)
+            {
+                tally.InUse++;
+                tally.InUseBytes += length;
+                inUse.Add(file.FullName);
+            }
+        }
+
+        if (!token.IsCancellationRequested)
+            foreach (var source in emptied) RemoveEmptyFolders(source, exclusions);
+
+        var results = tallies.Select(t => new CleanGroupResult(t.Key, t.Value.Freed, t.Value.Deleted, t.Value.InUse + t.Value.Denied)
+        {
+            InUseBytes = t.Value.InUseBytes,
+            RecentBytes = t.Value.Recent,
+            DeniedFiles = t.Value.Denied
+        }).ToList();
 
         if (selected.Contains(CleanGroupKind.RecycleBin) && !token.IsCancellationRequested)
         {
@@ -201,82 +318,147 @@ internal sealed class GuidedCleanService
         return new GuidedCleanResult(
             results,
             running.Distinct(StringComparer.OrdinalIgnoreCase).ToList(),
-            token.IsCancellationRequested);
+            token.IsCancellationRequested)
+        {
+            InUse = inUse,
+            WaitsForRestart = waits
+        };
     }
 
-    private IEnumerable<CleanSource> AllowedSources(bool protectGameShaderCaches, IReadOnlyList<string>? exclusions)
+    private sealed class Tally
+    {
+        internal long Freed, InUseBytes, Recent;
+        internal int Deleted, InUse, Denied;
+    }
+
+    /// <summary>Which program holds which place. Every program and lock file is only asked about once per run.</summary>
+    private sealed class OpenAppFinder(IOpenApps apps)
+    {
+        private readonly Dictionary<string, string?> _holders = new(StringComparer.OrdinalIgnoreCase);
+        private readonly Dictionary<string, bool> _running = new(StringComparer.OrdinalIgnoreCase);
+        private readonly Dictionary<string, HashSet<string>> _processes = new(StringComparer.OrdinalIgnoreCase);
+
+        internal string? Of(CleanSource source)
+        {
+            string? process = null;
+            if (source.OwnerProcess is { } owner)
+            {
+                if (!_running.TryGetValue(owner, out var runs)) _running[owner] = runs = apps.IsRunning(owner);
+                if (runs) process = owner;
+            }
+            if (process is null && source.LockFile is { } file)
+            {
+                if (!_holders.TryGetValue(file, out process)) _holders[file] = process = apps.HolderOf(file);
+            }
+            if (process is null) return null;
+            if (!_processes.TryGetValue(source.Name, out var known))
+                _processes[source.Name] = known = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            known.Add(process);
+            return source.Name;
+        }
+
+        internal bool CanClose(string app) => _processes.TryGetValue(app, out var all) && all.All(apps.CanClose);
+
+        internal void Close(string app)
+        {
+            if (!CanClose(app)) return;
+            foreach (var process in _processes[app]) apps.Close(process);
+        }
+    }
+
+    private static bool BelongsToUpdate(CleanSource source) => source.Id is "win-update-download" or "win-setup" or "win-old";
+
+    private IEnumerable<CleanSource> AllowedSources(IReadOnlyList<string>? exclusions)
     {
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var source in _discover())
         {
-            if (CacheExclusionPolicy.IsExcluded(source.Id, source.Name, null, source.Path, protectGameShaderCaches, exclusions))
-                continue;
+            if (CacheExclusionPolicy.IsExcluded(source.Id, source.Name, source.Path, exclusions)) continue;
             string full;
             try { full = Path.TrimEndingDirectorySeparator(Path.GetFullPath(source.Path)); }
             catch (Exception ex) when (ex is ArgumentException or NotSupportedException or IOException) { continue; }
-            // Several cleaners know the same folder (for example the DirectX shader cache): count it once.
-            if (seen.Add(full)) yield return source with { Path = full };
+            // Two rules can lead to the same folder (TEMP and its usual place): count it once.
+            if (seen.Add(source.Files is null ? full : full + "|" + string.Join('|', source.Files)))
+                yield return source with { Path = full };
         }
     }
 
-    private CleanSourcePreview Measure(
-        CleanSource source, bool protectShaders, IReadOnlyList<string>? exclusions, CancellationToken token)
+    private CleanSourcePreview Measure(CleanSource source, IReadOnlyList<string>? exclusions, CancellationToken token)
     {
-        long bytes = 0;
-        var files = 0;
-        var recent = 0;
-        foreach (var file in EnumerateCandidates(source, protectShaders, exclusions, () => recent++))
+        long bytes = 0, recentBytes = 0;
+        int files = 0, recent = 0;
+        foreach (var file in EnumerateCandidates(source, exclusions, f => { recent++; recentBytes += LengthOf(f); }))
         {
             token.ThrowIfCancellationRequested();
-            try
-            {
-                bytes += file.Length;
-                files++;
-            }
-            catch (IOException)
-            {
-                // Gone since it was listed.
-            }
+            bytes += LengthOf(file);
+            files++;
         }
-        return new CleanSourcePreview(source, bytes, files, recent);
+        return new CleanSourcePreview(source, bytes, files, recent, recentBytes);
+    }
+
+    private static long LengthOf(FileInfo file)
+    {
+        try { return file.Length; }
+        catch (IOException) { return 0; } // gone since it was listed
     }
 
     /// <summary>The same rule decides what is counted and what is deleted, so the preview cannot promise something else.</summary>
-    private IEnumerable<FileInfo> EnumerateCandidates(
-        CleanSource source, bool protectShaders, IReadOnlyList<string>? exclusions, Action? onRecent)
+    private IEnumerable<FileInfo> EnumerateCandidates(CleanSource source, IReadOnlyList<string>? exclusions, Action<FileInfo> onRecent)
     {
         var root = new DirectoryInfo(source.Path);
         if (!root.Exists || (root.Attributes & FileAttributes.ReparsePoint) != 0) yield break;
 
         var newestAllowed = _utcNow() - source.MinimumAge;
-        foreach (var file in root.EnumerateFiles("*", Recursive))
+        var found = source.Files is null
+            ? root.EnumerateFiles("*", Recursive)
+            : source.Files.SelectMany(pattern => root.EnumerateFiles(pattern, OneFolder));
+        foreach (var file in found)
         {
-            if (CacheExclusionPolicy.ShouldSkipPath(file.FullName, protectShaders, exclusions)) continue;
+            if (CacheExclusionPolicy.ShouldSkipPath(file.FullName, exclusions)) continue;
             if (source.MinimumAge > TimeSpan.Zero && NewestTime(file) > newestAllowed)
             {
-                onRecent?.Invoke();
+                onRecent(file);
                 continue;
             }
             yield return file;
         }
     }
 
-    private void RemoveEmptyFolders(CleanSource source, bool protectShaders, IReadOnlyList<string>? exclusions)
+    private void RemoveEmptyFolders(CleanSource source, IReadOnlyList<string>? exclusions)
     {
+        if (source.Files is not null) return;
         var root = new DirectoryInfo(source.Path);
         if (!root.Exists || (root.Attributes & FileAttributes.ReparsePoint) != 0) return;
         var newestAllowed = _utcNow() - source.MinimumAge;
-        List<DirectoryInfo> folders;
-        try { folders = root.EnumerateDirectories("*", Recursive).OrderByDescending(d => d.FullName.Length).ToList(); }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return; }
 
-        foreach (var folder in folders)
+        var folders = new List<DirectoryInfo>();
+        var open = new Stack<DirectoryInfo>([root]);
+        while (open.TryPop(out var folder))
+        {
+            if (folder != root || source.WholeFolder) folders.Add(folder);
+            try
+            {
+                foreach (var entry in folder.EnumerateFileSystemInfos("*", WithLinks))
+                {
+                    var isLink = (entry.Attributes & FileAttributes.ReparsePoint) != 0;
+                    if (entry is DirectoryInfo sub && !isLink) open.Push(sub);
+                    // An old Windows holds links to its own folders. The link goes, never what it points to.
+                    else if (isLink && source.WholeFolder)
+                    {
+                        if (entry is DirectoryInfo) FileRemover.DeleteFolder(entry.FullName);
+                        else FileRemover.Delete((FileInfo)entry);
+                    }
+                }
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        }
+
+        foreach (var folder in folders.OrderByDescending(d => d.FullName.Length))
         {
             // Creation time only: deleting the files above has just changed the write time.
             if (source.MinimumAge > TimeSpan.Zero && folder.CreationTimeUtc > newestAllowed) continue;
-            if (CacheExclusionPolicy.ShouldSkipPath(folder.FullName, protectShaders, exclusions)) continue;
-            try { folder.Delete(); } // not recursive: a folder with anything left in it stays
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+            if (CacheExclusionPolicy.ShouldSkipPath(folder.FullName, exclusions)) continue;
+            FileRemover.DeleteFolder(folder.FullName); // a folder with anything left in it stays
         }
     }
 
@@ -287,72 +469,12 @@ internal sealed class GuidedCleanService
         AttributesToSkip = FileAttributes.ReparsePoint
     };
 
+    private static readonly EnumerationOptions OneFolder = new() { IgnoreInaccessible = true, AttributesToSkip = FileAttributes.ReparsePoint };
+    private static readonly EnumerationOptions WithLinks = new() { IgnoreInaccessible = true, AttributesToSkip = 0 };
+
     // An unpacked archive keeps its old write time, so the creation time has to count as well.
     private static DateTime NewestTime(FileInfo file) =>
         file.CreationTimeUtc > file.LastWriteTimeUtc ? file.CreationTimeUtc : file.LastWriteTimeUtc;
-
-    internal static IReadOnlyList<CleanSource> DiscoverSources()
-    {
-        var list = new List<CleanSource>();
-
-        foreach (var (id, label, _, path) in new PerformanceOptimizer().GetCacheTargets())
-        {
-            if (PerformanceOptimizer.IsProtectedSystemPath(path)) continue;
-            var group = id switch
-            {
-                "user-temp" or "windows-temp" => CleanGroupKind.TemporaryFiles,
-                "crash-dumps" => CleanGroupKind.CrashReports,
-                _ => CleanGroupKind.ShaderCache
-            };
-            list.Add(new(id, group, label, path, group == CleanGroupKind.TemporaryFiles ? TempGrace : TimeSpan.Zero));
-        }
-
-        foreach (var spec in new DeepSystemCleanerAndRepair().DiscoverTargets())
-        {
-            if (!DeepSystemCleanerAndRepair.IsSafeDeepCleanPath(spec.Path)) continue;
-            var group = spec.Category switch
-            {
-                "Windows Update" or "Delivery Optimization" => CleanGroupKind.WindowsUpdate,
-                "Crash & Error Reports" => CleanGroupKind.CrashReports,
-                _ => CleanGroupKind.ShaderCache
-            };
-            list.Add(new(spec.Id, group, spec.Name, spec.Path, group == CleanGroupKind.WindowsUpdate ? UpdateGrace : TimeSpan.Zero));
-        }
-
-        foreach (var spec in new AppCacheCleaner().DiscoverTargets())
-        {
-            if (!AppCacheCleaner.IsSafeAppCachePath(spec.Path)) continue;
-            var group = spec.Category switch
-            {
-                "Developer Cache" => CleanGroupKind.DeveloperCache,
-                "Windows Cache" => CleanGroupKind.WindowsUpdate,
-                _ when spec.Category.StartsWith("Browser", StringComparison.OrdinalIgnoreCase) => CleanGroupKind.BrowserCache,
-                _ => CleanGroupKind.AppCache
-            };
-            list.Add(new(spec.Id, group, spec.AppName, spec.Path,
-                group == CleanGroupKind.WindowsUpdate ? UpdateGrace : TimeSpan.Zero, OwnerProcessOf(spec.Id)));
-        }
-
-        return list;
-    }
-
-    internal static string? OwnerProcessOf(string id) => id.Split('-')[0] switch
-    {
-        "chrome" => "chrome",
-        "edge" => "msedge",
-        "brave" => "brave",
-        "firefox" => "firefox",
-        "discord" => "Discord",
-        "vscode" => "Code",
-        _ => null
-    };
-
-    private static bool IsProcessRunning(string name)
-    {
-        var processes = Process.GetProcessesByName(name);
-        foreach (var process in processes) process.Dispose();
-        return processes.Length > 0;
-    }
 }
 
 internal sealed class WindowsRecycleBin : IRecycleBin

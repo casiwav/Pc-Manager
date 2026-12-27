@@ -8,7 +8,40 @@ namespace Fosheptic.Scanner.UI;
 
 internal enum GuidedCleanState { Idle, Scanning, Ready, ConfirmBin, Cleaning, Done, Failed }
 
-public sealed record CleanDetailVm(string Name, string Path, string SizeText);
+public sealed record CleanDetailVm(string Name, string Path, string AllPaths, string SizeText);
+
+/// <summary>A program that is open during the preview. Ticked, it is closed right before the clean.</summary>
+public sealed class CleanOpenAppVm : INotifyPropertyChanged
+{
+    private bool _isSelected;
+
+    internal CleanOpenAppVm(string name, long bytes, bool canClose)
+    {
+        Name = name;
+        Bytes = bytes;
+        CanClose = canClose;
+        var size = ShellHelpers.FormatBytes(bytes);
+        Text = canClose ? $"{name} · {size}" : UiText.Pick($"{name} · {size} (kendiniz kapatın)", $"{name} · {size} (close it yourself)");
+    }
+
+    internal string Name { get; }
+    internal long Bytes { get; }
+    public bool CanClose { get; }
+    public string Text { get; }
+
+    public bool IsSelected
+    {
+        get => _isSelected;
+        set
+        {
+            if (_isSelected == value) return;
+            _isSelected = value;
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(IsSelected)));
+        }
+    }
+
+    public event PropertyChangedEventHandler? PropertyChanged;
+}
 
 /// <summary>One row of the preview, and after the clean one row of the result.</summary>
 public sealed class CleanGroupVm : INotifyPropertyChanged
@@ -27,9 +60,26 @@ public sealed class CleanGroupVm : INotifyPropertyChanged
         FilesText = preview.Kind == CleanGroupKind.RecycleBin
             ? UiText.Pick($"{UiText.Count(preview.Files)} öğe", $"{UiText.Count(preview.Files)} items")
             : UiText.Pick($"{UiText.Count(preview.Files)} dosya", $"{UiText.Count(preview.Files)} files");
-        RunningNote = RunningText(preview.SkippedRunningApps);
+        Note = Join(
+            preview.Protected
+                ? UiText.Pick("Önbellek ayarınız bunu koruyor: siz işaretlemedikçe silinmez.", "Your cache setting protects this: it is only deleted if you tick it.")
+                : string.Empty,
+            OpenText(preview.OpenApps),
+            RecentText(preview.Kind, preview.RecentBytes),
+            preview.WaitingBytes > 0
+                ? UiText.Pick(
+                    $"{ShellHelpers.FormatBytes(preview.WaitingBytes)} duruyor: Windows bir güncellemeyi bitirmek için yeniden başlatılmayı bekliyor.",
+                    $"{ShellHelpers.FormatBytes(preview.WaitingBytes)} stays: Windows needs a restart to finish an update.")
+                : string.Empty);
         Details = preview.Sources
-            .Select(s => new CleanDetailVm(SourceName(s.Source), s.Source.Path, ShellHelpers.FormatBytes(s.Bytes)))
+            .GroupBy(s => (Name: SourceName(s.Source), Open: s.OpenIn is not null))
+            .Select(g => new CleanDetailVm(
+                g.Key.Open ? UiText.Pick($"{g.Key.Name} (açık)", $"{g.Key.Name} (open)") : g.Key.Name,
+                g.Count() == 1
+                    ? g.First().Source.Path
+                    : UiText.Pick($"{g.First().Source.Path} ve {g.Count() - 1} klasör daha", $"{g.First().Source.Path} and {g.Count() - 1} more folders"),
+                string.Join(Environment.NewLine, g.Select(s => s.Source.Path)),
+                ShellHelpers.FormatBytes(g.Sum(s => s.Bytes))))
             .ToList();
     }
 
@@ -39,16 +89,42 @@ public sealed class CleanGroupVm : INotifyPropertyChanged
         Bytes = result.FreedBytes;
         _isSelected = true;
         Title = Texts(result.Kind).Title;
-        Description = result.SkippedFiles == 0
-            ? UiText.Pick("Tamamlandı.", "Done.")
-            : UiText.Pick(
-                $"{UiText.Count(result.SkippedFiles)} dosya silinemedi: başka bir program kullanıyor.",
-                $"{UiText.Count(result.SkippedFiles)} files could not be deleted: another program is using them.");
+        var inUse = result.SkippedFiles - result.DeniedFiles;
+        var left = Join(
+            inUse > 0
+                ? UiText.Pick(
+                    $"{UiText.Count(inUse)} dosya ({ShellHelpers.FormatBytes(result.InUseBytes)}) kaldı: başka bir program kullanıyor.",
+                    $"{UiText.Count(inUse)} files ({ShellHelpers.FormatBytes(result.InUseBytes)}) stayed: another program is using them.")
+                : string.Empty,
+            result.DeniedFiles > 0
+                ? UiText.Pick($"{UiText.Count(result.DeniedFiles)} dosyayı Windows sildirmedi.", $"Windows refused to delete {UiText.Count(result.DeniedFiles)} files.")
+                : string.Empty,
+            RecentText(result.Kind, result.RecentBytes));
+        Description = left.Length == 0 ? UiText.Pick("Geride bir şey kalmadı.", "Nothing was left behind.") : left;
         SizeText = ShellHelpers.FormatBytes(result.FreedBytes);
         FilesText = UiText.Pick($"{UiText.Count(result.DeletedFiles)} silindi", $"{UiText.Count(result.DeletedFiles)} deleted");
-        RunningNote = string.Empty;
+        Note = string.Empty;
         Details = [];
     }
+
+    private static string Join(params string[] parts) => string.Join(" ", parts.Where(p => p.Length > 0));
+
+    // Says what stays and why, so that nobody has to wonder about files that are still there.
+    private static string RecentText(CleanGroupKind kind, long bytes) => bytes == 0
+        ? string.Empty
+        : kind is CleanGroupKind.TemporaryFiles or CleanGroupKind.SetupLeftovers or CleanGroupKind.AppCache
+            ? UiText.Pick(
+                $"{ShellHelpers.FormatBytes(bytes)} duruyor: son 24 saatin dosyaları, bir program hâlâ kullanıyor olabilir.",
+                $"{ShellHelpers.FormatBytes(bytes)} stays: files from the last 24 hours, a program may still need them.")
+            : UiText.Pick(
+                $"{ShellHelpers.FormatBytes(bytes)} duruyor: son 2 günün dosyaları.",
+                $"{ShellHelpers.FormatBytes(bytes)} stays: files from the last 2 days.");
+
+    private static string OpenText(IReadOnlyList<CleanOpenApp> apps) => apps.Count == 0
+        ? string.Empty
+        : UiText.Pick(
+            $"{ShellHelpers.FormatBytes(apps.Sum(a => a.Bytes))} daha var, ama açık: {string.Join(", ", apps.Select(a => a.Name))}.",
+            $"{ShellHelpers.FormatBytes(apps.Sum(a => a.Bytes))} more, but open: {string.Join(", ", apps.Select(a => a.Name))}.");
 
     internal CleanGroupKind Kind { get; }
     internal long Bytes { get; }
@@ -56,8 +132,8 @@ public sealed class CleanGroupVm : INotifyPropertyChanged
     public string Description { get; }
     public string SizeText { get; }
     public string FilesText { get; }
-    public string RunningNote { get; }
-    public bool HasRunningNote => RunningNote.Length > 0;
+    public string Note { get; }
+    public bool HasNote => Note.Length > 0;
     public bool CanSelect { get; internal set; }
     public IReadOnlyList<CleanDetailVm> Details { get; }
     public bool HasDetails => Details.Count > 0;
@@ -91,29 +167,28 @@ public sealed class CleanGroupVm : INotifyPropertyChanged
     public event PropertyChangedEventHandler? PropertyChanged;
     private void Raise(string name) => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
 
-    /// <summary>The cleaners name their folders in English; Windows folders get a Turkish name, app names stay.</summary>
+    /// <summary>The places are named in English; what belongs to Windows gets a Turkish name, app names stay.</summary>
     internal static string SourceName(CleanSource source) => source.Id switch
     {
         "user-temp" => UiText.Pick("Kullanıcı geçici klasörü", "User temp folder"),
         "windows-temp" => UiText.Pick("Windows geçici klasörü", "Windows temp folder"),
+        "store-temp" => UiText.Pick("Mağaza uygulamalarının geçici dosyaları", "Store app temp files"),
+        "inet-cache" => UiText.Pick("Geçici internet dosyaları", "Temporary internet files"),
         "crash-dumps" => UiText.Pick("Uygulama çökme dökümleri", "App crash dumps"),
         "win-minidumps" => UiText.Pick("Mavi ekran dökümleri", "Blue screen dumps"),
+        "win-kernel-reports" => UiText.Pick("Windows çekirdek raporları", "Windows kernel reports"),
+        "wer" => UiText.Pick("Windows hata raporları", "Windows error reports"),
         "win-update-download" => UiText.Pick("Windows Update indirmeleri", "Windows Update downloads"),
-        "win-delivery-opt-sw" or "win-delivery-opt-pd" => UiText.Pick("Teslim en iyileştirme önbelleği", "Delivery Optimization cache"),
-        _ when source.Id.StartsWith("wer-", StringComparison.Ordinal) => UiText.Pick("Windows hata raporları", "Windows error reports"),
-        _ when source.Group == CleanGroupKind.ShaderCache => source.Name.Replace(" Shader Cache", string.Empty, StringComparison.Ordinal),
+        "win-delivery-opt" => UiText.Pick("Teslim en iyileştirme önbelleği", "Delivery Optimization cache"),
+        "win-thumbnails" => UiText.Pick("Küçük resimler ve simgeler", "Thumbnails and icons"),
+        "win-remote-desktop" => UiText.Pick("Uzak masaüstü görüntüleri", "Remote Desktop pictures"),
+        "win-logs" => UiText.Pick("Windows günlükleri", "Windows logs"),
+        "win-old" => UiText.Pick("Önceki Windows (Windows.old)", "Previous Windows (Windows.old)"),
+        "win-setup" => UiText.Pick($"Windows kurulum dosyaları ({System.IO.Path.GetFileName(source.Path)})", source.Name),
+        "driver-setup" => UiText.Pick(source.Name.Replace("driver installers", "sürücü kurulum dosyaları", StringComparison.Ordinal), source.Name),
+        "adobe-media" => UiText.Pick("Adobe medya önbelleği", "Adobe media cache"),
         _ => source.Name
     };
-
-    internal static string RunningText(IReadOnlyList<string> apps)
-    {
-        if (apps.Count == 0) return string.Empty;
-        // "Google Chrome (Default)" and "Google Chrome (Profile 1)" are one open browser to the user.
-        var names = string.Join(", ", apps.Select(a => a.Split(" (")[0]).Distinct(StringComparer.OrdinalIgnoreCase));
-        return UiText.Pick(
-            $"Açık olduğu için atlandı: {names}. Temizlemek için kapatıp yeniden tarayın.",
-            $"Skipped because it is open: {names}. Close it and scan again to clean it.");
-    }
 
     internal static (string Title, string Description) Texts(CleanGroupKind kind) => kind switch
     {
@@ -123,8 +198,16 @@ public sealed class CleanGroupVm : INotifyPropertyChanged
                 "Files left behind by programs and installers. Files from the last 24 hours are kept.")),
         CleanGroupKind.WindowsUpdate => (
             UiText.Pick("Windows güncelleme dosyaları", "Windows update files"),
-            UiText.Pick("Eski güncelleme indirmeleri. Son 10 günün dosyaları kalır.",
-                "Old update downloads. Files from the last 10 days are kept.")),
+            UiText.Pick("İnmiş ve kurulmuş güncellemelerin dosyaları. Son 2 günün dosyaları kalır.",
+                "Files of updates that are already installed. Files from the last 2 days are kept.")),
+        CleanGroupKind.WindowsCache => (
+            UiText.Pick("Windows önbelleği", "Windows cache"),
+            UiText.Pick("Küçük resimler, simgeler ve uzak masaüstü görüntüleri. Windows bunları yeniden oluşturur.",
+                "Thumbnails, icons and Remote Desktop pictures. Windows builds them again.")),
+        CleanGroupKind.Logs => (
+            UiText.Pick("Günlük dosyaları", "Log files"),
+            UiText.Pick("Windows'un ve programların tuttuğu eski kayıtlar. Son 2 günün dosyaları kalır.",
+                "Old records kept by Windows and programs. Files from the last 2 days are kept.")),
         CleanGroupKind.CrashReports => (
             UiText.Pick("Çökme raporları", "Crash reports"),
             UiText.Pick("Eski hata kayıtları. Şu anda bir çökmeyi araştırıyorsanız işareti kaldırın.",
@@ -135,16 +218,24 @@ public sealed class CleanGroupVm : INotifyPropertyChanged
                 "Saved pictures and files of websites. Passwords, sign-ins and history are not touched.")),
         CleanGroupKind.AppCache => (
             UiText.Pick("Uygulama önbelleği", "App cache"),
-            UiText.Pick("Discord ve VS Code gibi uygulamaların geçici verisi. Hesabınız ve ayarlarınız kalır.",
-                "Temporary data of apps such as Discord and VS Code. Your account and settings stay.")),
+            UiText.Pick("Discord, Spotify, Steam gibi programların yeniden indirebildiği veriler. Hesabınız ve ayarlarınız kalır.",
+                "Data that programs such as Discord, Spotify and Steam can download again. Your account and settings stay.")),
         CleanGroupKind.DeveloperCache => (
             UiText.Pick("Geliştirici paket önbelleği", "Developer package cache"),
-            UiText.Pick("npm, NuGet ve pip paketleri. Silinirse bir sonraki kurulumda yeniden indirilir.",
-                "npm, NuGet and pip packages. If deleted, the next install downloads them again.")),
+            UiText.Pick("npm, NuGet, pip ve benzerlerinin paketleri. Silinirse bir sonraki kurulumda yeniden indirilir.",
+                "Packages of npm, NuGet, pip and others. If deleted, the next install downloads them again.")),
         CleanGroupKind.ShaderCache => (
             UiText.Pick("Oyun gölgelendirici önbelleği", "Game shader cache"),
             UiText.Pick("Silinirse oyunlar ilk açılışta yavaşlar ve takılabilir. Yalnızca grafik hatası varsa silin.",
                 "If deleted, games start slower and can stutter at first. Only delete it to fix graphics problems.")),
+        CleanGroupKind.GameDownloads => (
+            UiText.Pick("Oyun sunucusu indirmeleri", "Game server downloads"),
+            UiText.Pick("FiveM sunucularının indirdiği dosyalar. Silinirse sunucuya bir sonraki girişte yeniden iner.",
+                "Files downloaded by FiveM servers. If deleted, they download again the next time you join.")),
+        CleanGroupKind.SetupLeftovers => (
+            UiText.Pick("Eski kurulum dosyaları", "Old setup files"),
+            UiText.Pick("Önceki Windows, Windows kurulum artıkları ve açılmış sürücü paketleri. Windows.old silinirse eski sürüme dönülemez; içinde eski kullanıcı dosyalarınız da olabilir.",
+                "The previous Windows, Windows setup leftovers and unpacked driver packages. Without Windows.old you cannot go back to the old version, and it can hold your old user files.")),
         _ => (
             UiText.Pick("Geri Dönüşüm Kutusu", "Recycle Bin"),
             UiText.Pick("Kutudaki her şey kalıcı olarak silinir ve geri getirilemez.",
@@ -158,9 +249,11 @@ public partial class GuidedCleanPanel : UserControl
     private readonly GuidedCleanService _service;
     private readonly CleanHistoryStore _history;
     private List<CleanGroupVm> _groups = [];
+    private List<CleanOpenAppVm> _openApps = [];
     private GuidedCleanResult? _result;
     private CancellationTokenSource? _cts;
     private string? _error;
+    private int? _atRestart;
 
     public GuidedCleanPanel() : this(null, null) { }
 
@@ -175,6 +268,10 @@ public partial class GuidedCleanPanel : UserControl
 
     internal GuidedCleanState State { get; private set; } = GuidedCleanState.Idle;
     internal IReadOnlyList<CleanGroupVm> Groups => _groups;
+    internal IReadOnlyList<CleanOpenAppVm> OpenApps => _openApps;
+
+    /// <summary>Hands the files that are in use to Windows, which deletes them at the next restart.</summary>
+    internal Func<IReadOnlyList<string>, int> DeleteAtRestart { get; set; } = FileRemover.DeleteAtRestart;
 
     /// <summary>The user's cache protection settings, read again before every scan and clean.</summary>
     internal Func<(bool ProtectShaders, IReadOnlyList<string> Exclusions)> ReadRules { get; set; } = () => (false, []);
@@ -187,12 +284,14 @@ public partial class GuidedCleanPanel : UserControl
         if (_lastPreview is not null && State is GuidedCleanState.Ready or GuidedCleanState.ConfirmBin)
         {
             var ticked = _groups.Where(g => g.IsSelected).Select(g => g.Kind).ToHashSet();
+            var closing = AppsToClose();
             ShowPreview(_lastPreview!, ticked);
+            foreach (var app in _openApps) app.IsSelected = app.CanClose && closing.Contains(app.Name);
             return;
         }
         if (_result is not null && State == GuidedCleanState.Done)
         {
-            ShowResult(_result);
+            ShowResult(_result, keepAnswer: true);
             return;
         }
         Render();
@@ -241,6 +340,12 @@ public partial class GuidedCleanPanel : UserControl
                 SetState(GuidedCleanState.Ready);
             };
         }
+        _openApps = preview.SelectMany(p => p.OpenApps)
+            .GroupBy(a => a.Name, StringComparer.OrdinalIgnoreCase)
+            .Select(g => new CleanOpenAppVm(g.Key, g.Sum(a => a.Bytes), g.All(a => a.CanClose)))
+            .OrderByDescending(a => a.CanClose).ThenByDescending(a => a.Bytes).ToList();
+        foreach (var app in _openApps) app.PropertyChanged += (_, _) => SetState(GuidedCleanState.Ready);
+        OpenAppList.ItemsSource = _openApps;
         GroupList.ItemsSource = _groups;
         SetState(GuidedCleanState.Ready);
     }
@@ -248,7 +353,8 @@ public partial class GuidedCleanPanel : UserControl
     private async Task CleanAsync()
     {
         var selected = _groups.Where(g => g.IsSelected && g.CanSelect).Select(g => g.Kind).ToList();
-        if (selected.Count == 0) return;
+        var closeApps = AppsToClose();
+        if (selected.Count == 0 && closeApps.Count == 0) return;
         SetState(GuidedCleanState.Cleaning);
         GroupList.IsEnabled = false;
         using var cts = _cts = new CancellationTokenSource();
@@ -261,7 +367,9 @@ public partial class GuidedCleanPanel : UserControl
                 AmountText.Text = ShellHelpers.FormatBytes(p.FreedBytes);
                 NoteText.Text = p.SourceName.Length > 0 ? p.SourceName : CleanGroupVm.Texts(p.Group).Title;
             });
-            var result = await Task.Run(() => _service.Clean(selected, protect, exclusions, progress, cts.Token));
+            // The setting keeps the shader cache out of every automatic clean; a tick made here is the user's own word.
+            protect &= !selected.Contains(CleanGroupKind.ShaderCache);
+            var result = await Task.Run(() => _service.Clean(selected, protect, exclusions, progress, cts.Token, closeApps));
             if (result.DeletedFiles > 0)
                 _history.Add(new CleanHistoryEntry(DateTimeOffset.Now, result.FreedBytes, result.DeletedFiles));
             ShowResult(result);
@@ -279,9 +387,13 @@ public partial class GuidedCleanPanel : UserControl
         }
     }
 
-    internal void ShowResult(GuidedCleanResult result)
+    private HashSet<string> AppsToClose() =>
+        _openApps.Where(a => a.IsSelected && a.CanClose).Select(a => a.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+    internal void ShowResult(GuidedCleanResult result, bool keepAnswer = false)
     {
         _result = result;
+        if (!keepAnswer) _atRestart = null;
         _groups = result.Groups.Select(g => new CleanGroupVm(g)).ToList();
         GroupList.ItemsSource = _groups;
         SetState(GuidedCleanState.Done);
@@ -300,12 +412,21 @@ public partial class GuidedCleanPanel : UserControl
         Progress.IsIndeterminate = busy;
         MainButton.IsEnabled = true;
         MainButton.Visibility = busy ? Visibility.Collapsed : Visibility.Visible;
-        SecondButton.Visibility = State is GuidedCleanState.Idle or GuidedCleanState.Failed or GuidedCleanState.Done
+        var canFinishAtRestart = State == GuidedCleanState.Done && _result!.InUse.Count > 0 && _atRestart is null;
+        SecondButton.Visibility = State is GuidedCleanState.Idle or GuidedCleanState.Failed || (State == GuidedCleanState.Done && !canFinishAtRestart)
             ? Visibility.Collapsed
             : Visibility.Visible;
+        OpenAppCard.Visibility = State is GuidedCleanState.Ready or GuidedCleanState.ConfirmBin && _openApps.Count > 0
+            ? Visibility.Visible
+            : Visibility.Collapsed;
+        OpenAppTitle.Text = UiText.Pick("Açık programlar önbelleğini kilitliyor", "Open programs lock their cache");
+        OpenAppText.Text = UiText.Pick(
+            "İşaretledikleriniz temizlikten hemen önce kapatılır ve önbellekleri de silinir. Kaydedilmemiş işinizi önce kaydedin.",
+            "The ones you tick are closed right before the clean, and their cache is deleted as well. Save your work first.");
         SecondButton.Content = State switch
         {
             GuidedCleanState.Ready => UiText.Pick("Yeniden tara", "Scan again"),
+            GuidedCleanState.Done => UiText.Pick("Kalanı yeniden başlatınca sil", "Delete the rest at restart"),
             _ => UiText.Pick("Vazgeç", "Cancel")
         };
         FootText.Text = UiText.Pick(
@@ -329,22 +450,24 @@ public partial class GuidedCleanPanel : UserControl
                 NoteText.Text = UiText.Pick("Henüz hiçbir şey silinmiyor.", "Nothing is being deleted yet.");
                 break;
 
-            case GuidedCleanState.Ready when _groups.Count == 0:
+            case GuidedCleanState.Ready when _groups.All(g => !g.CanSelect) && _openApps.Count == 0:
                 HeadText.Text = UiText.Pick("Tarama bitti", "Scan finished");
                 AmountText.Text = UiText.Pick("Temizlenecek bir şey yok", "Nothing to clean");
-                NoteText.Text = UiText.Pick("Bilgisayarınız zaten temiz.", "Your PC is already clean.");
+                NoteText.Text = _groups.Count == 0
+                    ? UiText.Pick("Bilgisayarınız zaten temiz.", "Your PC is already clean.")
+                    : UiText.Pick("Duranların nedeni aşağıda yazıyor.", "Why the rest stays is written below.");
                 MainButton.Content = UiText.Pick("Yeniden tara", "Scan again");
                 SecondButton.Visibility = Visibility.Collapsed;
                 break;
 
             case GuidedCleanState.Ready:
                 var bytes = SelectedBytes();
-                var any = _groups.Any(g => g.IsSelected && g.CanSelect);
+                var any = _groups.Any(g => g.IsSelected && g.CanSelect) || AppsToClose().Count > 0;
                 HeadText.Text = UiText.Pick("Seçtiklerinizle açılacak yer", "Space you gain with your selection");
                 AmountText.Text = ShellHelpers.FormatBytes(bytes);
                 NoteText.Text = UiText.Pick(
-                    $"Bulunan toplam: {ShellHelpers.FormatBytes(_groups.Sum(g => g.Bytes))}. İşaretsiz satırlara dokunulmaz.",
-                    $"Found in total: {ShellHelpers.FormatBytes(_groups.Sum(g => g.Bytes))}. Unticked rows are left alone.");
+                    $"Bulunan toplam: {ShellHelpers.FormatBytes(_groups.Sum(g => g.Bytes) + _openApps.Sum(a => a.Bytes))}. İşaretsiz satırlara dokunulmaz.",
+                    $"Found in total: {ShellHelpers.FormatBytes(_groups.Sum(g => g.Bytes) + _openApps.Sum(a => a.Bytes))}. Unticked rows are left alone.");
                 MainButton.Content = UiText.Pick("Seçilenleri temizle", "Clean selected");
                 MainButton.IsEnabled = any;
                 break;
@@ -372,7 +495,23 @@ public partial class GuidedCleanPanel : UserControl
                     : UiText.Pick("Temizlik bitti. Açılan yer", "Clean finished. Space freed");
                 AmountText.Text = ShellHelpers.FormatBytes(r.FreedBytes);
                 var note = UiText.Pick($"{UiText.Count(r.DeletedFiles)} dosya silindi.", $"{UiText.Count(r.DeletedFiles)} files deleted.");
-                if (r.SkippedRunningApps.Count > 0) note += " " + CleanGroupVm.RunningText(r.SkippedRunningApps);
+                if (r.SkippedRunningApps.Count > 0)
+                {
+                    var names = string.Join(", ", r.SkippedRunningApps);
+                    note += " " + UiText.Pick($"Açık olduğu için atlandı: {names}.", $"Skipped because it is open: {names}.");
+                }
+                if (r.WaitsForRestart)
+                    note += " " + UiText.Pick(
+                        "Güncelleme dosyaları duruyor: Windows önce yeniden başlatılmalı.",
+                        "The update files stay: Windows has to restart first.");
+                if (_atRestart is { } planned)
+                    note += " " + UiText.Pick(
+                        $"Kullanımdaki {UiText.Count(planned)} dosya, bilgisayar yeniden başladığında silinecek.",
+                        $"{UiText.Count(planned)} files that are in use will be deleted when the PC restarts.");
+                else if (r.InUse.Count > 0)
+                    note += " " + UiText.Pick(
+                        $"{UiText.Count(r.InUse.Count)} dosya ({ShellHelpers.FormatBytes(r.InUseBytes)}) kullanımda olduğu için kaldı.",
+                        $"{UiText.Count(r.InUse.Count)} files ({ShellHelpers.FormatBytes(r.InUseBytes)}) stayed because they are in use.");
                 NoteText.Text = note;
                 MainButton.Content = UiText.Pick("Yeniden tara", "Scan again");
                 break;
@@ -386,7 +525,8 @@ public partial class GuidedCleanPanel : UserControl
         }
     }
 
-    private long SelectedBytes() => _groups.Where(g => g.IsSelected && g.CanSelect).Sum(g => g.Bytes);
+    private long SelectedBytes() =>
+        _groups.Where(g => g.IsSelected && g.CanSelect).Sum(g => g.Bytes) + _openApps.Where(a => a.IsSelected).Sum(a => a.Bytes);
 
     internal DateTimeOffset? LastClean => _history.Load().FirstOrDefault()?.When;
 
@@ -412,7 +552,7 @@ public partial class GuidedCleanPanel : UserControl
             case GuidedCleanState.Ready when _groups.Any(g => g.Kind == CleanGroupKind.RecycleBin && g.IsSelected):
                 SetState(GuidedCleanState.ConfirmBin);
                 break;
-            case GuidedCleanState.Ready when _groups.Count > 0:
+            case GuidedCleanState.Ready when _groups.Any(g => g.CanSelect) || _openApps.Count > 0:
             case GuidedCleanState.ConfirmBin:
                 await CleanAsync();
                 break;
@@ -431,6 +571,11 @@ public partial class GuidedCleanPanel : UserControl
                 break;
             case GuidedCleanState.ConfirmBin:
                 SetState(GuidedCleanState.Ready);
+                break;
+            case GuidedCleanState.Done:
+                var files = _result!.InUse;
+                _atRestart = await Task.Run(() => DeleteAtRestart(files));
+                Render();
                 break;
             default:
                 await ScanAsync();

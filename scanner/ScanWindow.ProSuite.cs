@@ -38,7 +38,6 @@ public partial class ScanWindow
         public override string ToString() => Title;
     }
 
-    private sealed record UpdateRemnantRowVm(string Name, string SizeText, int FileCount, string Path, UpdateRemnantTarget Raw);
     private sealed record GuardResultRowVm(string Kind, string Target, string Detail, StartupGuardItem? StartupItem = null);
     private sealed record CamMicRowVm(
         string DeviceType,
@@ -115,56 +114,6 @@ public partial class ScanWindow
     // =========================================================================
     // WINDOWS UPDATE REMNANTS & FULL SYSTEM HEALTH REPAIR (STORAGE TAB)
     // =========================================================================
-
-    private async void OnScanUpdateRemnantsClick(object sender, RoutedEventArgs args)
-    {
-        BtnScanUpdateRemnants.IsEnabled = false;
-        HealthRepairLogText.Say("Windows Update kalıntıları taranıyor...", "Scanning Windows Update remnants...");
-        try
-        {
-            var targets = await _wuRepairService.ScanUpdateRemnantsAsync();
-            UpdateRemnantsGrid.ItemsSource = targets
-                .Select(t => new UpdateRemnantRowVm(CleanNames.Show(t.Name), ShellHelpers.FormatBytes(t.SizeBytes), t.FileCount, t.Path, t))
-                .ToList();
-            var total = targets.Sum(t => t.SizeBytes);
-            HealthRepairLogText.Say(
-                $"{targets.Count} hedef bulundu · Kazanılabilir alan: {ShellHelpers.FormatBytes(total)}",
-                $"Found {targets.Count} target(s) · Reclaimable: {ShellHelpers.FormatBytes(total)}");
-        }
-        finally
-        {
-            BtnScanUpdateRemnants.IsEnabled = true;
-        }
-    }
-
-    private async void OnCleanUpdateRemnantsClick(object sender, RoutedEventArgs args)
-    {
-        var selected = UpdateRemnantsGrid.SelectedItems.OfType<UpdateRemnantRowVm>().Select(r => r.Raw).ToList();
-        if (selected.Count == 0 && UpdateRemnantsGrid.ItemsSource is IEnumerable<UpdateRemnantRowVm> allRows)
-            selected = allRows.Where(r => r.Raw.IsSafeToClean).Select(r => r.Raw).ToList();
-
-        if (selected.Count == 0)
-        {
-            ShowToast(UiText.Pick("Temizlenecek güncelleme kalıntısı seçin.", "Select update remnants to clean."));
-            return;
-        }
-
-        BtnCleanUpdateRemnants.IsEnabled = false;
-        try
-        {
-            var res = await _wuRepairService.CleanUpdateRemnantsAsync(selected);
-            var msg = UiText.Pick(
-                $"{res.DeletedFiles} dosya silindi ({ShellHelpers.FormatBytes(res.FreedBytes)} açıldı), {res.SkippedLockedFiles} kilitli atlandı.",
-                $"Deleted {res.DeletedFiles} file(s) (freed {ShellHelpers.FormatBytes(res.FreedBytes)}), skipped {res.SkippedLockedFiles} locked.");
-            HealthRepairLogText.Text = msg;
-            ShowToast(msg);
-            OnScanUpdateRemnantsClick(sender, args);
-        }
-        finally
-        {
-            BtnCleanUpdateRemnants.IsEnabled = true;
-        }
-    }
 
     private async void OnRunFullHealthRepairClick(object sender, RoutedEventArgs args)
     {
@@ -595,7 +544,6 @@ public partial class ScanWindow
     }
 
     private void OnSelectAllLeftoversClick(object sender, RoutedEventArgs args) => LeftoversGrid.SelectAll();
-    private void OnSelectAllUpdateRemnantsClick(object sender, RoutedEventArgs args) => UpdateRemnantsGrid.SelectAll();
     private void OnSelectAllExtensionsClick(object sender, RoutedEventArgs args) => ExtensionsGrid.SelectAll();
     private void OnSelectAllPersistenceClick(object sender, RoutedEventArgs args) => PersistenceGrid.SelectAll();
     private void OnSelectAllDiffClick(object sender, RoutedEventArgs args) => DiffEvidenceGrid.SelectAll();

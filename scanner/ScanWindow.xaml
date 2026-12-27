@@ -1589,7 +1589,7 @@
                     <!-- CACHES AND LEFTOVERS -->
                     <ScrollViewer x:Name="PanelCaches" VerticalScrollBarVisibility="Auto" Visibility="Collapsed">
                         <StackPanel Margin="0,0,8,0">
-                            <!-- Safe Windows & GPU Cache Cleaner -->
+                            <!-- Every place the cleaner knows, one by one -->
                             <Border Style="{StaticResource GlassCard}" Margin="0,0,0,12">
                                 <StackPanel>
                                     <Grid Margin="0,0,0,10">
@@ -1598,12 +1598,15 @@
                                             <ColumnDefinition Width="Auto" />
                                         </Grid.ColumnDefinitions>
                                         <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,16,0">
-                                            <TextBlock Style="{StaticResource CardTitle}" x:Name="LblPerfCacheTitle" Text="Windows and graphics cache" />
-                                            <TextBlock x:Name="PerfCacheTotalText" Text="Scanning cache folders..." FontSize="13" Foreground="#D4D4D4" Margin="0,2,0,0" />
-                                            <TextBlock x:Name="LblPerfCacheNote" Text="Deletes only regenerable temporary files, shader caches, and crash dumps. Locked files in use are safely skipped; system directories are strictly protected." FontSize="12" Foreground="#A3A3A3" TextWrapping="Wrap" Margin="0,2,0,0" />
+                                            <TextBlock Style="{StaticResource CardTitle}" Text="Every cache, one by one" />
+                                            <TextBlock x:Name="CacheTotalText" FontSize="13" Foreground="#D4D4D4" Margin="0,2,0,0" TextWrapping="Wrap" />
+                                            <TextBlock Text="The same places as Clean My PC, folder by folder. Only what Windows and programs can build again; never cookies, history, logins or saved games." FontSize="12.5" Foreground="#A3A3A3" TextWrapping="Wrap" Margin="0,2,0,0" />
                                         </StackPanel>
-                                        <Button x:Name="BtnCleanCaches" Grid.Column="1" Content="Clean Caches" Style="{StaticResource PrimaryButton}"
-                                                VerticalAlignment="Center" Click="OnPerfCleanCachesClick" />
+                                        <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                                            <Button x:Name="BtnScanCaches" Content="Scan again" Style="{StaticResource GhostButton}" Height="30" Margin="0,0,6,0" Click="OnScanCachesClick" />
+                                            <Button x:Name="BtnSelectAllCaches" Content="Select All" Style="{StaticResource GhostButton}" Height="30" Margin="0,0,6,0" Click="OnSelectAllCachesClick" />
+                                            <Button x:Name="BtnCleanCaches" Content="Clean Selected" Style="{StaticResource PrimaryButton}" Height="30" Click="OnCleanCachesClick" />
+                                        </StackPanel>
                                     </Grid>
                                     <Border Background="#38000000" BorderBrush="#1CFFFFFF" BorderThickness="1" CornerRadius="8" Padding="10,8" Margin="0,0,0,8">
                                         <StackPanel>
@@ -1629,46 +1632,21 @@
                                         </StackPanel>
                                     </Border>
 
-                                    <DataGrid x:Name="PerfCacheGrid" Style="{StaticResource DarkDataGrid}" IsReadOnly="False" MaxHeight="225">
+                                    <DataGrid x:Name="CacheGrid" Style="{StaticResource DarkDataGrid}" IsReadOnly="False" MaxHeight="420">
                                         <DataGrid.Columns>
-                                            <DataGridCheckBoxColumn Header="SEL" Binding="{Binding IsSelected}" Width="44" />
-                                            <DataGridTextColumn Header="CATEGORY" Binding="{Binding Label}" IsReadOnly="True" Width="175" FontWeight="SemiBold" />
-                                            <DataGridTextColumn Header="STATUS" Binding="{Binding ExistsText}" IsReadOnly="True" Width="85" FontFamily="Consolas" />
-                                            <DataGridTextColumn Header="SIZE" Binding="{Binding SizeText}" IsReadOnly="True" Width="80" FontFamily="Consolas" />
-                                            <DataGridTextColumn Header="FILES" Binding="{Binding FileCount}" IsReadOnly="True" Width="60" FontFamily="Consolas" />
-                                            <DataGridTextColumn Header="WHAT IT CLEANS" Binding="{Binding Description}" IsReadOnly="True" Width="*" Foreground="#A3A3A3" />
-                                            <DataGridTextColumn Header="PATH" Binding="{Binding Path}" IsReadOnly="True" Width="210" FontFamily="Consolas" Foreground="#737373" />
-                                        </DataGrid.Columns>
-                                    </DataGrid>
-                                </StackPanel>
-                            </Border>
-
-                            <!-- Feature #8: App-Aware Previewable Cache Cleaner -->
-                            <Border Style="{StaticResource GlassCard}" Margin="0,0,0,12">
-                                <StackPanel>
-                                    <Grid Margin="0,0,0,8">
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="*" />
-                                            <ColumnDefinition Width="Auto" />
-                                        </Grid.ColumnDefinitions>
-                                        <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,16,0">
-                                            <TextBlock Style="{StaticResource CardTitle}" Text="Browser and app caches" />
-                                            <TextBlock x:Name="AppCacheSummaryText" Text="Only cache files; never touches cookies, history, logins, or passwords." FontSize="12.5" Foreground="#A3A3A3" TextWrapping="Wrap" Margin="0,2,0,0" />
-                                        </StackPanel>
-                                        <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
-                                            <Button Content="Scan Caches" Style="{StaticResource GhostButton}" Height="30" Margin="0,0,6,0" Click="OnScanAppCachesClick" />
-                                            <Button x:Name="BtnSelectAllAppCaches" Content="Select All" Style="{StaticResource GhostButton}" Height="30" Margin="0,0,6,0" Click="OnToggleSelectAllAppCachesClick" />
-                                            <Button x:Name="BtnCleanAppCaches" Content="Clean Selected" Style="{StaticResource PrimaryButton}" Height="30" Click="OnCleanSelectedAppCachesClick" />
-                                        </StackPanel>
-                                    </Grid>
-                                    <DataGrid x:Name="AppCacheGrid" Style="{StaticResource DarkDataGrid}" IsReadOnly="False" MaxHeight="320">
-                                        <DataGrid.Columns>
-                                            <DataGridCheckBoxColumn Header="SEL" Binding="{Binding IsSelected, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" Width="48" />
-                                            <DataGridTextColumn Header="APP" Binding="{Binding AppName}" Width="170" IsReadOnly="True" FontWeight="SemiBold" />
-                                            <DataGridTextColumn Header="CATEGORY" Binding="{Binding Category}" Width="140" IsReadOnly="True" Foreground="#A3A3A3" />
-                                            <DataGridTextColumn Header="SIZE" Binding="{Binding SizeText}" Width="90" IsReadOnly="True" FontFamily="Consolas" />
-                                            <DataGridTextColumn Header="FILES" Binding="{Binding FileCount}" Width="65" IsReadOnly="True" FontFamily="Consolas" />
-                                            <DataGridTextColumn Header="PATH" Binding="{Binding Path}" Width="*" IsReadOnly="True" FontFamily="Consolas" Foreground="#737373" />
+                                            <DataGridTemplateColumn Header="SEL" Width="48">
+                                                <DataGridTemplateColumn.CellTemplate>
+                                                    <DataTemplate>
+                                                        <CheckBox IsChecked="{Binding IsSelected, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding CanSelect}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                                    </DataTemplate>
+                                                </DataGridTemplateColumn.CellTemplate>
+                                            </DataGridTemplateColumn>
+                                            <DataGridTextColumn Header="NAME" Binding="{Binding Name}" Width="190" IsReadOnly="True" FontWeight="SemiBold" />
+                                            <DataGridTextColumn Header="CATEGORY" Binding="{Binding Group}" Width="175" IsReadOnly="True" Foreground="#A3A3A3" />
+                                            <DataGridTextColumn Header="SIZE" Binding="{Binding SizeText}" SortMemberPath="Bytes" Width="90" IsReadOnly="True" FontFamily="Consolas" />
+                                            <DataGridTextColumn Header="FILES" Binding="{Binding Files}" Width="70" IsReadOnly="True" FontFamily="Consolas" />
+                                            <DataGridTextColumn Header="STATUS" Binding="{Binding State}" Width="190" IsReadOnly="True" Foreground="#A3A3A3" />
+                                            <DataGridTextColumn Header="PATH" Binding="{Binding Path}" Width="*" MinWidth="200" IsReadOnly="True" FontFamily="Consolas" Foreground="#737373" />
                                         </DataGrid.Columns>
                                     </DataGrid>
                                 </StackPanel>
@@ -2507,21 +2485,11 @@
                             <Border x:Name="CardStorageUpdateRemnants" Style="{StaticResource GlassCard}" Margin="0,0,0,14" Padding="18,16">
                                 <StackPanel>
                                     <TextBlock Style="{StaticResource CardTitle}" Text="Repair Windows" Margin="0,0,0,2" />
-                                    <TextBlock Text="Safely remove old Windows Update files and repair corrupted system files." FontSize="12.5" Foreground="#A3A3A3" Margin="0,0,0,10" TextWrapping="Wrap" />
+                                    <TextBlock Text="Finds and repairs damaged Windows files. Old update files are removed in Clean My PC." FontSize="12.5" Foreground="#A3A3A3" Margin="0,0,0,10" TextWrapping="Wrap" />
                                     <WrapPanel Margin="0,0,0,8">
-                                        <Button x:Name="BtnScanUpdateRemnants" Content="Scan Update Remnants" Style="{StaticResource PrimaryButton}" Height="30" Margin="0,0,8,6" Click="OnScanUpdateRemnantsClick" />
-                                        <Button x:Name="BtnCleanUpdateRemnants" Content="Clean Selected Remnants" Style="{StaticResource DangerButton}" Margin="0,0,8,6" Click="OnCleanUpdateRemnantsClick" />
-                                        <Button x:Name="BtnSelectAllUpdateRemnants" Content="Select All" Style="{StaticResource GhostButton}" Margin="0,0,14,6" Click="OnSelectAllUpdateRemnantsClick" />
-                                        <Button x:Name="BtnRunFullHealthRepair" Content="Run Full System Health Repair" Style="{StaticResource GhostButton}" Height="30" Margin="0,0,0,6" Click="OnRunFullHealthRepairClick" />
+                                        <Button x:Name="BtnRunFullHealthRepair" Content="Run Full System Health Repair" Style="{StaticResource PrimaryButton}" Height="30" Margin="0,0,8,6" Click="OnRunFullHealthRepairClick" />
+                                        <Button Content="Clean old update files" Style="{StaticResource GhostButton}" Height="30" Margin="0,0,0,6" Click="OnHomeCleanClick" />
                                     </WrapPanel>
-                                    <DataGrid x:Name="UpdateRemnantsGrid" Style="{StaticResource DarkDataGrid}" AutoGenerateColumns="False" IsReadOnly="True" MaxHeight="320" Margin="0,0,0,8" SelectionMode="Extended">
-                                        <DataGrid.Columns>
-                                            <DataGridTextColumn Header="TARGET" Binding="{Binding Name}" Width="210" />
-                                            <DataGridTextColumn Header="SIZE" Binding="{Binding SizeText}" Width="95" />
-                                            <DataGridTextColumn Header="FILES" Binding="{Binding FileCount}" Width="75" />
-                                            <DataGridTextColumn Header="ORIGINAL PATH" Binding="{Binding Path}" Width="*" />
-                                        </DataGrid.Columns>
-                                    </DataGrid>
                                     <TextBox x:Name="HealthRepairLogText" Style="{StaticResource ToolOutputBox}" IsReadOnly="True" Height="88"
                                              TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" FontFamily="Consolas" FontSize="12" />
                                 </StackPanel>
@@ -2595,10 +2563,8 @@
                             <Border x:Name="CardStorageDeepRepair" Style="{StaticResource GlassCard}" Margin="0,0,0,14" Padding="18,16">
                                 <StackPanel>
                                     <TextBlock Style="{StaticResource CardTitle}" Text="System tools and restore points" Margin="0,0,0,2" />
-                                    <TextBlock Text="Clean shader and system caches, run SFC/DISM tools, and manage Windows Restore Points." FontSize="12.5" Foreground="#A3A3A3" Margin="0,0,0,10" TextWrapping="Wrap" />
+                                    <TextBlock Text="Run the SFC and DISM tools one by one and manage Windows restore points." FontSize="12.5" Foreground="#A3A3A3" Margin="0,0,0,10" TextWrapping="Wrap" />
                                     <WrapPanel Margin="0,0,0,8">
-                                        <Button x:Name="BtnDeepCleanPreview" Content="Preview Clean Targets" Style="{StaticResource PrimaryButton}" Height="30" Margin="0,0,8,6" Click="OnDeepCleanPreviewClick" />
-                                        <Button x:Name="BtnDeepCleanRun" Content="Clean Selected Targets" Style="{StaticResource DangerButton}" Height="30" Margin="0,0,16,6" Click="OnDeepCleanRunClick" />
                                         <Button x:Name="BtnRepairSfc" Content="SFC /scannow" Style="{StaticResource GhostButton}" Height="30" Margin="0,0,8,6" Click="OnRepairSfcClick" />
                                         <Button x:Name="BtnRepairDism" Content="DISM /RestoreHealth" Style="{StaticResource GhostButton}" Height="30" Margin="0,0,8,6" Click="OnRepairDismRestoreClick" />
                                         <Button x:Name="BtnRepairDismAnalyze" Content="DISM /AnalyzeComponentStore" Style="{StaticResource GhostButton}" Height="30" Margin="0,0,8,6" Click="OnRepairDismAnalyzeClick"
@@ -2606,26 +2572,6 @@
                                         <Button x:Name="BtnRepairIconCache" Content="Rebuild Icon &amp; Font Cache" Style="{StaticResource GhostButton}" Height="30" Margin="0,0,8,6" Click="OnRepairIconCacheClick" />
                                         <Button x:Name="BtnRepairCancel" Content="Cancel" Style="{StaticResource GhostButton}" Height="30" Margin="0,0,0,6" IsEnabled="False" Click="OnRepairCancelClick" />
                                     </WrapPanel>
-                                    <CheckBox x:Name="ChkDeepProtectGameCaches" IsChecked="True"
-                                              Content="Protect Game &amp; GPU Shader Caches (auto-uncheck protected &amp; excluded apps)"
-                                              Foreground="#D4D4D4" FontSize="12.5" Margin="0,0,0,8"
-                                              Checked="OnCacheProtectionChanged" Unchecked="OnCacheProtectionChanged" />
-                                    <DataGrid x:Name="DeepCleanTargetsGrid" Style="{StaticResource DarkDataGrid}" AutoGenerateColumns="False" IsReadOnly="False" MaxHeight="320" Margin="0,0,0,8">
-                                        <DataGrid.Columns>
-                                            <DataGridTemplateColumn Header="SEL" Width="48">
-                                                <DataGridTemplateColumn.CellTemplate>
-                                                    <DataTemplate>
-                                                        <CheckBox IsChecked="{Binding IsSelected, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding CanSelect}" HorizontalAlignment="Center" VerticalAlignment="Center" />
-                                                    </DataTemplate>
-                                                </DataGridTemplateColumn.CellTemplate>
-                                            </DataGridTemplateColumn>
-                                            <DataGridTextColumn Header="TARGET" Binding="{Binding Name}" IsReadOnly="True" Width="210" />
-                                            <DataGridTextColumn Header="CATEGORY" Binding="{Binding Category}" IsReadOnly="True" Width="130" />
-                                            <DataGridTextColumn Header="SIZE" Binding="{Binding SizeText}" IsReadOnly="True" Width="90" />
-                                            <DataGridTextColumn Header="FILES" Binding="{Binding FileCount}" IsReadOnly="True" Width="70" />
-                                            <DataGridTextColumn Header="ORIGINAL PATH" Binding="{Binding Path}" IsReadOnly="True" Width="*" />
-                                        </DataGrid.Columns>
-                                    </DataGrid>
                                     <TextBlock x:Name="RepairStatusText" Text="Ready." FontSize="12.5" Foreground="#D4D4D4" TextWrapping="Wrap" Margin="0,0,0,6" />
                                     <TextBox x:Name="RepairOutputBox" Style="{StaticResource ToolOutputBox}" IsReadOnly="True" Height="100" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" FontFamily="Consolas" FontSize="12" Margin="0,0,0,10" />
                                     <Grid Margin="0,0,0,8">

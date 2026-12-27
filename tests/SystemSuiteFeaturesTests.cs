@@ -174,113 +174,6 @@ public sealed class SystemSuiteFeaturesTests
     }
 
     // =========================================================================
-    // Feature #8: App-Aware Previewable Cache Cleaner
-    // =========================================================================
-
-    [Fact]
-    public void AppCacheCleaner_previews_and_cleans_only_caches_preserving_cookies_history_and_locked_files()
-    {
-        var tempRoot = CreateTempDir("FoshepticAppCacheTest");
-        FileStream? lockStream = null;
-        try
-        {
-            var localApp = Path.Combine(tempRoot, "LocalAppData");
-            var roamingApp = Path.Combine(tempRoot, "RoamingAppData");
-            var programData = Path.Combine(tempRoot, "ProgramData");
-            var winDir = Path.Combine(tempRoot, "Windows");
-
-            // Chrome profile with cache + sensitive user data
-            var chromeDefault = Path.Combine(localApp, "Google", "Chrome", "User Data", "Default");
-            var chromeCache = Path.Combine(chromeDefault, "Cache");
-            var chromeCodeCache = Path.Combine(chromeDefault, "Code Cache");
-            var chromeGpuCache = Path.Combine(chromeDefault, "GPUCache");
-            Directory.CreateDirectory(chromeCache);
-            Directory.CreateDirectory(chromeCodeCache);
-            Directory.CreateDirectory(chromeGpuCache);
-
-            var cookiesFile = Path.Combine(chromeDefault, "Cookies");
-            var historyFile = Path.Combine(chromeDefault, "History");
-            var bookmarksFile = Path.Combine(chromeDefault, "Bookmarks");
-            var loginDataFile = Path.Combine(chromeDefault, "Login Data");
-            File.WriteAllText(cookiesFile, "session=keep");
-            File.WriteAllText(historyFile, "history=keep");
-            File.WriteAllText(bookmarksFile, "bookmarks=keep");
-            File.WriteAllText(loginDataFile, "passwords=keep");
-
-            File.WriteAllBytes(Path.Combine(chromeCache, "f_0001"), new byte[1024]);
-            var lockedCacheFile = Path.Combine(chromeCache, "data_locked");
-            File.WriteAllBytes(lockedCacheFile, new byte[512]);
-            File.WriteAllBytes(Path.Combine(chromeCodeCache, "wasm.bin"), new byte[256]);
-            File.WriteAllBytes(Path.Combine(chromeGpuCache, "shader.bin"), new byte[128]);
-
-            // Firefox cache2 + places.sqlite
-            var ffProfile = Path.Combine(localApp, "Mozilla", "Firefox", "Profiles", "default-release");
-            var ffCache2 = Path.Combine(ffProfile, "cache2");
-            Directory.CreateDirectory(ffCache2);
-            var ffPlaces = Path.Combine(ffProfile, "places.sqlite");
-            File.WriteAllText(ffPlaces, "keep-firefox-bookmarks");
-            File.WriteAllBytes(Path.Combine(ffCache2, "entry1"), new byte[700]);
-
-            // Discord, VS Code, npm, NuGet, pip, Delivery Optimization
-            var discordCache = Path.Combine(roamingApp, "discord", "Cache");
-            var vscodeCached = Path.Combine(roamingApp, "Code", "CachedData");
-            var npmCache = Path.Combine(localApp, "npm-cache");
-            var nugetHttp = Path.Combine(localApp, "NuGet", "http-cache");
-            var pipCache = Path.Combine(localApp, "pip", "cache");
-            var doCache = Path.Combine(programData, "Microsoft", "Windows", "DeliveryOptimization", "Cache");
-
-            foreach (var dir in new[] { discordCache, vscodeCached, npmCache, nugetHttp, pipCache, doCache })
-            {
-                Directory.CreateDirectory(dir);
-                File.WriteAllBytes(Path.Combine(dir, "item.cache"), new byte[200]);
-            }
-
-            Assert.False(AppCacheCleaner.IsSafeAppCachePath(cookiesFile));
-            Assert.False(AppCacheCleaner.IsSafeAppCachePath(historyFile));
-            Assert.False(AppCacheCleaner.IsSafeAppCachePath(bookmarksFile));
-            Assert.False(AppCacheCleaner.IsSafeAppCachePath(chromeDefault));
-            Assert.True(AppCacheCleaner.IsSafeAppCachePath(chromeCache));
-            Assert.True(AppCacheCleaner.IsSafeAppCachePath(ffCache2));
-
-            var cleaner = new AppCacheCleaner(localApp, roamingApp, programData, winDir);
-            var preview = cleaner.PreviewCaches();
-
-            Assert.Contains(preview, t => t.Id == "chrome-default-cache" && t.FileCount == 2 && t.SizeBytes == 1536);
-            Assert.Contains(preview, t => t.Id == "firefox-default-release-cache2" && t.SizeBytes == 700);
-            Assert.Contains(preview, t => t.Id == "discord-cache");
-            Assert.Contains(preview, t => t.Id == "vscode-cached-data");
-            Assert.Contains(preview, t => t.Id == "npm-cache-local");
-            Assert.Contains(preview, t => t.Id == "nuget-http-cache");
-            Assert.Contains(preview, t => t.Id == "pip-cache");
-            Assert.Contains(preview, t => t.Id == "win-delivery-opt-pd");
-
-            // Lock one file and clean only chrome-default-cache + pip-cache
-            lockStream = new FileStream(lockedCacheFile, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
-            var cleanResult = cleaner.CleanTargets(["chrome-default-cache", "pip-cache"]);
-
-            Assert.Equal(1224, cleanResult.FreedBytes);
-            Assert.Equal(2, cleanResult.DeletedFiles);
-            Assert.Equal(1, cleanResult.SkippedLockedFiles);
-            Assert.Equal(2, cleanResult.CleanedTargetIds.Count);
-
-            // Unselected caches & all sensitive browser profile files must remain untouched
-            Assert.True(File.Exists(cookiesFile));
-            Assert.True(File.Exists(historyFile));
-            Assert.True(File.Exists(bookmarksFile));
-            Assert.True(File.Exists(loginDataFile));
-            Assert.True(File.Exists(ffPlaces));
-            Assert.True(File.Exists(Path.Combine(ffCache2, "entry1")));
-            Assert.True(File.Exists(Path.Combine(discordCache, "item.cache")));
-        }
-        finally
-        {
-            lockStream?.Dispose();
-            if (Directory.Exists(tempRoot))
-                Directory.Delete(tempRoot, recursive: true);
-        }
-    }
-
-    // =========================================================================
     // Feature #9: Reversible Privacy, Service & HOSTS Manager
     // =========================================================================
 
@@ -307,7 +200,7 @@ public sealed class SystemSuiteFeaturesTests
             fakeReg.Seed(localMachine: false, PrivacyAndHostsManager.AdvertisingSubKey, PrivacyAndHostsManager.AdvertisingValue, 1);
             fakeReg.Seed(localMachine: true, PrivacyAndHostsManager.DiagTrackSubKey, PrivacyAndHostsManager.DiagTrackStartValue, 2);
 
-            var opt = new PerformanceOptimizer(backupPath: backupPath, cacheTargetsOverride: []);
+            var opt = new PerformanceOptimizer(backupPath: backupPath);
             var mgr = new PrivacyAndHostsManager(opt, fakeReg, hostsPath, hostsBackupDir);
 
             var telRes = mgr.DisableWindowsTelemetry(true);

@@ -28,7 +28,6 @@ public partial class ScanWindow
     private CancellationTokenSource? _repairCts;
     private readonly SingleRunGuard _jobs = new();
     private IReadOnlyList<DuplicateGroup> _lastDuplicateGroups = [];
-    private IReadOnlyList<DeepCleanTarget> _lastDeepCleanTargets = [];
 
     private static string FormatSize(long bytes) => ShellHelpers.FormatBytes(bytes);
 
@@ -787,65 +786,6 @@ public partial class ScanWindow
             StorageAnalysisStatusText.Text = summary;
             ShowToast(summary);
         }, BtnStorageTrashDupes, BtnStorageSelectExtras, BtnStorageClearSelection);
-
-    private async void OnDeepCleanPreviewClick(object sender, RoutedEventArgs args) =>
-        await RunExclusiveAsync("deep-clean-preview", PreviewDeepCleanAsync, BtnDeepCleanPreview);
-
-    private async Task PreviewDeepCleanAsync()
-    {
-        var cfg = _settings.Load();
-        RepairStatusText.Say("Klasörler ölçülüyor...", "Measuring folders...");
-        _lastDeepCleanTargets = [.. (await Task.Run(() => _deepRepair.PreviewTargets(includeMissing: false))).Where(t => t.FileCount > 0 || t.SizeBytes > 0)];
-        DeepCleanTargetsGrid.ItemsSource = _lastDeepCleanTargets.Select(t =>
-        {
-            var isProtected = CacheExclusionPolicy.IsExcluded(t.Id, t.Name, t.Category, t.Path, cfg.ProtectGameShaderCaches, cfg.ExcludedCacheEntries);
-            return new DeepCleanTargetRowVm
-            {
-                CanSelect = !isProtected,
-                IsSelected = !isProtected,
-                Id = t.Id,
-                Name = isProtected ? UiText.Write($"{CleanNames.Show(t.Name)} ({UiText.Pick("Korunuyor", "Protected")})") : CleanNames.Show(t.Name),
-                Category = CleanNames.Show(t.Category),
-                SizeText = FormatSize(t.SizeBytes),
-                FileCount = t.FileCount,
-                Path = t.Path
-            };
-        }).ToList();
-        RepairStatusText.Say(
-            $"{_lastDeepCleanTargets.Count} temizlenebilir hedef bulundu ({FormatSize(_lastDeepCleanTargets.Sum(t => t.SizeBytes))}). Korunan oyun önbellekleri işaretsiz bırakıldı.",
-            $"Previewed {_lastDeepCleanTargets.Count} cleanable target(s) ({FormatSize(_lastDeepCleanTargets.Sum(t => t.SizeBytes))}). Protected game caches are unchecked.");
-    }
-
-    private async void OnDeepCleanRunClick(object sender, RoutedEventArgs args)
-    {
-        if (DeepCleanTargetsGrid.ItemsSource is not IEnumerable<DeepCleanTargetRowVm> rows) return;
-        var ids = rows.Where(r => r.IsSelected).Select(r => r.Id).ToList();
-        if (ids.Count == 0)
-        {
-            ShowToast(UiText.Pick("Temizlenecek hedef seçin (korunan oyun önbellekleri atlanır).", "Select clean targets first (protected game caches are skipped)."));
-            return;
-        }
-        var cfg = _settings.Load();
-        BtnDeepCleanRun.IsEnabled = false;
-        RepairStatusText.Say("Seçili hedefler temizleniyor...", "Cleaning selected targets...");
-        try
-        {
-            var res = await Task.Run(() => _deepRepair.CleanTargets(ids, cfg.ProtectGameShaderCaches, cfg.ExcludedCacheEntries));
-            RepairStatusText.Say(
-                $"Temizlendi: {res.DeletedFiles} dosya ({FormatSize(res.FreedBytes)}), kilitli atlanan: {res.SkippedLockedFiles}.",
-                $"Cleaned {res.DeletedFiles} file(s) ({FormatSize(res.FreedBytes)}), skipped locked: {res.SkippedLockedFiles}.");
-        }
-        catch (Exception ex)
-        {
-            Entry.WriteCrashLog("DeepClean.Exception", ex);
-            RepairStatusText.Say($"Temizlik tamamlanamadı: {ex.Message}", $"Cleaning failed: {ex.Message}");
-        }
-        finally
-        {
-            BtnDeepCleanRun.IsEnabled = true;
-        }
-        ShowToast(RepairStatusText.Text);
-    }
 
     private async void OnRepairSfcClick(object sender, RoutedEventArgs args) => await RunRepairKindAsync(RepairCommandKind.SfcScanNow);
     private async void OnRepairDismRestoreClick(object sender, RoutedEventArgs args) => await RunRepairKindAsync(RepairCommandKind.DismRestoreHealth);

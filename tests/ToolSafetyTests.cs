@@ -36,7 +36,7 @@ public sealed class ToolSafetyTests : IDisposable
 
     [Theory]
     [InlineData("StorageDuplicatesGrid")]
-    [InlineData("DeepCleanTargetsGrid")]
+    [InlineData("CacheGrid")]
     public void Checkbox_grids_are_editable_and_bind_both_ways(string gridName)
     {
         var folder = new DirectoryInfo(AppContext.BaseDirectory);
@@ -60,28 +60,10 @@ public sealed class ToolSafetyTests : IDisposable
     {
         Assert.False(new DuplicateFileRowVm().IsSelected);
 
-        var protectedRow = new DeepCleanTargetRowVm { CanSelect = false };
+        var source = new CleanSourcePreview(new("shader", CleanGroupKind.ShaderCache, "NVIDIA", @"C:\x\DXCache", TimeSpan.Zero), 10, 1, 0);
+        var protectedRow = new CacheRowVm(source, new(CleanGroupKind.ShaderCache, 10, 1, false, [source], []) { Protected = true });
         protectedRow.IsSelected = true;
         Assert.False(protectedRow.IsSelected);
-    }
-
-    [Fact]
-    public void Only_ticked_deep_clean_targets_are_cleaned()
-    {
-        var first = Dir("a", "D3DSCache");
-        var second = Dir("b", "D3DSCache");
-        var kept = Write(second, "keep.bin");
-        var removed = Write(first, "remove.bin");
-        var cleaner = new DeepSystemCleanerAndRepair(targetsOverride:
-        [
-            new DeepCleanTargetSpec("first", "First", "Cache", first, false),
-            new DeepCleanTargetSpec("second", "Second", "Cache", second, false)
-        ]);
-
-        cleaner.CleanTargets(["first"], protectGameShaderCaches: false, excludedEntries: []);
-
-        Assert.False(File.Exists(removed));
-        Assert.True(File.Exists(kept));
     }
 
     [Theory]
@@ -266,41 +248,6 @@ public sealed class ToolSafetyTests : IDisposable
         Assert.Contains("24", skipped.Message);
         Assert.True(made.Success);
         Assert.Equal(8u, made.SequenceNumber);
-    }
-
-    [Fact]
-    public void Boost_removes_only_day_old_temp_files()
-    {
-        var temp = Dir("temp");
-        var shader = Dir("DXCache");
-        var dumps = Dir("CrashDumps");
-        var old = Write(temp, "old.tmp");
-        var fresh = Write(temp, "fresh.tmp");
-        var unpacked = Write(temp, "unpacked.tmp");
-        var dump = Write(temp, "app.dmp");
-        var shaderFile = Write(shader, "s.bin");
-        var crashFile = Write(dumps, "c.dmp");
-        var past = DateTime.UtcNow.AddDays(-3);
-        foreach (var file in new[] { old, dump, shaderFile, crashFile })
-        {
-            File.SetCreationTimeUtc(file, past);
-            File.SetLastWriteTimeUtc(file, past);
-        }
-        File.SetLastWriteTimeUtc(unpacked, past); // old write time, created just now
-
-        new PerformanceOptimizer(Path.Combine(_root, "b.json"), cacheTargetsOverride:
-        [
-            ("user-temp", "Temp", temp),
-            ("nvidia-dxcache", "NVIDIA DXCache", shader),
-            ("crash-dumps", "Crash Dumps", dumps)
-        ]).CleanCachesForBoost();
-
-        Assert.False(File.Exists(old));
-        Assert.True(File.Exists(fresh));
-        Assert.True(File.Exists(unpacked));
-        Assert.True(File.Exists(dump));
-        Assert.True(File.Exists(shaderFile));
-        Assert.True(File.Exists(crashFile));
     }
 
     private sealed class MemoryRegistry : IPrivacyRegistryStore
