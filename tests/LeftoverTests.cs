@@ -228,6 +228,10 @@ public sealed class LeftoverTests : IDisposable
         Assert.NotNull(new FileUnlockerAndWingetService().FindLocks(Dir("empty")).Problem);
     }
 
+    [Fact]
+    public void A_placeholder_driver_date_is_not_an_age() =>
+        Assert.Equal(("Unknown", 0, false), DriverAndWindowsUpdateService.ParseWmiDriverDate("19680718000000.000000-000"));
+
     [Theory]
     [InlineData("/I{0F1A2B3C-0000-0000-0000-000000000000}", "/X{0F1A2B3C-0000-0000-0000-000000000000}")]
     [InlineData("/i {GUID} /qb", "/X {GUID} /qb")]

@@ -664,8 +664,13 @@ public partial class ScanWindow
             DriverUpdatesGrid.ItemsSource = list;
             var outdated = list.Count(d => d.IsOutdated);
             DriverUpdatesStatusText.Say(
-                $"{list.Count} sürücü incelendi · {outdated} eski (>180 gün).",
-                $"Scanned {list.Count} driver(s) · {outdated} outdated (>180 days).");
+                $"{list.Count} sürücü incelendi · {outdated} tanesi 6 aydan eski. Daha yeni bir sürüm olup olmadığı denetlenmez.",
+                $"Scanned {list.Count} driver(s) · {outdated} are older than 6 months. Whether a newer version exists is not checked.");
+        }
+        catch (Exception ex) when (ex is System.Management.ManagementException or System.Runtime.InteropServices.COMException or UnauthorizedAccessException)
+        {
+            DriverUpdatesGrid.ItemsSource = null;
+            DriverUpdatesStatusText.Say($"Sürücüler okunamadı: {ex.Message}", $"The drivers could not be read: {ex.Message}");
         }
         finally
         {

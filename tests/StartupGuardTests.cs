@@ -32,6 +32,8 @@ public sealed class StartupGuardTests : IDisposable
         public IReadOnlyList<StartupTaskInfo> ReadLogonTasks() => Tasks;
         public byte[]? ReadApproved(StartupSourceKind source, string name) => Approved.GetValueOrDefault(name);
         public bool WriteApproved(StartupSourceKind source, string name, byte[] value) { Approved[name] = value; return true; }
+        public IReadOnlyList<(string Key, int State)> ReadPackagedTasks() => [];
+        public bool WritePackagedTask(string key, int state) => true;
         public bool SetTaskEnabled(string fullName, bool enabled)
         {
             var i = Tasks.FindIndex(t => t.FullName == fullName);

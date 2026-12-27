@@ -130,6 +130,10 @@ internal sealed class DriverAndWindowsUpdateService
             return ("Unknown", 0, false);
         }
 
+        // Some makers write a fixed early date (Intel: 1968-07-18) that says nothing about the driver's age.
+        if (parsed.Year < 2000)
+            return ("Unknown", 0, false);
+
         var reference = (nowUtc ?? DateTimeOffset.UtcNow).ToUniversalTime();
         var ageDays = Math.Max(0, (int)Math.Floor((reference - parsed).TotalDays));
         var isOutdated = ageDays > OutdatedDriverThresholdDays;
@@ -202,9 +206,11 @@ internal sealed class DriverAndWindowsUpdateService
         var settingsOpened = OpenOfficialUrl(WindowsUpdateActionUrl);
         if (scanStarted || settingsOpened)
         {
-            message = scanStarted
-                ? UiText.Pick("Güncelleme denetimi başlatıldı ve Ayarlar açıldı.", "Windows Update scan triggered and Settings opened.")
-                : UiText.Pick("Windows Update ayarları açıldı.", "Opened Windows Update Settings.");
+            message = !settingsOpened
+                ? UiText.Pick("Güncelleme denetimi istendi ama Ayarlar açılamadı.", "A Windows Update scan was requested, but Settings could not be opened.")
+                : scanStarted
+                    ? UiText.Pick("Güncelleme denetimi istendi ve Ayarlar açıldı.", "A Windows Update scan was requested and Settings opened.")
+                    : UiText.Pick("Windows Update ayarları açıldı.", "Opened Windows Update Settings.");
             return true;
         }
 
@@ -220,7 +226,7 @@ internal sealed class DriverAndWindowsUpdateService
 
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
-        try
+        // A WMI failure is not caught here: an empty list would read as "no drivers".
         {
             using var searcher = new ManagementObjectSearcher(
                 @"root\cimv2",
@@ -263,7 +269,7 @@ internal sealed class DriverAndWindowsUpdateService
 
                 var (dateText, ageDays, isOutdated) = ParseWmiDriverDate(obj["DriverDate"]?.ToString());
                 var statusLabel = dateText == "Unknown"
-                    ? "Unknown Date"
+                    ? UiText.Pick("Tarih bilinmiyor", "Unknown date")
                     : (isOutdated ? UiText.Pick($"6 aydan eski ({ageDays} gün)", $"Older than 6 months ({ageDays}d)") : UiText.Pick($"Güncel ({ageDays} gün)", $"Recent ({ageDays}d)"));
 
                 var officialUrl = GetOfficialVendorUrl(effectiveMfr, deviceName);
@@ -279,14 +285,6 @@ internal sealed class DriverAndWindowsUpdateService
                     StatusLabel: statusLabel,
                     OfficialDownloadUrl: officialUrl));
             }
-        }
-        catch (OperationCanceledException)
-        {
-            throw;
-        }
-        catch
-        {
-            // Graceful fallback when WMI is unavailable.
         }
 
         return results

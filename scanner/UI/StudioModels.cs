@@ -528,6 +528,7 @@ internal sealed record StartupEntryVm(
         StartupSourceKind.MachineRun32 => "HKLM Run (32)",
         StartupSourceKind.UserFolder => UiText.Pick("Klasör (siz)", "Folder (you)"),
         StartupSourceKind.CommonFolder => UiText.Pick("Klasör (herkes)", "Folder (all)"),
+        StartupSourceKind.PackagedTask => UiText.Pick("Store uygulaması", "Store app"),
         _ => UiText.Pick("Oturum görevi", "Logon task")
     };
 }

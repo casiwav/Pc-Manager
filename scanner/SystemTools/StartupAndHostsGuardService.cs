@@ -245,9 +245,12 @@ internal sealed class StartupAndHostsGuardService
 
         if (_startup is not null && !item.SubKeyPath.EndsWith("Once", StringComparison.OrdinalIgnoreCase))
         {
-            var done = item.Hive == "Task"
-                ? _startup.SetTaskEnabled(item.ValueName, false)
-                : _startup.WriteApproved(SourceOf(item), item.ValueName, StartupManager.BuildStartupApprovedBytes(false));
+            var done = item.Hive switch
+            {
+                "Task" => _startup.SetTaskEnabled(item.ValueName, false),
+                "App" => _startup.WritePackagedTask(item.ValueName, 1),
+                _ => _startup.WriteApproved(SourceOf(item), item.ValueName, StartupManager.BuildStartupApprovedBytes(false))
+            };
             return done
                 ? new GuardActionResult(true, UiText.Pick(
                     $"'{item.ValueName}' kapatıldı; Açılış Programları sayfasından geri açabilirsiniz.",
@@ -382,6 +385,9 @@ internal sealed class StartupAndHostsGuardService
         items.AddRange(_startup.ReadLogonTasks()
             .Where(t => t.Enabled)
             .Select(t => new StartupGuardItem("Task", string.Empty, t.FullName, $"{t.Command} {t.Arguments}".Trim())));
+        items.AddRange(_startup.ReadPackagedTasks()
+            .Where(t => StartupManager.IsPackagedTaskOn(t.State))
+            .Select(t => new StartupGuardItem("App", string.Empty, t.Key, StartupManager.PackagedName(t.Key))));
 
         return items;
     }

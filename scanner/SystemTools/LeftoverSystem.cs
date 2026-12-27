@@ -50,7 +50,7 @@ internal sealed class NoLeftoverSystem : ILeftoverSystem
 
 internal sealed class WindowsLeftoverSystem : ILeftoverSystem
 {
-    private const string Services_ = @"SYSTEM\CurrentControlSet\Services";
+    private const string ServicesKey = @"SYSTEM\CurrentControlSet\Services";
     private const string FirewallKey = @"SYSTEM\CurrentControlSet\Services\SharedAccess\Parameters\FirewallPolicy\FirewallRules";
 
     private static readonly string[] RunKeys =
@@ -95,8 +95,8 @@ internal sealed class WindowsLeftoverSystem : ILeftoverSystem
     }
 
     public IReadOnlyList<SystemReference> Services() =>
-        KeyNames(@"HKLM\" + Services_)
-            .Select(n => new SystemReference(n, Read($@"HKLM\{Services_}\{n}", k => k.GetValue("ImagePath")?.ToString()) ?? string.Empty))
+        KeyNames(@"HKLM\" + ServicesKey)
+            .Select(n => new SystemReference(n, Read($@"HKLM\{ServicesKey}\{n}", k => k.GetValue("ImagePath")?.ToString()) ?? string.Empty))
             .Where(s => s.Command.Length > 0)
             .ToList();
 
@@ -203,7 +203,7 @@ internal sealed class WindowsLeftoverSystem : ILeftoverSystem
 
     private static string? RemoveService(string name, string backup)
     {
-        var key = $@"HKLM\{Services_}\{name}";
+        var key = $@"HKLM\{ServicesKey}\{name}";
         if (!Export(key, backup + ".reg")) return NoBackup(name);
         Run("sc.exe", "stop", name);
         Run("sc.exe", "delete", name);
