@@ -148,8 +148,8 @@ internal sealed partial class WindowsDeepTweakEnvironment : IDeepTweakEnvironmen
         catch (Exception ex) when (ex is UnauthorizedAccessException or System.Security.SecurityException or IOException)
         {
             error = localMachine
-                ? $"Administrator privileges required to update HKLM\\{subKey}\\{valueName}."
-                : $"Failed to write HKCU\\{subKey}\\{valueName}: {ex.Message}";
+                ? UiText.Pick($"HKLM\\{subKey}\\{valueName} yazılamadı: {ex.Message}", $"Failed to write HKLM\\{subKey}\\{valueName}: {ex.Message}")
+                : UiText.Pick($"HKCU\\{subKey}\\{valueName} yazılamadı: {ex.Message}", $"Failed to write HKCU\\{subKey}\\{valueName}: {ex.Message}");
             return false;
         }
     }
@@ -175,8 +175,8 @@ internal sealed partial class WindowsDeepTweakEnvironment : IDeepTweakEnvironmen
         catch (Exception ex) when (ex is UnauthorizedAccessException or System.Security.SecurityException or IOException)
         {
             error = localMachine
-                ? $"Administrator privileges required to restore HKLM\\{subKey}\\{valueName}."
-                : $"Failed to restore HKCU\\{subKey}\\{valueName}: {ex.Message}";
+                ? UiText.Pick($"HKLM\\{subKey}\\{valueName} silinemedi: {ex.Message}", $"Failed to delete HKLM\\{subKey}\\{valueName}: {ex.Message}")
+                : UiText.Pick($"HKCU\\{subKey}\\{valueName} silinemedi: {ex.Message}", $"Failed to delete HKCU\\{subKey}\\{valueName}: {ex.Message}");
             return false;
         }
     }

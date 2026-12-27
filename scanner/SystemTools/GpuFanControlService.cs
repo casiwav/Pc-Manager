@@ -534,7 +534,7 @@ internal sealed class GpuFanControlService : IDisposable
             SaveProfileLocked(_currentProfile);
 
             StartCurveLoopLocked();
-            return new(true, $"Custom GPU fan curve active ({normalizedPoints.Count} points, initial {initialTarget}% at {currentTemp:0}°C).");
+            return new(true, UiText.Pick($"Fan eğrisi çalışıyor ({normalizedPoints.Count} nokta, şu an {currentTemp:0}°C için %{initialTarget}).", $"Custom GPU fan curve active ({normalizedPoints.Count} points, initial {initialTarget}% at {currentTemp:0}°C)."));
         }
     }
 

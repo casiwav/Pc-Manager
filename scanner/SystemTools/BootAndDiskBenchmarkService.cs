@@ -190,6 +190,7 @@ public sealed class BootAndDiskBenchmarkService
         var orderedSlowApps = slowApps
             .Where(a => newest is null || a.RecordedAtUtc is null || (newest.Value - a.RecordedAtUtc.Value).Duration() <= SameBoot)
             .OrderByDescending(a => a.DegradationTimeMs)
+            .DistinctBy(a => a.Name, StringComparer.OrdinalIgnoreCase)
             .ToList();
 
         if (!bootDuration.HasValue && orderedSlowApps.Count == 0)
