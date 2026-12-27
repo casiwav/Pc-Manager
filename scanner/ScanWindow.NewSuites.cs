@@ -1002,18 +1002,25 @@ public partial class ScanWindow
         using var busy = BusyButton.Hold(sender);
         if (busy is null) return;
         BloatwareStatusText.Say("Zamanlanmış görevler yükleniyor...", "Loading scheduled tasks...");
-        IReadOnlyList<ScheduledTaskEntry> tasks;
+        if (await FillScheduledTasksAsync() is { } count)
+            BloatwareStatusText.Say($"{count} zamanlanmış görev yüklendi.", $"Loaded {count} scheduled task(s).");
+    }
+
+    /// <summary>Null, with the reason on screen, when the list could not be read.</summary>
+    private async Task<int?> FillScheduledTasksAsync()
+    {
         try
         {
-            tasks = await _bloatManager.ListScheduledTasksAsync();
+            var tasks = await _bloatManager.ListScheduledTasksAsync();
+            ScheduledTasksGrid.ItemsSource = tasks.Select(ToTaskRow).ToList();
+            return tasks.Count;
         }
         catch (InvalidOperationException ex)
         {
+            ScheduledTasksGrid.ItemsSource = null;
             BloatwareStatusText.Text = ex.Message;
-            return;
+            return null;
         }
-        ScheduledTasksGrid.ItemsSource = tasks.Select(ToTaskRow).ToList();
-        BloatwareStatusText.Say($"{tasks.Count} zamanlanmış görev yüklendi.", $"Loaded {tasks.Count} scheduled task(s).");
     }
 
     private static ScheduledTaskRowVm ToTaskRow(ScheduledTaskEntry t) => new(
@@ -1048,12 +1055,8 @@ public partial class ScanWindow
             : WithFailures(UiText.Pick($"{okCount}/{selected.Count} görev güncellendi.", $"Toggled {okCount}/{selected.Count} scheduled task(s)."), failures);
         BloatwareStatusText.Text = summary;
         ShowToast(summary);
-        if (okCount > 0)
-        {
-            // The list is read again so that it shows the real state; the result stays on screen.
-            var tasks = await _bloatManager.ListScheduledTasksAsync();
-            ScheduledTasksGrid.ItemsSource = tasks.Select(ToTaskRow).ToList();
-        }
+        // The list is read again so that it shows the real state; the result stays on screen.
+        if (okCount > 0) await FillScheduledTasksAsync();
     }
 
     private async void OnLoadContextMenuClick(object sender, RoutedEventArgs args) => await LoadContextMenuAsync();
