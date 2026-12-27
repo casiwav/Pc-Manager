@@ -193,10 +193,23 @@ public partial class ScanWindow
 
     private void OnGuardCaptureClick(object sender, RoutedEventArgs args)
     {
-        var snap = _guardService.CaptureBaseline();
-        GuardStatusText.Say(
-            $"Baz alındı: {snap.StartupEntries.Count} başlangıç öğesi, {snap.HostsLines.Count} HOSTS satırı.",
-            $"Baseline captured: {snap.StartupEntries.Count} startup entry(s), {snap.HostsLines.Count} HOSTS line(s).");
+        if (_guardService.LoadBaseline() is { } old && !ConfirmChange(
+                UiText.Pick(
+                    $"{old.CapturedAtUtc.ToLocalTime():g} tarihli kayıt yenisiyle değiştirilecek (eskisinin kopyası saklanır). Şu anki durumun güvenli olduğundan emin misiniz?",
+                    $"The record of {old.CapturedAtUtc.ToLocalTime():g} will be replaced (a copy is kept). Are you sure things are fine as they are now?"),
+                UiText.Pick("Yeni Kayıt", "New Record")))
+            return;
+        try
+        {
+            var snap = _guardService.CaptureBaseline();
+            GuardStatusText.Say(
+                $"Kaydedildi: {snap.StartupEntries.Count} başlangıç öğesi, {snap.HostsLines.Count} HOSTS satırı.",
+                $"Recorded: {snap.StartupEntries.Count} startup entry(s), {snap.HostsLines.Count} HOSTS line(s).");
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            GuardStatusText.Say($"Kaydedilemedi: {ex.Message}", $"Could not save: {ex.Message}");
+        }
         ShowToast(GuardStatusText.Text);
     }
 
@@ -205,18 +218,28 @@ public partial class ScanWindow
         var report = _guardService.CheckForChanges();
         if (!report.HasBaseline)
         {
-            GuardStatusText.Say("Henüz baz alınmadı. Önce 'Baz Al' butonuna tıklayın.", "No baseline captured yet. Click 'Capture Baseline' first.");
+            GuardStatusText.Say("Henüz bir kayıt yok. Önce 'Şu Anki Hâli Kaydet' düğmesine basın.", "Nothing is recorded yet. Press 'Remember How It Is Now' first.");
             return;
         }
         var rows = new List<GuardResultRowVm>();
         foreach (var s in report.NewStartupEntries)
-            rows.Add(new GuardResultRowVm("Startup", $"{s.Hive}\\{s.ValueName}", s.Command, s));
+            rows.Add(new GuardResultRowVm("Startup", $"{s.Hive}\\{s.ValueName.TrimStart('\\')}", s.Command, s));
         foreach (var h in report.AddedHostsLines)
             rows.Add(new GuardResultRowVm("HOSTS +", "hosts", h));
+        foreach (var h in report.RemovedHostsLines)
+            rows.Add(new GuardResultRowVm("HOSTS −", "hosts", h));
         GuardResultsGrid.ItemsSource = rows;
-        GuardStatusText.Say(
-            $"{report.NewStartupEntries.Count} yeni başlangıç öğesi, HOSTS değişti: {report.HostsModified}.",
-            $"{report.NewStartupEntries.Count} new startup item(s), HOSTS modified: {report.HostsModified}.");
+        var hosts = report.HostsUnreadable
+            ? UiText.Pick("HOSTS okunamadı.", "HOSTS could not be read.")
+            : report.HostsModified
+                ? UiText.Pick($"HOSTS: {report.AddedHostsLines.Count} satır eklenmiş, {report.RemovedHostsLines.Count} satır silinmiş.", $"HOSTS: {report.AddedHostsLines.Count} line(s) added, {report.RemovedHostsLines.Count} removed.")
+                : UiText.Pick("HOSTS değişmemiş.", "HOSTS is unchanged.");
+        var status = UiText.Pick($"{report.NewStartupEntries.Count} yeni başlangıç öğesi.", $"{report.NewStartupEntries.Count} new startup item(s).") + " " + hosts;
+        if (report.OldBaseline)
+            status += " " + UiText.Pick(
+                "Kayıt eski sürümden: yalnızca iki Run anahtarı karşılaştırıldı. Klasör ve görevler için 'Şu Anki Hâli Kaydet' düğmesine yeniden basın.",
+                "The record is from an older version: only two Run keys were compared. Remember the current state again to cover folders and tasks.");
+        GuardStatusText.Text = status;
     }
 
     private void OnGuardBlockSelectedClick(object sender, RoutedEventArgs args)
@@ -227,17 +250,39 @@ public partial class ScanWindow
             ShowToast(UiText.Pick("Engellenecek başlangıç satırı seçin.", "Select startup row(s) to block."));
             return;
         }
-        var ok = 0;
-        foreach (var row in selected)
-        {
-            if (_guardService.BlockStartupEntry(row.StartupItem!).Success) ok++;
-        }
-        ShowToast(UiText.Pick($"{ok}/{selected.Count} başlangıç öğesi engellendi.", $"Blocked {ok}/{selected.Count} startup item(s)."));
+        var list = string.Join(Environment.NewLine, selected.Select(r => $"{r.Target}: {r.Detail}"));
+        if (!ConfirmChange(
+                UiText.Pick(
+                    $"Bu öğeler açılışta çalışmayacak:\n\n{list}\n\nAçılış Programları sayfasından geri açabilirsiniz (RunOnce girdileri yedeklenip silinir). Devam edilsin mi?",
+                    $"These will no longer start with Windows:\n\n{list}\n\nYou can switch them on again on the Startup Apps page (RunOnce entries are saved and deleted). Continue?"),
+                UiText.Pick("Başlangıcı Engelle", "Block Startup")))
+            return;
+        var results = selected.Select(r => _guardService.BlockStartupEntry(r.StartupItem!)).ToList();
+        var message = string.Join("\n", results.Select(r => r.Message));
         OnGuardCheckClick(sender, args);
+        GuardStatusText.Text = message;
+        ShowToast(UiText.Pick($"{results.Count(r => r.Success)}/{selected.Count} başlangıç öğesi engellendi.", $"Blocked {results.Count(r => r.Success)}/{selected.Count} startup item(s)."));
     }
 
     private void OnGuardRestoreHostsClick(object sender, RoutedEventArgs args)
     {
+        if (_guardService.PreviewHostsRestore() is { } diff)
+        {
+            if (diff.Returns.Count == 0 && diff.Drops.Count == 0)
+            {
+                GuardStatusText.Say("HOSTS kayıtlı haliyle aynı; bir şey değişmedi.", "HOSTS already matches the saved copy; nothing changed.");
+                ShowToast(GuardStatusText.Text);
+                return;
+            }
+            var lines = string.Join(Environment.NewLine,
+                diff.Returns.Take(10).Select(l => "+ " + l).Concat(diff.Drops.Take(10).Select(l => "− " + l)));
+            if (!ConfirmChange(
+                    UiText.Pick(
+                        $"HOSTS kayıtlı haline döndürülecek: {diff.Returns.Count} satır geri gelecek, {diff.Drops.Count} satır gidecek.\n\n{lines}\n\nŞimdiki dosyanın kopyası saklanır. Devam edilsin mi?",
+                        $"HOSTS will go back to the saved copy: {diff.Returns.Count} line(s) return, {diff.Drops.Count} go.\n\n{lines}\n\nA copy of the current file is kept. Continue?"),
+                    UiText.Pick("HOSTS Geri Yükleme", "Restore HOSTS")))
+                return;
+        }
         var res = _guardService.RestoreHostsBackup();
         GuardStatusText.Text = res.Message;
         ShowToast(res.Message);

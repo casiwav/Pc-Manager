@@ -657,7 +657,7 @@ internal static class UiLocalizer
         ("Store apps, tasks and right-click menu", "Store uygulamaları, görevler ve sağ tık menüsü"),
         ("Safely remove unused Microsoft Store apps and manage scheduled tasks or right-click menu entries.", "Gereksiz Store uygulamalarını güvenle kaldırın, zamanlanmış görevleri ve sağ tık menüsünü yönetin."),
         ("Has anything changed at startup or in HOSTS?", "Açılışta ya da HOSTS'ta bir şey değişmiş mi?"),
-        ("Monitor unauthorized startup entries or HOSTS file changes and restore backups in 1 click.", "İzinsiz başlangıç öğelerini ve HOSTS değişikliklerini izleyin, 1 tıkla yedekten geri yükleyin."),
+        ("Remember how startup and HOSTS are now, check later what changed, switch off new startup items or put HOSTS back. Nothing is watched in the background.", "Açılışın ve HOSTS'un şu anki halini kaydedin, sonra neyin değiştiğine bakın, yeni açılış öğelerini kapatın ya da HOSTS'u geri döndürün. Arka planda izleme yapılmaz."),
         ("Cut a program off the internet", "Bir programın internetini kes"),
         ("Block or unblock internet access for any application via Windows Firewall.", "Herhangi bir uygulamanın internet erişimini Windows Güvenlik Duvarı ile engelleyin veya açın."),
         ("Camera, microphone and extensions", "Kamera, mikrofon ve eklentiler"),

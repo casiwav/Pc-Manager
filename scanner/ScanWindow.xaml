@@ -2856,7 +2856,7 @@
                             <Border x:Name="CardProStartupGuard" Style="{StaticResource GlassCard}" Margin="0,0,0,14" Padding="18,16">
                                 <StackPanel>
                                     <TextBlock Style="{StaticResource CardTitle}" Text="Has anything changed at startup or in HOSTS?" Margin="0,0,0,2" />
-                                    <TextBlock Text="Monitor unauthorized startup entries or HOSTS file changes and restore backups in 1 click." FontSize="12.5" Foreground="#A3A3A3" Margin="0,0,0,10" TextWrapping="Wrap" />
+                                    <TextBlock Text="Remember how startup and HOSTS are now, check later what changed, switch off new startup items or put HOSTS back. Nothing is watched in the background." FontSize="12.5" Foreground="#A3A3A3" Margin="0,0,0,10" TextWrapping="Wrap" />
                                     <WrapPanel Margin="0,0,0,8">
                                         <Button x:Name="BtnGuardCapture" Content="Remember How It Is Now" Style="{StaticResource PrimaryButton}" Height="30" Margin="0,0,8,6" Click="OnGuardCaptureClick" />
                                         <Button x:Name="BtnGuardCheck" Content="Check Changes" Style="{StaticResource GhostButton}" Height="30" Margin="0,0,8,6" Click="OnGuardCheckClick" />
