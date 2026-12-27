@@ -178,6 +178,75 @@ public sealed class RemovalUndoTests
     }
 
     [Fact]
+    public void RemovedItems_AreListed_ButNeverPutBackByUndoAll()
+    {
+        var items = new MemoryItems();
+        items.Add(new RemovedItem("1", RemovedKind.DefenderExclusion, "t", "d", DateTimeOffset.UtcNow, Path: "Paths", Data: @"C:\x"));
+        var added = 0;
+        var restorer = new RemovedItemRestorer(items, addExclusion: (_, _) => { added++; return (true, ""); });
+        var center = new UndoCenterService([() => UndoCenterService.FromRemoved(items, restorer)]);
+
+        Assert.Single(center.List());
+        Assert.Equal(0, center.UndoAllSettings().Restored);
+        Assert.Empty(center.ListForUninstall());
+        Assert.Equal(0, added);
+        Assert.True(UndoCenterService.Run(center.List()[0]).Success);
+        Assert.Equal(1, added);
+    }
+
+    [Fact]
+    public async Task Firewall_GivesSameNamedProgramsOwnRules_SkipsDuplicates_AndSaysWhenItIsOff()
+    {
+        var root = Temp();
+        try
+        {
+            var first = Path.Combine(root, "a", "game.exe");
+            var second = Path.Combine(root, "b", "game.exe");
+            foreach (var path in new[] { first, second })
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+                File.WriteAllBytes(path, [1]);
+            }
+            var rules = new List<FirewallComRule>();
+            var on = true;
+            var firewall = new FirewallAndNetworkGuardService(() => rules, () => on, (psi, _) =>
+            {
+                var name = psi.ArgumentList.Single(a => a.StartsWith("name=", StringComparison.Ordinal))[5..];
+                var program = psi.ArgumentList.Single(a => a.StartsWith("program=", StringComparison.Ordinal))[8..];
+                rules.Add(new FirewallComRule(name, 2, 0, program, true));
+                return Task.FromResult((true, "", ""));
+            });
+            var token = TestContext.Current.CancellationToken;
+
+            var one = await firewall.BlockExecutableInternetAsync(first, token);
+            var two = await firewall.BlockExecutableInternetAsync(second, token);
+            Assert.NotEqual(one.RuleName, two.RuleName);
+
+            on = false;
+            var again = await firewall.BlockExecutableInternetAsync(first, token);
+            Assert.Equal(2, rules.Count);
+            Assert.Equal(one.RuleName, again.RuleName);
+            Assert.NotEqual(one.Message, again.Message);
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task HostName_ThatFailsAfterTheLimit_IsStillObserved()
+    {
+        var token = TestContext.Current.CancellationToken;
+        var lookup = new TaskCompletionSource<System.Net.IPHostEntry>();
+        var name = await FirewallAndNetworkGuardService.HostNameWithinAsync(lookup.Task, TimeSpan.FromMilliseconds(20), token);
+        Assert.Null(name);
+
+        lookup.SetException(new System.Net.Sockets.SocketException(11001));
+        Assert.Null(await FirewallAndNetworkGuardService.HostNameWithinAsync(lookup.Task, TimeSpan.FromSeconds(1), token));
+    }
+
+    [Fact]
     public void DefenderExit_IsDescribedAsWhatItMeans()
     {
         var threats = DefenderAndQuarantineService.ParseThreatNames("Threat                  : Virus:DOS/EICAR_Test_File\r\nResources : x\r\n");

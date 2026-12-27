@@ -35,7 +35,7 @@ public sealed class UndoRowVm : INotifyPropertyChanged
     public string Error { get => _error; internal set { _error = value; Raise(nameof(Error)); Raise(nameof(HasError)); } }
     public bool HasError => _error.Length > 0;
 
-    /// <summary>Quarantined files ask once more, because the file was removed as suspicious.</summary>
+    /// <summary>What was removed as suspicious asks once more before it comes back.</summary>
     internal bool Asking { get => _asking; set { _asking = value; Raise(nameof(ButtonText)); Raise(nameof(AccessibleButton)); } }
     public string ButtonText => _asking ? UiText.Pick("Emin misiniz?", "Are you sure?") : UiText.Pick("Geri al", "Undo");
     public string AccessibleButton => $"{ButtonText}: {Title}";
@@ -119,13 +119,14 @@ public partial class UndoCenterPanel : UserControl
         UndoCategory.Tweaks => UiText.Pick("Derin ayarlar", "Deep tweaks"),
         UndoCategory.Privacy => UiText.Pick("Gizlilik", "Privacy"),
         UndoCategory.Network => UiText.Pick("Ağ", "Network"),
-        UndoCategory.Windows => UiText.Pick("Görevler ve sağ tık menüsü", "Tasks and right-click menu"),
+        UndoCategory.Windows => UiText.Pick("Windows ayarları", "Windows settings"),
+        UndoCategory.Removed => UiText.Pick("Güvenlik için kaldırılanlar", "Removed for safety"),
         _ => UiText.Pick("Karantinadaki dosyalar", "Files in quarantine")
     };
 
     private void Render()
     {
-        var settings = _entries.Count(e => e.Category != UndoCategory.Files);
+        var settings = _entries.Count(e => !UndoCenterService.OneByOne(e));
         EntryList.IsEnabled = !_busy;
         AllButton.IsEnabled = !_busy;
         SecondButton.IsEnabled = !_busy;
@@ -136,8 +137,8 @@ public partial class UndoCenterPanel : UserControl
         {
             HeadText.Text = UiText.Pick($"{settings} ayar geri alınsın mı?", $"Undo {settings} settings?");
             NoteText.Text = UiText.Pick(
-                "Hepsi Fosheptic değiştirmeden önceki değerine döner. Karantinadaki dosyalar yerinde kalır.",
-                "Each goes back to the value it had before Fosheptic changed it. Files in quarantine stay there.");
+                "Hepsi Fosheptic değiştirmeden önceki değerine döner. Karantinadaki dosyalar ve güvenlik için kaldırılanlar olduğu gibi kalır.",
+                "Each goes back to the value it had before Fosheptic changed it. Quarantined files and things removed for safety stay as they are.");
             AllButton.Content = UiText.Pick("Evet, hepsini geri al", "Yes, undo all");
             return;
         }
@@ -165,7 +166,7 @@ public partial class UndoCenterPanel : UserControl
 
     internal async Task UndoAsync(UndoRowVm row)
     {
-        if (row.Entry.Category == UndoCategory.Files && !row.Asking)
+        if (UndoCenterService.OneByOne(row.Entry) && !row.Asking)
         {
             foreach (var other in Rows) other.Asking = false;
             row.Asking = true;
