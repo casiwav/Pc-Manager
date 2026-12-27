@@ -79,38 +79,28 @@ public partial class ScanWindow
     // 1-CLICK SMART CARE (OVERVIEW)
     // =========================================================================
 
-    private async void OnSmartCareAuditClick(object sender, RoutedEventArgs args)
-    {
-        BtnSmartCareAudit.IsEnabled = false;
-        SmartCareSummaryText.Say("Akıllı Bakım denetimi çalıştırılıyor...", "Running Smart Care audit...");
-        try
+    private async void OnSmartCareAuditClick(object sender, RoutedEventArgs args) =>
+        await RunExclusiveAsync("smartcare", async () =>
         {
+            SmartCareSummaryText.Say("Akıllı Bakım denetimi çalıştırılıyor...", "Running Smart Care audit...");
             var report = await _smartCareService.RunSmartCareAuditAsync(_settings.Load().ExcludedCacheEntries);
             SmartCareScoreText.Text = $"{report.HealthScore}/100";
             SmartCareSummaryText.Text = report.Summary;
             ShowToast(UiText.Pick($"Akıllı Bakım Skoru: {report.HealthScore}/100", $"Smart Care Score: {report.HealthScore}/100"));
-        }
-        finally
-        {
-            BtnSmartCareAudit.IsEnabled = true;
-        }
-    }
+        }, BtnSmartCareAudit, BtnSmartCareFix);
 
-    private async void OnSmartCareFixClick(object sender, RoutedEventArgs args)
-    {
-        BtnSmartCareFix.IsEnabled = false;
-        SmartCareSummaryText.Say("Akıllı Bakım temizliği uygulanıyor...", "Applying 1-Click Smart Care fix...");
-        try
+    private async void OnSmartCareFixClick(object sender, RoutedEventArgs args) =>
+        await RunExclusiveAsync("smartcare", async () =>
         {
-            var fix = await _smartCareService.RunSmartCareFixAsync(_settings.Load().ExcludedCacheEntries);
+            SmartCareSummaryText.Say("Akıllı Bakım temizliği uygulanıyor...", "Applying 1-Click Smart Care fix...");
+            var settings = _settings.Load();
+            var fix = await _smartCareService.RunSmartCareFixAsync(settings.ExcludedCacheEntries, settings.AutoTrimIdleProcesses);
+            // The score on screen belongs to the PC as it is now, not as it was before the fix.
+            var report = await _smartCareService.RunSmartCareAuditAsync(settings.ExcludedCacheEntries);
+            SmartCareScoreText.Text = $"{report.HealthScore}/100";
             SmartCareSummaryText.Text = fix.Summary;
             ShowToast(fix.Summary);
-        }
-        finally
-        {
-            BtnSmartCareFix.IsEnabled = true;
-        }
-    }
+        }, BtnSmartCareAudit, BtnSmartCareFix);
 
     // =========================================================================
     // WINDOWS UPDATE REMNANTS & FULL SYSTEM HEALTH REPAIR (STORAGE TAB)

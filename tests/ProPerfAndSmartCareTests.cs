@@ -1,3 +1,4 @@
+using Fosheptic.Scanner.UI;
 using System.Text;
 using Fosheptic.Scanner.SystemTools;
 
@@ -135,6 +136,55 @@ public sealed class ProPerfAndSmartCareTests
             if (Directory.Exists(root))
                 Directory.Delete(root, recursive: true);
         }
+    }
+
+    [Fact]
+    public async Task SmartCare_fix_follows_the_trim_setting_and_reports_what_failed_and_what_stayed()
+    {
+        var folder = Directory.CreateTempSubdirectory("fosheptic-care-").FullName;
+        try
+        {
+            var held = Path.Combine(folder, "held.tmp");
+            File.WriteAllBytes(held, new byte[4096]);
+            File.SetLastWriteTimeUtc(held, DateTime.UtcNow.AddDays(-3));
+            File.SetCreationTimeUtc(held, DateTime.UtcNow.AddDays(-3));
+            var asked = new List<bool>();
+            var svc = new SmartCareAndThermalService(
+                new GuidedCleanService(() => [new CleanSource("user-temp", CleanGroupKind.TemporaryFiles, "Temp", folder, TimeSpan.FromHours(24))]),
+                (trim, _) =>
+                {
+                    asked.Add(trim);
+                    return Task.FromResult(new RamCleanResult(false, 0, 80, 80, 0, "RAM-FAILED"));
+                });
+
+            using var open = new FileStream(held, FileMode.Open, FileAccess.Read, FileShare.None);
+            var fix = await svc.RunSmartCareFixAsync(trimIdleProcesses: false, ct: TestContext.Current.CancellationToken);
+
+            Assert.Equal([false], asked);
+            Assert.False(fix.Success);
+            Assert.Contains("RAM-FAILED", fix.Summary);
+            Assert.Contains(UiText.Pick("bırakıldı", "were left"), fix.Summary);
+        }
+        finally
+        {
+            Directory.Delete(folder, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void BootPerformance_ignores_slow_programs_of_older_boots()
+    {
+        static string Event(int id, string time, string data) =>
+            $"<Event><System><EventID>{id}</EventID><TimeCreated SystemTime=\"{time}\" /></System><EventData>{data}</EventData></Event>";
+
+        var report = BootAndDiskBenchmarkService.ParseBootEventXmls(
+            [Event(100, "2026-12-08T10:00:00Z", "<Data Name=\"BootDuration\">18500</Data>")],
+            [
+                Event(101, "2026-12-08T10:00:05Z", "<Data Name=\"Name\">now.exe</Data>"),
+                Event(101, "2026-10-01T09:00:00Z", "<Data Name=\"Name\">uninstalled-long-ago.exe</Data>")
+            ]);
+
+        Assert.Equal(["now.exe"], report.SlowStartupApps.Select(a => a.Name));
     }
 
     [Fact]

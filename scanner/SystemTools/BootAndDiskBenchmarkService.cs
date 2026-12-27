@@ -105,7 +105,7 @@ public sealed class BootAndDiskBenchmarkService
                 ReverseDirection = true
             };
             using var reader101 = new EventLogReader(query101);
-            for (var i = 0; i < 15; i++)
+            for (var i = 0; i < 100; i++)
             {
                 using var evt = reader101.ReadEvent();
                 if (evt is null) break;
@@ -126,6 +126,8 @@ public sealed class BootAndDiskBenchmarkService
 
         return ParseBootEventXmls(event100Xmls, event101Xmls);
     }
+
+    private static readonly TimeSpan SameBoot = TimeSpan.FromMinutes(10);
 
     public static BootPerformanceReport ParseBootEventXmls(
         IEnumerable<string> event100Xmls,
@@ -183,7 +185,10 @@ public sealed class BootAndDiskBenchmarkService
             }
         }
 
+        // Event 101 is written together with the boot it belongs to; older boots are not what slows the PC now.
+        var newest = lastBootTime ?? slowApps.Max(a => a.RecordedAtUtc);
         var orderedSlowApps = slowApps
+            .Where(a => newest is null || a.RecordedAtUtc is null || (newest.Value - a.RecordedAtUtc.Value).Duration() <= SameBoot)
             .OrderByDescending(a => a.DegradationTimeMs)
             .ToList();
 
