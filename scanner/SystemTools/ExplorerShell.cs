@@ -62,11 +62,35 @@ internal sealed class ExplorerShell : IShellRestart
     {
         if (_open) _ = RmRestart(_session, 0, IntPtr.Zero);
         // Explorer needs a moment to appear; Windows may also restart it by itself.
+        if (Appears()) return true;
+        // Nobody may be left without a desktop. Windows itself drops the administrator rights of a desktop Explorer.
+        try
+        {
+            using var started = Process.Start(new ProcessStartInfo(
+                Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe")) { UseShellExecute = false });
+        }
+        catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException or IOException)
+        {
+            return false;
+        }
+        return Appears();
+    }
+
+    private static bool Appears()
+    {
+        using var current = Process.GetCurrentProcess();
         for (var i = 0; i < 20; i++)
         {
-            var running = Process.GetProcessesByName("explorer");
-            foreach (var process in running) process.Dispose();
-            if (running.Length > 0) return true;
+            var running = false;
+            foreach (var process in Process.GetProcessesByName("explorer"))
+            {
+                using (process)
+                {
+                    try { running |= process.SessionId == current.SessionId; }
+                    catch (InvalidOperationException) { }
+                }
+            }
+            if (running) return true;
             Thread.Sleep(250);
         }
         return false;

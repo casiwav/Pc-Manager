@@ -499,6 +499,7 @@ internal sealed record StartupEntryVm(
         StartupSourceKind.MachineRun32 => "HKLM Run (32)",
         StartupSourceKind.UserFolder => UiText.Pick("Klasör (siz)", "Folder (you)"),
         StartupSourceKind.CommonFolder => UiText.Pick("Klasör (herkes)", "Folder (all)"),
+        StartupSourceKind.PackagedTask => UiText.Pick("Store uygulaması", "Store app"),
         _ => UiText.Pick("Oturum görevi", "Logon task")
     };
 }
@@ -1073,8 +1074,8 @@ internal static class ToolConfirmations
         $"{count} file(s) ({ShellHelpers.FormatBytes(totalBytes)}) will be moved to the Recycle Bin. At least one copy of every group stays. Continue?");
 
     internal static string RemoveAppx(IReadOnlyList<string> names) => UiText.Pick(
-        $"Bu uygulama paketleri kaldırılacak:\n\n{List(names)}\n\nUygulama verileri de silinebilir. Devam edilsin mi?",
-        $"These app packages will be removed:\n\n{List(names)}\n\nTheir app data may be deleted too. Continue?");
+        $"Bu uygulama paketleri yalnızca sizin hesabınızdan kaldırılacak:\n\n{List(names)}\n\nUygulama verileri de silinebilir. Yeni açılan hesaplarda paketler yine bulunur. Devam edilsin mi?",
+        $"These app packages will be removed from your account only:\n\n{List(names)}\n\nTheir app data may be deleted too. New accounts still get them. Continue?");
 
     internal static string DeleteQuarantined(IReadOnlyList<string> names) => UiText.Pick(
         $"Bu karantina kayıtları KALICI olarak silinecek:\n\n{List(names)}\n\nGeri yüklenemezler. Devam edilsin mi?",

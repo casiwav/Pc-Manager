@@ -336,6 +336,10 @@ public sealed class ToolSafetyTests : IDisposable
             TaskChanges.Add((fullName, enabled));
             return true;
         }
+
+        public int PackagedState { get; private set; } = 2;
+        public IReadOnlyList<(string Key, int State)> ReadPackagedTasks() => [(@"Vendor.App_abc\Startup", PackagedState)];
+        public bool WritePackagedTask(string key, int state) { PackagedState = state; return true; }
     }
 
     [Fact]
@@ -350,6 +354,7 @@ public sealed class ToolSafetyTests : IDisposable
 
         Assert.Equal(5, fake.Approved.Count);
         Assert.Equal([(@"\Vendor\Updater", false)], fake.TaskChanges);
+        Assert.Equal(1, fake.PackagedState);
         Assert.All(StartupManager.ListEntries(fake).Where(e => e.Source != StartupSourceKind.LogonTask), e => Assert.False(e.Enabled));
         Assert.EndsWith(@"\StartupApproved\Run32", WindowsStartupSources.ApprovedSubKey(StartupSourceKind.MachineRun32));
         Assert.EndsWith(@"\StartupApproved\StartupFolder", WindowsStartupSources.ApprovedSubKey(StartupSourceKind.CommonFolder));

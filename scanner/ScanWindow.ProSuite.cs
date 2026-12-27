@@ -49,7 +49,7 @@ public partial class ScanWindow
         Brush ActiveBorder,
         Brush ActiveFg);
     private sealed record BrowserExtRowVm(string Browser, string Name, string Version, string RiskText, string RiskReason, BrowserExtensionEntry Raw);
-    private sealed record LeftoverRowVm(string Name, string Scope, string SizeText, string Path);
+    private sealed record LeftoverRowVm(string Name, string Scope, string SizeText, string Path, LeftoverItemEntry Item);
     private sealed record GamePingRowVm(string TargetName, string Host, string AvgMsText, string JitterMsText, string LossText);
     private sealed record SlowBootAppRowVm(string Name, string DegradationMsText, string TotalMsText);
 
@@ -142,10 +142,23 @@ public partial class ScanWindow
 
     private void OnGuardCaptureClick(object sender, RoutedEventArgs args)
     {
-        var snap = _guardService.CaptureBaseline();
-        GuardStatusText.Say(
-            $"Baz alındı: {snap.StartupEntries.Count} başlangıç öğesi, {snap.HostsLines.Count} HOSTS satırı.",
-            $"Baseline captured: {snap.StartupEntries.Count} startup entry(s), {snap.HostsLines.Count} HOSTS line(s).");
+        if (_guardService.LoadBaseline() is { } old && !ConfirmChange(
+                UiText.Pick(
+                    $"{old.CapturedAtUtc.ToLocalTime():g} tarihli kayıt yenisiyle değiştirilecek (eskisinin kopyası saklanır). Şu anki durumun güvenli olduğundan emin misiniz?",
+                    $"The record of {old.CapturedAtUtc.ToLocalTime():g} will be replaced (a copy is kept). Are you sure things are fine as they are now?"),
+                UiText.Pick("Yeni Kayıt", "New Record")))
+            return;
+        try
+        {
+            var snap = _guardService.CaptureBaseline();
+            GuardStatusText.Say(
+                $"Kaydedildi: {snap.StartupEntries.Count} başlangıç öğesi, {snap.HostsLines.Count} HOSTS satırı.",
+                $"Recorded: {snap.StartupEntries.Count} startup entry(s), {snap.HostsLines.Count} HOSTS line(s).");
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            GuardStatusText.Say($"Kaydedilemedi: {ex.Message}", $"Could not save: {ex.Message}");
+        }
         ShowToast(GuardStatusText.Text);
     }
 
@@ -154,18 +167,28 @@ public partial class ScanWindow
         var report = _guardService.CheckForChanges();
         if (!report.HasBaseline)
         {
-            GuardStatusText.Say("Henüz baz alınmadı. Önce 'Baz Al' butonuna tıklayın.", "No baseline captured yet. Click 'Capture Baseline' first.");
+            GuardStatusText.Say("Henüz bir kayıt yok. Önce 'Şu Anki Hâli Kaydet' düğmesine basın.", "Nothing is recorded yet. Press 'Remember How It Is Now' first.");
             return;
         }
         var rows = new List<GuardResultRowVm>();
         foreach (var s in report.NewStartupEntries)
-            rows.Add(new GuardResultRowVm("Startup", $"{s.Hive}\\{s.ValueName}", s.Command, s));
+            rows.Add(new GuardResultRowVm("Startup", $"{s.Hive}\\{s.ValueName.TrimStart('\\')}", s.Command, s));
         foreach (var h in report.AddedHostsLines)
             rows.Add(new GuardResultRowVm("HOSTS +", "hosts", h));
+        foreach (var h in report.RemovedHostsLines)
+            rows.Add(new GuardResultRowVm("HOSTS −", "hosts", h));
         GuardResultsGrid.ItemsSource = rows;
-        GuardStatusText.Say(
-            $"{report.NewStartupEntries.Count} yeni başlangıç öğesi, HOSTS değişti: {report.HostsModified}.",
-            $"{report.NewStartupEntries.Count} new startup item(s), HOSTS modified: {report.HostsModified}.");
+        var hosts = report.HostsUnreadable
+            ? UiText.Pick("HOSTS okunamadı.", "HOSTS could not be read.")
+            : report.HostsModified
+                ? UiText.Pick($"HOSTS: {report.AddedHostsLines.Count} satır eklenmiş, {report.RemovedHostsLines.Count} satır silinmiş.", $"HOSTS: {report.AddedHostsLines.Count} line(s) added, {report.RemovedHostsLines.Count} removed.")
+                : UiText.Pick("HOSTS değişmemiş.", "HOSTS is unchanged.");
+        var status = UiText.Pick($"{report.NewStartupEntries.Count} yeni başlangıç öğesi.", $"{report.NewStartupEntries.Count} new startup item(s).") + " " + hosts;
+        if (report.OldBaseline)
+            status += " " + UiText.Pick(
+                "Kayıt eski sürümden: yalnızca iki Run anahtarı karşılaştırıldı. Klasör ve görevler için 'Şu Anki Hâli Kaydet' düğmesine yeniden basın.",
+                "The record is from an older version: only two Run keys were compared. Remember the current state again to cover folders and tasks.");
+        GuardStatusText.Text = status;
     }
 
     private void OnGuardBlockSelectedClick(object sender, RoutedEventArgs args)
@@ -176,17 +199,39 @@ public partial class ScanWindow
             ShowToast(UiText.Pick("Engellenecek başlangıç satırı seçin.", "Select startup row(s) to block."));
             return;
         }
-        var ok = 0;
-        foreach (var row in selected)
-        {
-            if (_guardService.BlockStartupEntry(row.StartupItem!).Success) ok++;
-        }
-        ShowToast(UiText.Pick($"{ok}/{selected.Count} başlangıç öğesi engellendi.", $"Blocked {ok}/{selected.Count} startup item(s)."));
+        var list = string.Join(Environment.NewLine, selected.Select(r => $"{r.Target}: {r.Detail}"));
+        if (!ConfirmChange(
+                UiText.Pick(
+                    $"Bu öğeler açılışta çalışmayacak:\n\n{list}\n\nAçılış Programları sayfasından geri açabilirsiniz (RunOnce girdileri yedeklenip silinir). Devam edilsin mi?",
+                    $"These will no longer start with Windows:\n\n{list}\n\nYou can switch them on again on the Startup Apps page (RunOnce entries are saved and deleted). Continue?"),
+                UiText.Pick("Başlangıcı Engelle", "Block Startup")))
+            return;
+        var results = selected.Select(r => _guardService.BlockStartupEntry(r.StartupItem!)).ToList();
+        var message = string.Join("\n", results.Select(r => r.Message));
         OnGuardCheckClick(sender, args);
+        GuardStatusText.Text = message;
+        ShowToast(UiText.Pick($"{results.Count(r => r.Success)}/{selected.Count} başlangıç öğesi engellendi.", $"Blocked {results.Count(r => r.Success)}/{selected.Count} startup item(s)."));
     }
 
     private void OnGuardRestoreHostsClick(object sender, RoutedEventArgs args)
     {
+        if (_guardService.PreviewHostsRestore() is { } diff)
+        {
+            if (diff.Returns.Count == 0 && diff.Drops.Count == 0)
+            {
+                GuardStatusText.Say("HOSTS kayıtlı haliyle aynı; bir şey değişmedi.", "HOSTS already matches the saved copy; nothing changed.");
+                ShowToast(GuardStatusText.Text);
+                return;
+            }
+            var lines = string.Join(Environment.NewLine,
+                diff.Returns.Take(10).Select(l => "+ " + l).Concat(diff.Drops.Take(10).Select(l => "− " + l)));
+            if (!ConfirmChange(
+                    UiText.Pick(
+                        $"HOSTS kayıtlı haline döndürülecek: {diff.Returns.Count} satır geri gelecek, {diff.Drops.Count} satır gidecek.\n\n{lines}\n\nŞimdiki dosyanın kopyası saklanır. Devam edilsin mi?",
+                        $"HOSTS will go back to the saved copy: {diff.Returns.Count} line(s) return, {diff.Drops.Count} go.\n\n{lines}\n\nA copy of the current file is kept. Continue?"),
+                    UiText.Pick("HOSTS Geri Yükleme", "Restore HOSTS")))
+                return;
+        }
         var res = _guardService.RestoreHostsBackup();
         GuardStatusText.Text = res.Message;
         ShowToast(res.Message);
@@ -343,10 +388,19 @@ public partial class ScanWindow
     private async void OnLoadInstalledAppsClick(object sender, RoutedEventArgs args) => await RunUninstallerJobAsync(async () =>
     {
         UninstallerStatusText.Say("Yüklü uygulamalar okunuyor...", "Reading installed apps...");
-        var apps = await Task.Run(() => _uninstallerService.ListInstalledPrograms());
-        ShowInstalledApps(apps);
-        UninstallerStatusText.Say($"{apps.Count} uygulama listelendi.", $"Loaded {apps.Count} app(s).");
+        var apps = await ReloadInstalledAppsAsync();
+        var removed = apps.Count(a => a.Removed);
+        UninstallerStatusText.Say(
+            $"{apps.Count - removed} yüklü uygulama listelendi" + (removed > 0 ? $"; kaldırılmış {removed} uygulama listenin sonunda." : "."),
+            $"Loaded {apps.Count - removed} installed app(s)" + (removed > 0 ? $"; {removed} removed one(s) are at the end of the list." : "."));
     });
+
+    private async Task<IReadOnlyList<InstalledProgramEntry>> ReloadInstalledAppsAsync()
+    {
+        var apps = await Task.Run(() => _uninstallerService.ListInstalledAndRemoved());
+        ShowInstalledApps(apps);
+        return apps;
+    }
 
     private IReadOnlyList<InstalledProgramEntry> _installedApps = [];
 
@@ -372,8 +426,47 @@ public partial class ScanWindow
             ShowToast(UiText.Pick("Kaldırılacak uygulamayı seçin.", "Select an installed app first."));
             return;
         }
+        if (app.Removed)
+        {
+            ShowToast(UiText.Pick("Bu program zaten kaldırılmış. Artıklarını tarayabilirsiniz.", "This program is already removed. You can scan for its leftovers."));
+            return;
+        }
         var res = AppUninstallerAndLeftoverService.LaunchUninstaller(app);
         ShowToast(res.Message);
+        if (!res.Success) return;
+        UninstallerStatusText.Say(
+            $"'{app.DisplayName}' kaldırılınca artıkları kendiliğinden gösterilecek.",
+            $"When '{app.DisplayName}' has been removed, its leftovers will be shown here.");
+        _ = ShowLeftoversWhenRemovedAsync(app);
+    }
+
+    private CancellationTokenSource? _uninstallWatch;
+
+    private async Task ShowLeftoversWhenRemovedAsync(InstalledProgramEntry app)
+    {
+        _uninstallWatch?.Cancel();
+        var watch = _uninstallWatch = new CancellationTokenSource();
+        try
+        {
+            if (!await _uninstallerService.WaitUntilRemovedAsync(app, TimeSpan.FromSeconds(3), TimeSpan.FromMinutes(30), watch.Token))
+                return;
+            // The entry goes first; the uninstaller is still deleting files for a moment.
+            await Task.Delay(TimeSpan.FromSeconds(5), watch.Token);
+        }
+        catch (OperationCanceledException)
+        {
+            return;
+        }
+
+        await RunUninstallerJobAsync(async () =>
+        {
+            var apps = await ReloadInstalledAppsAsync();
+            var gone = apps.FirstOrDefault(a => a.Removed && RemovedProgramStore.SameProgram(a, app)) ?? app;
+            InstalledAppsSearchBox.Text = string.Empty;
+            InstalledAppsGrid.SelectedItem = gone;
+            await ShowLeftoversAsync(gone);
+            ShowToast(UninstallerStatusText.Text);
+        });
     }
 
     private InstalledProgramEntry? _leftoverApp;
@@ -385,6 +478,11 @@ public partial class ScanWindow
             ShowToast(UiText.Pick("Artıkları taranacak uygulamayı seçin.", "Select an app to scan leftovers."));
             return;
         }
+        await ShowLeftoversAsync(app);
+    });
+
+    private async Task ShowLeftoversAsync(InstalledProgramEntry app)
+    {
         _leftoverApp = null;
         LeftoversGrid.ItemsSource = null;
         UninstallerStatusText.Say("Artıklar taranıyor...", "Scanning for leftovers...");
@@ -395,36 +493,53 @@ public partial class ScanWindow
             ShowToast(message);
             return;
         }
-        var leftovers = await Task.Run(() => _uninstallerService.ScanProgramLeftovers(app.DisplayName, app.InstallLocation));
+        var leftovers = await Task.Run(() => _uninstallerService.ScanProgramLeftovers(app));
         _leftoverApp = app;
-        LeftoversGrid.ItemsSource = leftovers.Select(l => new LeftoverRowVm(l.Name, l.Scope, ShellHelpers.FormatBytes(l.SizeBytes), l.Path)).ToList();
-        UninstallerStatusText.Say($"{leftovers.Count} artık klasör bulundu.", $"Found {leftovers.Count} leftover folder(s).");
-    });
+        LeftoversGrid.ItemsSource = leftovers
+            .Select(l => new LeftoverRowVm(l.Name, l.Scope, l.SizeBytes > 0 ? ShellHelpers.FormatBytes(l.SizeBytes) : "—", l.Path, l))
+            .ToList();
+        if (leftovers.Count == 0)
+            UninstallerStatusText.Say(
+                $"'{app.DisplayName}' için artık bulunamadı. Programın adını taşımayan klasörler ve Belgeler'deki dosyalar aranmaz.",
+                $"No leftovers were found for '{app.DisplayName}'. Folders that do not carry its name, and files in Documents, are not searched.");
+        else
+            UninstallerStatusText.Say(
+                $"'{app.DisplayName}' için {leftovers.Count} artık bulundu. Silmek istediklerinizi seçin.",
+                $"Found {leftovers.Count} leftover(s) of '{app.DisplayName}'. Select the ones to remove.");
+    }
 
     private async void OnCleanAppLeftoversClick(object sender, RoutedEventArgs args) => await RunUninstallerJobAsync(async () =>
     {
-        var selected = LeftoversGrid.SelectedItems.OfType<LeftoverRowVm>().Select(l => l.Path).ToList();
+        var selected = LeftoversGrid.SelectedItems.OfType<LeftoverRowVm>().ToList();
         if (selected.Count == 0 || _leftoverApp is not { } app)
         {
             ShowToast(UiText.Pick("Temizlenecek artık öğe seçin.", "Select leftover item(s) to clean."));
             return;
         }
+        var described = selected
+            .Select(r => r.Item.Kind == LeftoverKind.Folder ? r.Path : $"{r.Scope}: {(r.Item.Data.Length > 0 ? r.Item.Data : r.Path)}")
+            .ToList();
         if (!ConfirmChange(
-                AppUninstallerAndLeftoverService.BuildCleanConfirmation(selected),
+                AppUninstallerAndLeftoverService.BuildCleanConfirmation(described),
                 UiText.Pick("Artık Temizleme Onayı", "Confirm Leftover Cleanup")))
             return;
 
-        UninstallerStatusText.Say("Artıklar taşınıyor...", "Moving leftovers...");
-        var res = await Task.Run(() => _uninstallerService.CleanLeftoversToRecycleBin(selected, app.DisplayName, app.InstallLocation));
+        UninstallerStatusText.Say("Artıklar kaldırılıyor...", "Removing leftovers...");
+        var res = await Task.Run(() => _uninstallerService.CleanLeftovers(selected.Select(r => r.Item).ToList(), app.DisplayName, app.InstallLocation));
         var summary = UiText.Pick(
-            $"{res.MovedCount} artık geri dönüşüme taşındı ({ShellHelpers.FormatBytes(res.FreedBytes)}).",
-            $"Moved {res.MovedCount} leftover(s) to Recycle Bin ({ShellHelpers.FormatBytes(res.FreedBytes)}).");
+            $"{res.MovedCount} artık kaldırıldı; {ShellHelpers.FormatBytes(res.FreedBytes)} Geri Dönüşüm Kutusu'nda (kutu boşaltılınca yer açılır).",
+            $"Removed {res.MovedCount} leftover(s); {ShellHelpers.FormatBytes(res.FreedBytes)} are in the Recycle Bin (space is freed when it is emptied).");
+        if (res.BackupFolder.Length > 0)
+            summary += "\n" + UiText.Pick($"Silinen girdilerin yedeği: {res.BackupFolder}", $"Copies of the deleted entries: {res.BackupFolder}");
         if (res.FailedCount > 0)
-            summary += " " + UiText.Pick($"{res.FailedCount} öğe taşınamadı: {res.Errors.FirstOrDefault()}", $"{res.FailedCount} item(s) were not moved: {res.Errors.FirstOrDefault()}");
+            summary += "\n" + UiText.Pick($"{res.FailedCount} öğe kaldırılamadı:", $"{res.FailedCount} item(s) were not removed:") +
+                       "\n" + string.Join("\n", res.Errors);
         if (LeftoversGrid.ItemsSource is IEnumerable<LeftoverRowVm> rows)
-            LeftoversGrid.ItemsSource = rows.Where(r => !res.MovedPaths.Contains(Path.GetFullPath(r.Path), StringComparer.OrdinalIgnoreCase)).ToList();
+            LeftoversGrid.ItemsSource = rows.Where(r => !res.MovedPaths.Contains(AppUninstallerAndLeftoverService.Identity(r.Item), StringComparer.OrdinalIgnoreCase)).ToList();
         UninstallerStatusText.Text = summary;
-        ShowToast(summary);
+        ShowToast(res.FailedCount > 0
+            ? UiText.Pick($"{res.MovedCount} artık kaldırıldı, {res.FailedCount} kaldırılamadı.", $"Removed {res.MovedCount}, {res.FailedCount} could not be removed.")
+            : UiText.Pick($"{res.MovedCount} artık kaldırıldı.", $"Removed {res.MovedCount} leftover(s)."));
     });
 
     private void OnUnlockBrowseClick(object sender, RoutedEventArgs args)
@@ -452,9 +567,12 @@ public partial class ScanWindow
             return;
         }
 
-        var locks = await Task.Run(() => _unlockerWingetService.FindLockingProcesses(path));
-        LockingProcessesGrid.ItemsSource = locks;
-        if (locks.Count == 0) ShowToast(UiText.Pick("Bu dosyayı kilitleyen bir program bulunamadı.", "No program was found locking this file."));
+        var found = await Task.Run(() => _unlockerWingetService.FindLocks(path));
+        LockingProcessesGrid.ItemsSource = found.Processes;
+        var message = found.Problem ?? (found.Processes.Count == 0
+            ? UiText.Pick("Bunu kilitleyen bir program bulunamadı.", "No program was found locking it.")
+            : UiText.Pick($"{found.Processes.Count} program kilitliyor.", $"{found.Processes.Count} program(s) are locking it."));
+        ShowToast(found.Note is null ? message : message + " " + found.Note);
     }
 
     private void OnTerminateLockClick(object sender, RoutedEventArgs args)
@@ -464,6 +582,12 @@ public partial class ScanWindow
             ShowToast(UiText.Pick("Sonlandırılacak işlemi seçin.", "Select a locking process."));
             return;
         }
+        if (!proc.IsProtectedSystemProcess && !ConfirmChange(
+                UiText.Pick(
+                    $"'{proc.ProcessName}' (PID {proc.Pid}) zorla kapatılacak. Kaydedilmemiş çalışmalar kaybolur. Devam edilsin mi?",
+                    $"'{proc.ProcessName}' (PID {proc.Pid}) will be forced to close. Unsaved work is lost. Continue?"),
+                UiText.Pick("İşlemi Kapat", "End Process")))
+            return;
         var res = _unlockerWingetService.TerminateLockingProcess(proc.Pid);
         ShowToast(res.Message);
         if (res.Success) OnFindLocksClick(sender, args);
@@ -489,8 +613,13 @@ public partial class ScanWindow
             DriverUpdatesGrid.ItemsSource = list;
             var outdated = list.Count(d => d.IsOutdated);
             DriverUpdatesStatusText.Say(
-                $"{list.Count} sürücü incelendi · {outdated} eski (>180 gün).",
-                $"Scanned {list.Count} driver(s) · {outdated} outdated (>180 days).");
+                $"{list.Count} sürücü incelendi · {outdated} tanesi 6 aydan eski. Daha yeni bir sürüm olup olmadığı denetlenmez.",
+                $"Scanned {list.Count} driver(s) · {outdated} are older than 6 months. Whether a newer version exists is not checked.");
+        }
+        catch (Exception ex) when (ex is System.Management.ManagementException or System.Runtime.InteropServices.COMException or UnauthorizedAccessException)
+        {
+            DriverUpdatesGrid.ItemsSource = null;
+            DriverUpdatesStatusText.Say($"Sürücüler okunamadı: {ex.Message}", $"The drivers could not be read: {ex.Message}");
         }
         finally
         {
@@ -558,7 +687,7 @@ public partial class ScanWindow
         HubWingetStatusText.Say("Winget güncellemeleri denetleniyor...", "Checking Winget updates...");
         try
         {
-            var (list, problem) = await _unlockerWingetService.CheckOutdatedAppsAsync();
+            var (list, problem, unread) = await _unlockerWingetService.CheckOutdatedAppsAsync();
             WingetUpgradesGrid.ItemsSource = list;
             HubWingetUpgradesGrid.ItemsSource = list;
             var status = problem is not null
@@ -566,6 +695,8 @@ public partial class ScanWindow
                 : list.Count == 0
                     ? UiText.Pick("Tüm uygulamalar güncel.", "All apps are up to date.")
                     : UiText.Pick($"{list.Count} güncellenebilir uygulama bulundu.", $"Found {list.Count} outdated app(s).");
+            if (problem is null && unread > 0)
+                status += " " + UiText.Pick("winget'in listesinin bir bölümü okunamadı; hepsi burada olmayabilir.", "Part of winget's list could not be read; there may be more.");
             HubWingetStatusText.Text = summaryBefore is null ? status : summaryBefore + "\n" + status;
             if (problem is not null) ShowToast(status);
         }

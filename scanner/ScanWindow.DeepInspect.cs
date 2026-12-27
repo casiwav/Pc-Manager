@@ -495,7 +495,9 @@ public partial class ScanWindow
         BtnSelectAllOrphans.Content = UiText.Pick("Tümünü Seç", "Select All");
         var total = candidates.Sum(c => c.SizeBytes);
         OrphanSummaryText.Text = _orphanItems.Count == 0
-            ? UiText.Pick("Artık klasör bulunamadı.", "No leftover folders were found.")
+            ? UiText.Pick(
+                "AppData ve ProgramData içinde artık klasör bulunamadı. Program Files, LocalLow ve kayıt defteri burada taranmaz; bir programın hepsini Program Kaldır sayfasında görebilirsiniz.",
+                "No leftover folders were found in AppData and ProgramData. Program Files, LocalLow and the registry are not searched here; the Uninstall page shows everything a removed program left.")
             : UiText.Pick(
             $"{_orphanItems.Count} artık klasör bulundu ({ShellHelpers.FormatBytes(total)}). Silme işlemi Geri Dönüşüm Kutusu'na taşır.",
             $"Found {_orphanItems.Count} leftover folder(s) ({ShellHelpers.FormatBytes(total)}). Deletion moves safely to Recycle Bin.");
@@ -538,19 +540,22 @@ public partial class ScanWindow
         if (confirm != MessageBoxResult.Yes) return;
 
         var moved = 0;
-        var failed = 0;
+        var failures = new List<string>();
         await Task.Run(() =>
         {
             foreach (var item in targets)
             {
                 var res = _orphanScanner.SafeDeleteOrphan(item.Path);
-                if (res.Success) moved++; else failed++;
+                if (res.Success) moved++; else failures.Add($"{item.FolderName}: {res.Message}");
             }
         });
 
+        var failed = failures.Count;
         ShowToast(UiText.Pick(
-            $"{moved} klasör Geri Dönüşüm Kutusu'na taşındı" + (failed > 0 ? $" ({failed} atlandı)." : "."),
-            $"Moved {moved} folder(s) to Recycle Bin" + (failed > 0 ? $" ({failed} skipped)." : ".")));
+            $"{moved} klasör Geri Dönüşüm Kutusu'na taşındı" + (failed > 0 ? $" ({failed} taşınamadı)." : "."),
+            $"Moved {moved} folder(s) to Recycle Bin" + (failed > 0 ? $" ({failed} not moved)." : ".")));
+        if (failed > 0)
+            MessageBox.Show(this, string.Join("\n", failures), "Fosheptic", MessageBoxButton.OK, MessageBoxImage.Warning);
         OnScanOrphansClick(this, args);
     }
 

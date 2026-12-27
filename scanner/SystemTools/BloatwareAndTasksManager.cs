@@ -104,6 +104,18 @@ internal sealed class BloatwareAndTasksManager
         "Windows.immersivecontrolpanel"
     };
 
+    /// <summary>
+    /// Ordinary Store apps whose names start like Windows components. NonRemovable, framework and system-signed
+    /// packages stay protected whatever their name is.
+    /// </summary>
+    private static readonly HashSet<string> RemovableDespiteName = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "Microsoft.Windows.Photos",
+        "Microsoft.Windows.DevHome",
+        "MicrosoftWindows.Client.WebExperience",
+        "MicrosoftWindows.CrossDevice"
+    };
+
     private static readonly string[] ProtectedPrefixes =
     [
         "Windows.",
@@ -147,7 +159,10 @@ internal sealed class BloatwareAndTasksManager
         @"Software\Classes\*\shellex\ContextMenuHandlers",
         @"Software\Classes\Directory\shellex\ContextMenuHandlers",
         @"Software\Classes\Directory\Background\shellex\ContextMenuHandlers",
-        @"Software\Classes\Folder\shellex\ContextMenuHandlers"
+        @"Software\Classes\Folder\shellex\ContextMenuHandlers",
+        @"Software\Classes\Drive\shellex\ContextMenuHandlers",
+        @"Software\Classes\AllFilesystemObjects\shellex\ContextMenuHandlers",
+        @"Software\Classes\lnkfile\shellex\ContextMenuHandlers"
     ];
 
     private const string ShellExtensionsBlockedSubKey =
@@ -184,7 +199,8 @@ internal sealed class BloatwareAndTasksManager
             return true;
         }
 
-        if (string.Equals(signatureKind?.Trim(), "System", StringComparison.OrdinalIgnoreCase))
+        // Windows PowerShell writes the enum as its number: 4 is System.
+        if (signatureKind?.Trim() is "4" || string.Equals(signatureKind?.Trim(), "System", StringComparison.OrdinalIgnoreCase))
         {
             reason = UiText.Pick("Korumalı: sistem imzalı paket kaldırılamaz.", "ProtectedSystem guard: System-signed package cannot be removed.");
             return true;
@@ -226,7 +242,7 @@ internal sealed class BloatwareAndTasksManager
             return true;
         }
 
-        foreach (var prefix in ProtectedPrefixes)
+        foreach (var prefix in RemovableDespiteName.Contains(shortName) ? [] : ProtectedPrefixes)
         {
             if (shortName.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
             {
@@ -256,11 +272,11 @@ internal sealed class BloatwareAndTasksManager
             return [];
 
         const string script =
-            "Get-AppxPackage | Select-Object Name,PackageFullName,Publisher,Version,IsFramework,NonRemovable,SignatureKind | ConvertTo-Json -Compress";
+            "Get-AppxPackage | Select-Object Name,PackageFullName,Publisher,Version,IsFramework,NonRemovable,@{N='SignatureKind';E={$_.SignatureKind.ToString()}} | ConvertTo-Json -Compress";
 
-        var (exitCode, stdout, _) = await RunPowerShellAsync(script, cancellationToken).ConfigureAwait(false);
+        var (exitCode, stdout, stderr) = await RunPowerShellAsync(script, cancellationToken).ConfigureAwait(false);
         if (exitCode != 0 || string.IsNullOrWhiteSpace(stdout))
-            return [];
+            throw ListFailed(exitCode, stderr);
 
         return ParseAppxJson(stdout);
     }
@@ -374,7 +390,9 @@ internal sealed class BloatwareAndTasksManager
             "Get-ScheduledTask | Select-Object TaskName,TaskPath,@{N='State';E={$_.State.ToString()}},Author,@{N='ActionCommand';E={@($_.Actions)[0].Execute}} | ConvertTo-Json -Compress";
 
         // One task that cannot be read makes PowerShell end with an error code; the others are still there.
-        var (_, stdout, _) = await RunPowerShellAsync(script, cancellationToken).ConfigureAwait(false);
+        var (exitCode, stdout, stderr) = await RunPowerShellAsync(script, cancellationToken).ConfigureAwait(false);
+        if (string.IsNullOrWhiteSpace(stdout))
+            throw ListFailed(exitCode, stderr);
         var all = ParseScheduledTasksJson(stdout);
         if (includeMicrosoftSystemTasks)
             return all;
@@ -383,6 +401,9 @@ internal sealed class BloatwareAndTasksManager
             .Where(t => !t.TaskPath.StartsWith(@"\Microsoft\Windows\", StringComparison.OrdinalIgnoreCase))
             .ToList();
     }
+
+    private static InvalidOperationException ListFailed(int exitCode, string stderr) => new(UiText.Pick(
+        $"Liste alınamadı (PowerShell {exitCode}). {stderr.Trim()}", $"The list could not be read (PowerShell {exitCode}). {stderr.Trim()}"));
 
     internal static IReadOnlyList<ScheduledTaskEntry> ParseScheduledTasksJson(string json)
     {
@@ -454,8 +475,14 @@ internal sealed class BloatwareAndTasksManager
         if (!OperatingSystem.IsWindows())
             return new ManagerActionResult(false, "Scheduled tasks are supported on Windows only.");
 
-        // Record original state to JSON backup before changing.
+        // Record original state to JSON backup before changing; a change that fails leaves nothing to undo.
+        var recorded = LoadBackup().Tasks.Any(t => t.FullName.Equals(task.FullName, StringComparison.OrdinalIgnoreCase));
         RecordTaskBackup(task.FullName, task.IsEnabled);
+        ManagerActionResult Failed(string message)
+        {
+            if (!recorded) ForgetTaskBackup(task.FullName, !task.IsEnabled);
+            return new ManagerActionResult(false, message, _backupFilePath);
+        }
 
         var sys32 = Environment.GetFolderPath(Environment.SpecialFolder.System);
         var schtasks = Path.Combine(string.IsNullOrWhiteSpace(sys32) ? @"C:\Windows\System32" : sys32, "schtasks.exe");
@@ -480,7 +507,7 @@ internal sealed class BloatwareAndTasksManager
         {
             using var proc = Process.Start(psi);
             if (proc is null)
-                return new ManagerActionResult(false, UiText.Pick("schtasks.exe başlatılamadı.", "Unable to launch schtasks.exe."), _backupFilePath);
+                return Failed(UiText.Pick("schtasks.exe başlatılamadı.", "Unable to launch schtasks.exe."));
 
             var stderr = await proc.StandardError.ReadToEndAsync(cancellationToken).ConfigureAwait(false);
             await proc.WaitForExitAsync(cancellationToken).ConfigureAwait(false);
@@ -493,16 +520,13 @@ internal sealed class BloatwareAndTasksManager
                     : UiText.Pick($"Zamanlanmış görev kapatıldı: {task.FullName}", $"Scheduled task turned off: {task.FullName}"), _backupFilePath);
             }
 
-            return new ManagerActionResult(
-                false,
-                string.IsNullOrWhiteSpace(stderr)
-                    ? UiText.Pick($"Görev değiştirilemedi (kod {proc.ExitCode}).", $"schtasks.exe exited with code {proc.ExitCode}.")
-                    : stderr.Trim(),
-                _backupFilePath);
+            return Failed(string.IsNullOrWhiteSpace(stderr)
+                ? UiText.Pick($"Görev değiştirilemedi (kod {proc.ExitCode}).", $"schtasks.exe exited with code {proc.ExitCode}.")
+                : stderr.Trim());
         }
         catch (Exception ex)
         {
-            return new ManagerActionResult(false, UiText.Pick($"Zamanlanmış görev değiştirilemedi: {ex.Message}", $"Failed to update scheduled task: {ex.Message}"), _backupFilePath);
+            return Failed(UiText.Pick($"Zamanlanmış görev değiştirilemedi: {ex.Message}", $"Failed to update scheduled task: {ex.Message}"));
         }
     }
 
@@ -646,6 +670,17 @@ internal sealed class BloatwareAndTasksManager
         {
             return new ManagerActionResult(false, UiText.Pick($"Sağ tık öğesi değiştirilemedi ('{entry.Name}'): {ex.Message}", $"Failed to update shell extension '{entry.Name}': {ex.Message}"), _backupFilePath);
         }
+    }
+
+    /// <summary>
+    /// Explorer reads the blocked list when it starts. Closes the desktop's Explorer of this user and brings it back.
+    /// </summary>
+    /// <returns>False when it did not come back.</returns>
+    internal static bool RestartExplorer()
+    {
+        using var shell = new ExplorerShell();
+        shell.Stop();
+        return shell.Start();
     }
 
     internal TasksAndContextBackup LoadBackup()

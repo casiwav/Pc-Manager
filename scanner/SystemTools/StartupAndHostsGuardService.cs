@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.IO;
 using System.Text.Json;
 using Microsoft.Win32;
@@ -15,14 +16,17 @@ internal sealed record GuardBaselineSnapshot(
     DateTimeOffset CapturedAtUtc,
     IReadOnlyList<StartupGuardItem> StartupEntries,
     IReadOnlyList<string> HostsLines,
-    string RawHostsContent);
+    string RawHostsContent,
+    int Coverage = 0);
 
 internal sealed record GuardChangeReport(
     bool HasBaseline,
     IReadOnlyList<StartupGuardItem> NewStartupEntries,
     bool HostsModified,
     IReadOnlyList<string> AddedHostsLines,
-    IReadOnlyList<string> RemovedHostsLines);
+    IReadOnlyList<string> RemovedHostsLines,
+    bool OldBaseline = false,
+    bool HostsUnreadable = false);
 
 internal sealed record GuardActionResult(
     bool Success,
@@ -100,6 +104,20 @@ internal sealed class StartupAndHostsGuardService
 {
     internal const string RunSubKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
     internal const string HklmRunSubKey = @"SOFTWARE\Microsoft\Windows\CurrentVersion\Run";
+    internal const string Run32SubKey = @"SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Run";
+
+    /// <summary>A baseline with a smaller number looked at HKCU and HKLM Run only.</summary>
+    private const int Coverage = 2;
+
+    private static readonly (bool Machine, string Hive, string SubKey)[] RunKeys =
+    [
+        (false, "HKCU", RunSubKey),
+        (true, "HKLM", HklmRunSubKey),
+        (true, "HKLM", Run32SubKey),
+        (false, "HKCU", RunSubKey + "Once"),
+        (true, "HKLM", HklmRunSubKey + "Once"),
+        (true, "HKLM", Run32SubKey + "Once")
+    ];
 
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web)
     {
@@ -107,6 +125,7 @@ internal sealed class StartupAndHostsGuardService
     };
 
     private readonly IGuardRegistryStore _registry;
+    private readonly IStartupSources? _startup;
     private readonly string _baselinePath;
     private readonly string _hostsPath;
     private readonly string _hostsBackupPath;
@@ -115,9 +134,11 @@ internal sealed class StartupAndHostsGuardService
         IGuardRegistryStore? registryStore = null,
         string? baselinePath = null,
         string? hostsPath = null,
-        string? hostsBackupPath = null)
+        string? hostsBackupPath = null,
+        IStartupSources? startupSources = null)
     {
         _registry = registryStore ?? WindowsGuardRegistryStore.Instance;
+        _startup = startupSources ?? (registryStore is null && OperatingSystem.IsWindows() ? new WindowsStartupSources() : null);
 
         var foshepticAppData = Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
@@ -140,30 +161,35 @@ internal sealed class StartupAndHostsGuardService
             : Path.GetFullPath(hostsBackupPath);
     }
 
+    /// <summary>The earlier baseline and HOSTS copy are kept under a dated name.</summary>
     internal GuardBaselineSnapshot CaptureBaseline()
     {
         var entries = ReadCurrentStartupEntries();
-        var rawHosts = ReadRawHosts();
+        // Saved as empty, a file that could not be read would later be "restored" as empty.
+        var rawHosts = ReadRawHosts() ?? throw new IOException(UiText.Pick("HOSTS dosyası okunamadı.", "The HOSTS file could not be read."));
         var hostsLines = ParseNonCommentHostsLines(rawHosts);
 
         var snapshot = new GuardBaselineSnapshot(
             CapturedAtUtc: DateTimeOffset.UtcNow,
             StartupEntries: entries,
             HostsLines: hostsLines,
-            RawHostsContent: rawHosts);
+            RawHostsContent: rawHosts,
+            Coverage: Coverage);
 
-        var baselineDir = Path.GetDirectoryName(_baselinePath);
-        if (!string.IsNullOrEmpty(baselineDir))
-            Directory.CreateDirectory(baselineDir);
+        var stamp = Stamp();
+        foreach (var path in new[] { _baselinePath, _hostsBackupPath })
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            if (File.Exists(path))
+                File.Copy(path, $"{path}.{stamp}.bak", overwrite: true);
+        }
         File.WriteAllText(_baselinePath, JsonSerializer.Serialize(snapshot, JsonOptions));
-
-        var backupDir = Path.GetDirectoryName(_hostsBackupPath);
-        if (!string.IsNullOrEmpty(backupDir))
-            Directory.CreateDirectory(backupDir);
         File.WriteAllText(_hostsBackupPath, rawHosts);
 
         return snapshot;
     }
+
+    private static string Stamp() => DateTime.Now.ToString("yyyyMMdd-HHmmss-fff", CultureInfo.InvariantCulture);
 
     internal GuardBaselineSnapshot? LoadBaseline()
     {
@@ -187,7 +213,9 @@ internal sealed class StartupAndHostsGuardService
         if (baseline is null)
             return new GuardChangeReport(false, [], false, [], []);
 
-        var currentEntries = ReadCurrentStartupEntries();
+        var oldBaseline = baseline.Coverage < Coverage;
+        var currentEntries = ReadCurrentStartupEntries()
+            .Where(e => !oldBaseline || e.SubKeyPath == RunSubKey || e.SubKeyPath == HklmRunSubKey);
         var baselineSet = new HashSet<string>(
             baseline.StartupEntries.Select(BuildEntryKey),
             StringComparer.OrdinalIgnoreCase);
@@ -196,55 +224,91 @@ internal sealed class StartupAndHostsGuardService
             .Where(e => !baselineSet.Contains(BuildEntryKey(e)))
             .ToList();
 
-        var currentHostsLines = ParseNonCommentHostsLines(ReadRawHosts());
-        var baselineHostsSet = new HashSet<string>(baseline.HostsLines, StringComparer.OrdinalIgnoreCase);
-        var currentHostsSet = new HashSet<string>(currentHostsLines, StringComparer.OrdinalIgnoreCase);
+        if (ReadRawHosts() is not { } rawHosts)
+            return new GuardChangeReport(true, newEntries, false, [], [], oldBaseline, HostsUnreadable: true);
 
-        var addedHosts = currentHostsLines
-            .Where(l => !baselineHostsSet.Contains(l))
-            .Distinct(StringComparer.OrdinalIgnoreCase)
-            .ToList();
-
-        var removedHosts = baseline.HostsLines
-            .Where(l => !currentHostsSet.Contains(l))
-            .Distinct(StringComparer.OrdinalIgnoreCase)
-            .ToList();
-
+        var (addedHosts, removedHosts) = Compare(baseline.HostsLines, ParseNonCommentHostsLines(rawHosts));
         var hostsModified = addedHosts.Count > 0 || removedHosts.Count > 0;
-        return new GuardChangeReport(true, newEntries, hostsModified, addedHosts, removedHosts);
+        return new GuardChangeReport(true, newEntries, hostsModified, addedHosts, removedHosts, oldBaseline);
     }
 
+    private static (List<string> Added, List<string> Removed) Compare(IReadOnlyList<string> before, IReadOnlyList<string> now) =>
+        (now.Except(before, StringComparer.OrdinalIgnoreCase).ToList(), before.Except(now, StringComparer.OrdinalIgnoreCase).ToList());
+
+    /// <summary>
+    /// Switches the entry off the way Task Manager does, so it can be switched back on and stays off when the program
+    /// writes it again. RunOnce entries cannot be switched off; they are saved to a file and deleted.
+    /// </summary>
     internal GuardActionResult BlockStartupEntry(StartupGuardItem item)
     {
         ArgumentNullException.ThrowIfNull(item);
+
+        if (_startup is not null && !item.SubKeyPath.EndsWith("Once", StringComparison.OrdinalIgnoreCase))
+        {
+            var done = item.Hive switch
+            {
+                "Task" => _startup.SetTaskEnabled(item.ValueName, false),
+                "App" => _startup.WritePackagedTask(item.ValueName, 1),
+                _ => _startup.WriteApproved(SourceOf(item), item.ValueName, StartupManager.BuildStartupApprovedBytes(false))
+            };
+            return done
+                ? new GuardActionResult(true, UiText.Pick(
+                    $"'{item.ValueName}' kapatıldı; Açılış Programları sayfasından geri açabilirsiniz.",
+                    $"'{item.ValueName}' was switched off; you can switch it on again on the Startup Apps page."))
+                : new GuardActionResult(false, UiText.Pick($"'{item.ValueName}' kapatılamadı.", $"'{item.ValueName}' could not be switched off."));
+        }
 
         var isHklm = item.Hive.Equals("HKLM", StringComparison.OrdinalIgnoreCase);
         var subKey = string.IsNullOrWhiteSpace(item.SubKeyPath)
             ? (isHklm ? HklmRunSubKey : RunSubKey)
             : item.SubKeyPath;
+        var saved = Path.Combine(Path.GetDirectoryName(_baselinePath)!, "startup-removed.txt");
+        try
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(saved)!);
+            File.AppendAllText(saved, $"{Stamp()}\t{item.Hive}\\{subKey}\t{item.ValueName}\t{item.Command}{Environment.NewLine}");
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return new GuardActionResult(false, UiText.Pick($"'{item.ValueName}' yedeklenemediği için silinmedi: {ex.Message}", $"'{item.ValueName}' was not removed because it could not be backed up: {ex.Message}"));
+        }
 
         if (!_registry.TryDeleteValue(isHklm, subKey, item.ValueName, out var err))
         {
             return new GuardActionResult(false, UiText.Pick($"'{item.ValueName}' başlangıç kaydı silinemedi: {err}", $"Failed to remove startup entry '{item.ValueName}': {err}"));
         }
 
-        return new GuardActionResult(true, UiText.Pick($"'{item.ValueName}' başlangıç kaydı silindi ({item.Hive}).", $"Removed unauthorized startup entry '{item.ValueName}' from {item.Hive}."));
+        return new GuardActionResult(true, UiText.Pick($"'{item.ValueName}' başlangıç kaydı silindi; kopyası: {saved}", $"Removed startup entry '{item.ValueName}'; a copy is in {saved}"));
     }
+
+    private static StartupSourceKind SourceOf(StartupGuardItem item) => item.Hive switch
+    {
+        "Folder" => Enum.Parse<StartupSourceKind>(item.SubKeyPath),
+        "HKLM" => item.SubKeyPath == Run32SubKey ? StartupSourceKind.MachineRun32 : StartupSourceKind.MachineRun,
+        _ => StartupSourceKind.UserRun
+    };
+
+    /// <summary>What restoring the saved copy would bring back and what it would drop; null without a copy.</summary>
+    internal (IReadOnlyList<string> Returns, IReadOnlyList<string> Drops)? PreviewHostsRestore()
+    {
+        if (BackupContent() is not { } backup)
+            return null;
+        var (added, removed) = Compare(ParseNonCommentHostsLines(backup), ParseNonCommentHostsLines(ReadRawHosts()));
+        return (removed, added);
+    }
+
+    private string? BackupContent() =>
+        File.Exists(_hostsBackupPath) ? File.ReadAllText(_hostsBackupPath) : LoadBaseline()?.RawHostsContent;
 
     internal GuardActionResult RestoreHostsBackup()
     {
-        string? backupContent = null;
-        if (File.Exists(_hostsBackupPath))
-        {
-            backupContent = File.ReadAllText(_hostsBackupPath);
-        }
-        else
-        {
-            backupContent = LoadBaseline()?.RawHostsContent;
-        }
-
+        var backupContent = BackupContent();
         if (backupContent is null)
             return new GuardActionResult(false, UiText.Pick("HOSTS yedeği yok.", "No hosts baseline backup was found."));
+
+        var current = ReadRawHosts();
+        if (string.IsNullOrWhiteSpace(backupContent) && !string.IsNullOrWhiteSpace(current))
+            return new GuardActionResult(false, UiText.Pick("Kayıtlı HOSTS kopyası boş; dosyanız değiştirilmedi.", "The saved HOSTS copy is empty; your file was left as it is."));
 
         try
         {
@@ -252,10 +316,20 @@ internal sealed class StartupAndHostsGuardService
             if (!string.IsNullOrEmpty(dir))
                 Directory.CreateDirectory(dir);
 
+            var saved = string.Empty;
+            if (File.Exists(_hostsPath))
+            {
+                saved = Path.Combine(Path.GetDirectoryName(_hostsBackupPath)!, $"hosts-guard-before-restore-{Stamp()}.txt");
+                Directory.CreateDirectory(Path.GetDirectoryName(saved)!);
+                File.Copy(_hostsPath, saved);
+            }
+
             File.WriteAllText(_hostsPath, backupContent);
-            return new GuardActionResult(true, UiText.Pick("HOSTS dosyası yedekten geri yüklendi.", "Restored hosts file from guard backup."));
+            return new GuardActionResult(true, saved.Length == 0
+                ? UiText.Pick("HOSTS dosyası yedekten geri yüklendi.", "Restored hosts file from guard backup.")
+                : UiText.Pick($"HOSTS dosyası yedekten geri yüklendi. Önceki hali: {saved}", $"Restored hosts file from guard backup. The previous one is in {saved}"));
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             return new GuardActionResult(false, UiText.Pick($"HOSTS dosyası geri yüklenemedi: {ex.Message}", $"Failed to restore hosts file: {ex.Message}"));
         }
@@ -284,28 +358,53 @@ internal sealed class StartupAndHostsGuardService
         return result;
     }
 
+    /// <summary>Everything that starts with Windows and is switched on.</summary>
     private IReadOnlyList<StartupGuardItem> ReadCurrentStartupEntries()
     {
         var items = new List<StartupGuardItem>();
 
-        foreach (var (name, cmd) in _registry.ReadRunValues(false, RunSubKey))
-            items.Add(new StartupGuardItem("HKCU", RunSubKey, name, cmd));
+        foreach (var (machine, hive, subKey) in RunKeys)
+        {
+            foreach (var (name, cmd) in _registry.ReadRunValues(machine, subKey))
+            {
+                var item = new StartupGuardItem(hive, subKey, name, cmd);
+                if (_startup is null || subKey.EndsWith("Once", StringComparison.Ordinal) || IsOn(SourceOf(item), name))
+                    items.Add(item);
+            }
+        }
 
-        foreach (var (name, cmd) in _registry.ReadRunValues(true, HklmRunSubKey))
-            items.Add(new StartupGuardItem("HKLM", HklmRunSubKey, name, cmd));
+        if (_startup is null) return items;
+
+        foreach (var source in new[] { StartupSourceKind.UserFolder, StartupSourceKind.CommonFolder })
+        {
+            items.AddRange(_startup.ReadFolderItems(source)
+                .Where(i => IsOn(source, i.Name))
+                .Select(i => new StartupGuardItem("Folder", source.ToString(), i.Name, i.Target)));
+        }
+
+        items.AddRange(_startup.ReadLogonTasks()
+            .Where(t => t.Enabled)
+            .Select(t => new StartupGuardItem("Task", string.Empty, t.FullName, $"{t.Command} {t.Arguments}".Trim())));
+        items.AddRange(_startup.ReadPackagedTasks()
+            .Where(t => StartupManager.IsPackagedTaskOn(t.State))
+            .Select(t => new StartupGuardItem("App", string.Empty, t.Key, StartupManager.PackagedName(t.Key))));
 
         return items;
     }
 
-    private string ReadRawHosts()
+    private bool IsOn(StartupSourceKind source, string name) =>
+        StartupManager.ParseStartupApprovedEnabled(_startup!.ReadApproved(source, name));
+
+    /// <summary>Null when the file is there but cannot be read.</summary>
+    private string? ReadRawHosts()
     {
         try
         {
             return File.Exists(_hostsPath) ? File.ReadAllText(_hostsPath) : string.Empty;
         }
-        catch
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            return string.Empty;
+            return null;
         }
     }
 

@@ -13,7 +13,8 @@ internal enum StartupSourceKind
     MachineRun32,
     UserFolder,
     CommonFolder,
-    LogonTask
+    LogonTask,
+    PackagedTask
 }
 
 internal sealed record StartupEntry(
@@ -38,6 +39,10 @@ internal interface IStartupSources
     byte[]? ReadApproved(StartupSourceKind source, string name);
     bool WriteApproved(StartupSourceKind source, string name, byte[] value);
     bool SetTaskEnabled(string fullName, bool enabled);
+
+    /// <summary>Startup tasks of Store and MSIX apps; the key is "package family\task id".</summary>
+    IReadOnlyList<(string Key, int State)> ReadPackagedTasks();
+    bool WritePackagedTask(string key, int state);
 }
 
 internal static class StartupManager
@@ -74,6 +79,9 @@ internal static class StartupManager
             list.Add(Create(StartupSourceKind.LogonTask, task.FullName.TrimStart('\\'), command, exe, task.FullName, task.Enabled));
         }
 
+        foreach (var (key, state) in sources.ReadPackagedTasks())
+            list.Add(Create(StartupSourceKind.PackagedTask, PackagedName(key), key, string.Empty, key, IsPackagedTaskOn(state)));
+
         return list.OrderBy(e => e.Source).ThenBy(e => e.Name, StringComparer.OrdinalIgnoreCase).ToList();
     }
 
@@ -84,9 +92,22 @@ internal static class StartupManager
         if (sources is null && !OperatingSystem.IsWindows()) return false;
         sources ??= new WindowsStartupSources();
 
-        return entry.Source == StartupSourceKind.LogonTask
-            ? sources.SetTaskEnabled(entry.RegistrySubKey, enabled)
-            : sources.WriteApproved(entry.Source, entry.Name, BuildStartupApprovedBytes(enabled));
+        return entry.Source switch
+        {
+            StartupSourceKind.LogonTask => sources.SetTaskEnabled(entry.RegistrySubKey, enabled),
+            StartupSourceKind.PackagedTask => sources.WritePackagedTask(entry.RegistrySubKey, enabled ? 2 : 1),
+            _ => sources.WriteApproved(entry.Source, entry.Name, BuildStartupApprovedBytes(enabled))
+        };
+    }
+
+    /// <summary>StartupTaskState: 0 disabled, 1 disabled by the user, 2 enabled, 3 and 4 set by policy (off, on).</summary>
+    internal static bool IsPackagedTaskOn(int state) => state is 2 or 4;
+
+    /// <summary>"Claude_pzs8sxrjxfjjc\ClaudeStartup" → "Claude (ClaudeStartup)".</summary>
+    internal static string PackagedName(string key)
+    {
+        var parts = key.Split('\\', 2);
+        return $"{parts[0].Split('_')[0].Split('.')[^1]} ({parts[^1]})";
     }
 
     internal static bool ParseStartupApprovedEnabled(byte[]? bytes)
@@ -131,6 +152,7 @@ internal static class StartupManager
         {
             StartupSourceKind.MachineRun or StartupSourceKind.MachineRun32 or StartupSourceKind.CommonFolder => "HKLM",
             StartupSourceKind.LogonTask => "TASK",
+            StartupSourceKind.PackagedTask => "APP",
             _ => "HKCU"
         };
         var signature = File.Exists(exe) ? FileTrust.Check(exe) : "unavailable";
@@ -280,6 +302,47 @@ internal sealed class WindowsStartupSources(
             return process is not null && process.WaitForExit(15000) && process.ExitCode == 0;
         }
         catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or IOException)
+        {
+            return false;
+        }
+    }
+
+    private const string PackagedData = @"Software\Classes\Local Settings\Software\Microsoft\Windows\CurrentVersion\AppModel\SystemAppData";
+
+    public IReadOnlyList<(string Key, int State)> ReadPackagedTasks()
+    {
+        var list = new List<(string, int)>();
+        try
+        {
+            using var root = Registry.CurrentUser.OpenSubKey(PackagedData);
+            foreach (var package in root?.GetSubKeyNames() ?? [])
+            {
+                using var packageKey = root!.OpenSubKey(package);
+                foreach (var task in packageKey?.GetSubKeyNames() ?? [])
+                {
+                    using var key = packageKey!.OpenSubKey(task);
+                    // Startup task keys carry both values; other subkeys of a package carry neither.
+                    if (key?.GetValue("State") is int state && key.GetValue("UserEnabledStartupOnce") is not null)
+                        list.Add(($@"{package}\{task}", state));
+                }
+            }
+        }
+        catch (Exception ex) when (ex is UnauthorizedAccessException or System.Security.SecurityException or IOException) { }
+        return list;
+    }
+
+    public bool WritePackagedTask(string key, int state)
+    {
+        try
+        {
+            using var task = Registry.CurrentUser.OpenSubKey($@"{PackagedData}\{key}", writable: true);
+            // A policy decides states 3 and 4; writing over them would only look like it worked.
+            if (task?.GetValue("State") is not int current || current is 3 or 4)
+                return false;
+            task.SetValue("State", state, RegistryValueKind.DWord);
+            return true;
+        }
+        catch (Exception ex) when (ex is UnauthorizedAccessException or System.Security.SecurityException or IOException)
         {
             return false;
         }

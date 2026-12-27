@@ -187,7 +187,8 @@ public sealed class UpdaterAndRestoreTests : IDisposable
 
         var entries = FileUnlockerAndWingetService.ParseWingetUpgradeOutput(output);
 
-        Assert.Equal(["NetEase.App", "Plain.App"], entries.Select(e => e.Id));
+        // The second table (programs updated only by name) is read as well.
+        Assert.Equal(["NetEase.App", "Plain.App", "P"], entries.Select(e => e.Id));
         Assert.Equal("網易雲音樂", entries[0].Name);
     }
 
