@@ -13,7 +13,7 @@ public sealed class PrivacyFixTests
 
         public int? StartType(string name) => Start_;
         public bool? IsRunning(string name) => Running;
-        public (bool Ok, string Error) SetStart(string name, int start) { Start_ = start; return (true, ""); }
+        public (bool Ok, string Error) SetStart(string name, int start, bool? delayed = null) { Start_ = start; return (true, ""); }
         public (bool Ok, string Error) Stop(string name)
         {
             if (RefuseStop) return (false, "refused");

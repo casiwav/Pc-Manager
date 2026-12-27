@@ -234,6 +234,9 @@ public sealed class DeepTweakEngineTests
             const string remote = @"SYSTEM\CurrentControlSet\Services\RemoteRegistry";
             env.Seed(true, diag, "Start", 2, RegistryValueKind.DWord);
             env.Seed(true, remote, "Start", 4, RegistryValueKind.DWord);
+            const string push = @"SYSTEM\CurrentControlSet\Services\dmwappushservice";
+            env.Seed(true, push, "Start", 2, RegistryValueKind.DWord);
+            env.Seed(true, push, "DelayedAutostart", 1, RegistryValueKind.DWord);
             env.Running.Add("DiagTrack");
             var engine = new DeepTweakEngine(Path.Combine(folder.FullName, "t.json"), env);
 
@@ -244,6 +247,8 @@ public sealed class DeepTweakEngineTests
             Assert.True(engine.RevertTweak("svc-telemetry-slim").Success);
             Assert.Equal(2, env.ReadRegistry(true, diag, "Start").Value);
             Assert.Equal(4, env.ReadRegistry(true, remote, "Start").Value);
+            Assert.Equal(1, env.ReadRegistry(true, push, "DelayedAutostart").Value);
+            Assert.False(env.ReadRegistry(true, diag, "DelayedAutostart").Exists);
             Assert.Contains("DiagTrack", env.Running);
         }
         finally
@@ -397,8 +402,10 @@ public sealed class DeepTweakEngineTests
             private static string Key(string name) => $@"SYSTEM\CurrentControlSet\Services\{name}";
             public int? StartType(string name) => env.ReadRegistry(true, Key(name), "Start").Value as int?;
             public bool? IsRunning(string name) => env.Running.Contains(name);
-            public (bool Ok, string Error) SetStart(string name, int start)
+            public (bool Ok, string Error) SetStart(string name, int start, bool? delayed = null)
             {
+                // Like sc.exe: plain "auto" switches the delay off.
+                if (start == 2) env.Seed(true, Key(name), "DelayedAutostart", delayed == true ? 1 : 0, RegistryValueKind.DWord);
                 env.Seed(true, Key(name), "Start", start, RegistryValueKind.DWord);
                 return (true, "");
             }

@@ -12,7 +12,8 @@ internal sealed record PrivacyBackupState(
     int? PreviousAdvertisingIdEnabled,
     bool AdvertisingIdExisted,
     int? PreviousDiagTrackStart,
-    bool DiagTrackExisted);
+    bool DiagTrackExisted,
+    bool? DiagTrackDelayed = null); // absent in older backups
 
 internal sealed record HostsEntry(
     int LineNumber,
@@ -266,7 +267,8 @@ internal sealed class PrivacyAndHostsManager
             PreviousAdvertisingIdEnabled: adVal,
             AdvertisingIdExisted: adExists,
             PreviousDiagTrackStart: diagVal,
-            DiagTrackExisted: diagExists);
+            DiagTrackExisted: diagExists,
+            DiagTrackDelayed: reg.ReadDword(localMachine: true, DiagTrackSubKey, "DelayedAutostart").Value == 1);
     }
 
     internal static (bool Success, List<string> RestoredItems) RestorePrivacyState(
@@ -314,7 +316,7 @@ internal sealed class PrivacyAndHostsManager
         if (services is not null && backup.DiagTrackExisted && backup.PreviousDiagTrackStart is int previousStart)
         {
             // A service that was automatic is started again; one that cannot be is reported as not restored.
-            if (services.SetStart("DiagTrack", previousStart).Ok && (previousStart != 2 || services.Start("DiagTrack").Ok))
+            if (services.SetStart("DiagTrack", previousStart, backup.DiagTrackDelayed).Ok && (previousStart != 2 || services.Start("DiagTrack").Ok))
                 restored.Add("DiagTrack");
             else
                 okAll = false;

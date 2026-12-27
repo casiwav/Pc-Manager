@@ -1665,7 +1665,7 @@
                                             <TextBlock x:Name="OrphanSummaryText" Text="Folders in AppData and ProgramData that match no installed program, Store app or game and have not changed for 90 days (folders of programs you removed need not be that old). Program Files, LocalLow and the registry are not searched here. A program that needs no installation can still own one, so look before you delete. Nothing is erased for good; it goes to the Recycle Bin." FontSize="12" Foreground="#A3A3A3" TextWrapping="Wrap" Margin="0,2,0,0" />
                                         </StackPanel>
                                         <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
-                                            <Button Content="Scan Leftovers" Style="{StaticResource GhostButton}" Height="30" Margin="0,0,6,0" Click="OnScanOrphansClick" />
+                                            <Button x:Name="BtnScanOrphans" Content="Scan Leftovers" Style="{StaticResource GhostButton}" Height="30" Margin="0,0,6,0" Click="OnScanOrphansClick" />
                                             <Button x:Name="BtnSelectAllOrphans" Content="Select All" Style="{StaticResource GhostButton}" Height="30" Margin="0,0,6,0" Click="OnToggleSelectAllOrphansClick" />
                                             <Button x:Name="BtnTrashOrphans" Content="Move to Recycle Bin" Style="{StaticResource DangerButton}" Height="30" Click="OnDeleteSelectedOrphanClick" />
                                         </StackPanel>

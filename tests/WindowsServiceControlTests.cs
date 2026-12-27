@@ -21,6 +21,22 @@ public sealed class WindowsServiceControlTests
         Assert.True(control.SetStart("DiagTrack", 4).Ok);
     }
 
+    [Theory]
+    [InlineData(true, false, "delayed-auto")]
+    [InlineData(false, true, "auto")]
+    [InlineData(null, true, "delayed-auto")]
+    [InlineData(null, false, "auto")]
+    public void AutomaticStart_KeepsItsDelay(bool? asked, bool now, string word)
+    {
+        var delayed = now;
+        var control = new WindowsServiceControl(
+            args => { Assert.Equal(word, args[3]); delayed = args[3] == "delayed-auto"; return (0, string.Empty); },
+            _ => 2,
+            readDelayed: _ => delayed);
+
+        Assert.True(control.SetStart("Spooler", 2, asked).Ok);
+    }
+
     [Fact]
     public void Stop_IsOnlyDoneWhenTheStateSaysStopped()
     {

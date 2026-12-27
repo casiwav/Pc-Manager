@@ -337,7 +337,7 @@ public sealed class StorageAndRepairTests
     {
         public int? StartType(string name) => 2;
         public bool? IsRunning(string name) => true;
-        public (bool Ok, string Error) SetStart(string name, int start) => (true, "");
+        public (bool Ok, string Error) SetStart(string name, int start, bool? delayed = null) => (true, "");
         public (bool Ok, string Error) Stop(string name) { log.Add("stop " + name); return (true, ""); }
         public (bool Ok, string Error) Start(string name) { log.Add("start " + name); return (true, ""); }
     }

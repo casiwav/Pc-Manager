@@ -947,7 +947,8 @@ internal sealed class DeepTweakEngine
             case "svc-telemetry-slim":
                 foreach (var (svc, _) in TelemetrySlimServices)
                 {
-                    SnapshotReg(true, $@"SYSTEM\CurrentControlSet\Services\{svc}", "Start");
+                    SnapshotReg(true, ServicesSubKey + svc, "Start");
+                    SnapshotReg(true, ServicesSubKey + svc, DelayedStart);
                     cmdEntries.Add(new("service-running", svc, _env.Services.IsRunning(svc) == true ? "1" : "0"));
                 }
                 break;
@@ -956,7 +957,8 @@ internal sealed class DeepTweakEngine
                 SnapshotReg(false, @"Software\Microsoft\Windows\CurrentVersion\Search", "BackgroundAppGlobalToggle");
                 break;
             case "svc-sysmain-manual":
-                SnapshotReg(true, @"SYSTEM\CurrentControlSet\Services\SysMain", "Start");
+                SnapshotReg(true, ServicesSubKey + "SysMain", "Start");
+                SnapshotReg(true, ServicesSubKey + "SysMain", DelayedStart);
                 cmdEntries.Add(new("service-running", "SysMain", _env.Services.IsRunning("SysMain") == true ? "1" : "0"));
                 break;
             case "input-usb-suspend-off":
@@ -1163,9 +1165,33 @@ internal sealed class DeepTweakEngine
 
     private const string ServicesSubKey = @"SYSTEM\CurrentControlSet\Services\";
 
-    private static bool IsServiceStart(RegistryBackupEntry entry) =>
-        entry.LocalMachine && entry.ValueName == "Start" &&
+    private const string DelayedStart = "DelayedAutostart";
+
+    private static bool IsServiceStart(RegistryBackupEntry entry) => IsServiceValue(entry, "Start");
+
+    private static bool IsServiceValue(RegistryBackupEntry entry, string valueName) =>
+        entry.LocalMachine && entry.ValueName == valueName &&
         entry.SubKey.StartsWith(ServicesSubKey, StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// Through the service manager, so that it applies now. A service that did not exist is left alone.
+    /// Backups from before 1.5 do not say whether the start was delayed; then what the service has now is kept.
+    /// </summary>
+    private (bool Ok, string Error) RestoreService(RegistryBackupEntry start, RegistryBackupEntry? delayed)
+    {
+        if (!start.Existed || !int.TryParse(start.PreviousValue, NumberStyles.Integer, CultureInfo.InvariantCulture, out var type))
+            return (true, string.Empty);
+
+        var set = _env.Services.SetStart(start.SubKey[ServicesSubKey.Length..], type, delayed is null ? null : delayed.Existed && delayed.PreviousValue == "1");
+        if (!set.Ok || delayed is null || Restored(delayed)) return set;
+
+        // "Off" and "not there" mean the same to Windows; this only puts the value back as it was written.
+        string? error;
+        var ok = delayed.Existed && int.TryParse(delayed.PreviousValue, NumberStyles.Integer, CultureInfo.InvariantCulture, out var flag)
+            ? _env.TryWriteRegistry(true, delayed.SubKey, delayed.ValueName, flag, RegistryValueKind.DWord, out error)
+            : _env.TryDeleteRegistryValue(true, delayed.SubKey, delayed.ValueName, out error);
+        return (ok, error ?? string.Empty);
+    }
 
     private bool Restored(RegistryBackupEntry entry)
     {
@@ -1216,16 +1242,15 @@ internal sealed class DeepTweakEngine
         {
             if (IsServiceStart(reg))
             {
-                // Through the service manager, so that it applies now. A service that did not exist is left alone.
-                var name = reg.SubKey[ServicesSubKey.Length..];
-                if (reg.Existed && int.TryParse(reg.PreviousValue, NumberStyles.Integer, CultureInfo.InvariantCulture, out var start) &&
-                    _env.Services.SetStart(name, start) is { Ok: false } set)
+                var delayed = item.RegistryValues.FirstOrDefault(r => IsServiceValue(r, DelayedStart) && r.SubKey == reg.SubKey);
+                if (RestoreService(reg, delayed) is { Ok: false } set)
                 {
                     okAll = false;
-                    errors.Add($"{name}: {set.Error}");
+                    errors.Add($"{reg.SubKey[ServicesSubKey.Length..]}: {set.Error}");
                 }
                 continue;
             }
+            if (IsServiceValue(reg, DelayedStart)) continue; // goes with "Start"
 
             if (!reg.Existed || reg.PreviousValue is null)
             {
