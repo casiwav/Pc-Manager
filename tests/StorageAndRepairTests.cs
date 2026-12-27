@@ -439,4 +439,27 @@ public sealed class StorageAndRepairTests
         }
     }
 
+
+    [Fact]
+    public void Moving_large_files_reports_refusals_and_updates_the_folder_sizes()
+    {
+        var root = Path.Combine("C:\\", "data");
+        LargeFileEntry File_(string name, long size) =>
+            new(Path.Combine(root, "videos", name), name, ".mp4", LargeFileCategory.Videos, size, DateTime.UtcNow);
+        var files = new[] { File_("a.mp4", 700), File_("locked.mp4", 300) };
+        var analyzer = new DiskAndDuplicateAnalyzer(path => path.EndsWith("locked.mp4", StringComparison.Ordinal)
+            ? new(false, "in use", path)
+            : new(true, "moved", path));
+
+        var moved = analyzer.MoveLargeFilesToRecycleBin(files); // the mover is a fake: no file is touched
+        var after = DiskAndDuplicateAnalyzer.Without(
+            new DiskAnalysisResult([new(Path.Combine(root, "videos"), "videos", 1000, 2, 0)], files, 2, 1000, 0, false),
+            moved.MovedPaths);
+
+        Assert.Equal(700, moved.MovedBytes);
+        Assert.Equal(["in use"], moved.Errors);
+        Assert.Equal("locked.mp4", Assert.Single(after.LargeFiles).Name);
+        Assert.Equal(300, Assert.Single(after.LargestFolders).SizeBytes);
+    }
+
 }

@@ -364,6 +364,8 @@ internal static class UiLocalizer
         ("Analyze Disk", "Diski Analiz Et"),
         ("Find Duplicates", "Çift Dosyaları Bul"),
         ("Cancel", "İptal"),
+        ("Open file location", "Dosya konumunu aç"),
+        ("Move selected large files to Recycle Bin", "Seçili büyük dosyaları Geri Dönüşüm'e taşı"),
         ("Move Selected Duplicates to Recycle Bin", "Seçili Çiftleri Geri Dönüşüme Taşı"),
         ("Folder path to analyze (e.g. C:\\Users)...", "Analiz edilecek klasör yolu (örn. C:\\Users)..."),
         ("DEEP SYSTEM CLEANER, WINDOWS REPAIR & RESTORE POINTS", "DERİN SİSTEM TEMİZLEYİCİ, WINDOWS ONARIM & GERİ YÜKLEME NOKTALARI"),

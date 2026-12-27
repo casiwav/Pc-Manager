@@ -48,6 +48,11 @@ internal sealed record DiskAnalysisResult(
     int SkippedAccessErrors,
     bool Cancelled);
 
+internal sealed record LargeFileMoveResult(
+    IReadOnlyList<string> MovedPaths,
+    long MovedBytes,
+    IReadOnlyList<string> Errors);
+
 internal sealed record DuplicateFileItem(
     string Path,
     string Directory,
@@ -653,6 +658,45 @@ internal sealed class DiskAndDuplicateAnalyzer
             totalDuplicateFiles,
             skipped,
             false);
+    }
+
+    /// <summary>Large files the user chose, one by one through the guarded Recycle Bin move.</summary>
+    internal LargeFileMoveResult MoveLargeFilesToRecycleBin(IReadOnlyList<LargeFileEntry> files)
+    {
+        var moved = new List<string>();
+        var errors = new List<string>();
+        long bytes = 0;
+        foreach (var file in files)
+        {
+            var result = _recycleMover(file.Path);
+            if (result.Success)
+            {
+                moved.Add(file.Path);
+                bytes += file.SizeBytes;
+            }
+            else
+            {
+                errors.Add(result.Message);
+            }
+        }
+
+        return new LargeFileMoveResult(moved, bytes, errors);
+    }
+
+    /// <summary>The same analysis without the files that are gone, so the lists and folder sizes stay true.</summary>
+    internal static DiskAnalysisResult Without(DiskAnalysisResult analysis, IReadOnlyCollection<string> movedPaths)
+    {
+        var gone = analysis.LargeFiles.Where(f => movedPaths.Contains(f.Path, StringComparer.OrdinalIgnoreCase)).ToList();
+        var folders = analysis.LargestFolders
+            .Select(folder =>
+            {
+                var inside = gone.Where(f => f.Path.StartsWith(folder.Path + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)).ToList();
+                return folder with { SizeBytes = folder.SizeBytes - inside.Sum(f => f.SizeBytes), FileCount = folder.FileCount - inside.Count };
+            })
+            .Where(folder => folder.SizeBytes > 0)
+            .OrderByDescending(folder => folder.SizeBytes)
+            .ToList();
+        return analysis with { LargestFolders = folders, LargeFiles = analysis.LargeFiles.Except(gone).ToList() };
     }
 
     internal DuplicateCleanResult MoveSelectedDuplicatesToRecycleBin(

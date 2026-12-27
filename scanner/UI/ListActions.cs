@@ -27,6 +27,8 @@ internal static class ListActions
         ["BtnCleanUpdateRemnants"] = "UpdateRemnantsGrid",
         ["BtnSelectAllUpdateRemnants"] = "UpdateRemnantsGrid",
         ["BtnStorageTrashDupes"] = "StorageDuplicatesGrid",
+        ["BtnStorageOpenLocation"] = "StorageLargeFilesGrid",
+        ["BtnStorageTrashLarge"] = "StorageLargeFilesGrid",
         ["BtnStorageSelectExtras"] = "StorageDuplicatesGrid",
         ["BtnStorageClearSelection"] = "StorageDuplicatesGrid",
         ["BtnDeepCleanRun"] = "DeepCleanTargetsGrid",

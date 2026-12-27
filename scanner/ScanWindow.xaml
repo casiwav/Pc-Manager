@@ -2548,6 +2548,8 @@
                                         <Button x:Name="BtnStorageAnalyze" Content="Analyze Disk" Style="{StaticResource PrimaryButton}" Height="30" Margin="0,0,8,6" Click="OnStorageAnalyzeClick" />
                                         <Button x:Name="BtnStorageFindDupes" Content="Find Duplicates" Style="{StaticResource GhostButton}" Height="30" Margin="0,0,8,6" Click="OnStorageFindDuplicatesClick" />
                                         <Button x:Name="BtnStorageCancel" Content="Cancel" Style="{StaticResource GhostButton}" Height="30" Margin="0,0,8,6" Click="OnStorageCancelClick" />
+                                        <Button x:Name="BtnStorageOpenLocation" Content="Open file location" Style="{StaticResource GhostButton}" Height="30" Margin="0,0,8,6" Click="OnStorageOpenLocationClick" />
+                                        <Button x:Name="BtnStorageTrashLarge" Content="Move selected large files to Recycle Bin" Style="{StaticResource DangerButton}" Height="30" Margin="0,0,8,6" Click="OnStorageTrashLargeClick" />
                                         <Button x:Name="BtnStorageSelectExtras" Content="Select extra copies" Style="{StaticResource GhostButton}" Height="30" Margin="0,0,8,6" Click="OnStorageSelectExtrasClick" />
                                         <Button x:Name="BtnStorageClearSelection" Content="Clear selection" Style="{StaticResource GhostButton}" Height="30" Margin="0,0,8,6" Click="OnStorageClearSelectionClick" />
                                         <Button x:Name="BtnStorageTrashDupes" Content="Move Selected Duplicates to Recycle Bin" Style="{StaticResource DangerButton}" Height="30" Margin="0,0,0,6" Click="OnStorageTrashDuplicatesClick" />

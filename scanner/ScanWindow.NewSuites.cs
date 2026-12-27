@@ -657,12 +657,64 @@ public partial class ScanWindow
             return;
         }
 
+        ShowDiskAnalysis(res);
+        var summary = UiText.Pick(
+            $"Tamamlandı: {res.TotalScannedFiles} dosya ({FormatSize(res.TotalScannedBytes)}) tarandı. En büyük {res.LargestFolders.Count} klasör ve 100 MB üstü {res.LargeFiles.Count} dosya gösteriliyor (en çok 25 klasör, 100 dosya).",
+            $"Done: {res.TotalScannedFiles} files ({FormatSize(res.TotalScannedBytes)}) scanned. Showing the {res.LargestFolders.Count} largest folders and {res.LargeFiles.Count} files over 100 MB (at most 25 folders, 100 files).");
+        if (res.SkippedAccessErrors > 0)
+            summary += " " + UiText.Pick($"{res.SkippedAccessErrors} klasör ya da dosya okunamadı, toplamlara girmedi.", $"{res.SkippedAccessErrors} folders or files could not be read and are not counted.");
+        StorageAnalysisStatusText.Text = summary;
+    }
+
+    private DiskAnalysisResult? _lastDiskAnalysis;
+
+    private void ShowDiskAnalysis(DiskAnalysisResult res)
+    {
+        _lastDiskAnalysis = res;
         StorageFoldersGrid.ItemsSource = res.LargestFolders.Select(f => new DiskFolderRowVm(f.Name, FormatSize(f.SizeBytes), f.FileCount, f.Path)).ToList();
         StorageLargeFilesGrid.ItemsSource = res.LargeFiles.Select(f => new DiskLargeFileRowVm(f.Name, ShellHelpers.LocalizeFileCategory(f.Category), FormatSize(f.SizeBytes), f.LastModifiedUtc.ToLocalTime().ToString("g"), f.Path)).ToList();
-        StorageAnalysisStatusText.Say(
-            $"Tamamlandı: {res.TotalScannedFiles} dosya ({FormatSize(res.TotalScannedBytes)}), {res.LargeFiles.Count} büyük dosya.",
-            $"Done: {res.TotalScannedFiles} files ({FormatSize(res.TotalScannedBytes)}), {res.LargeFiles.Count} large file(s).");
     }
+
+    private void OnStorageOpenLocationClick(object sender, RoutedEventArgs args)
+    {
+        if (StorageLargeFilesGrid.SelectedItem is not DiskLargeFileRowVm row)
+            ShowToast(UiText.Pick("Önce listeden bir dosya seçin.", "Select a file in the list first."));
+        else if (!ShellHelpers.OpenInExplorer(row.Path))
+            ShowToast(UiText.Pick("Konum açılamadı; dosya taşınmış olabilir.", "The location could not be opened; the file may have moved."));
+    }
+
+    private async void OnStorageTrashLargeClick(object sender, RoutedEventArgs args) =>
+        await RunExclusiveAsync("large-trash", async () =>
+        {
+            if (_lastDiskAnalysis is not { } analysis) return;
+            var chosen = StorageLargeFilesGrid.SelectedItems.OfType<DiskLargeFileRowVm>().Select(r => r.Path).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            var files = analysis.LargeFiles.Where(f => chosen.Contains(f.Path)).ToList();
+            if (files.Count == 0)
+            {
+                ShowToast(UiText.Pick("Önce listeden dosya seçin.", "Select files in the list first."));
+                return;
+            }
+            var names = string.Join("\n", files.Take(10).Select(f => $"{f.Path} ({FormatSize(f.SizeBytes)})"));
+            if (files.Count > 10)
+                names += "\n" + UiText.Pick($"... ve {files.Count - 10} dosya daha", $"... and {files.Count - 10} more");
+            if (!ConfirmChange(
+                    UiText.Pick($"Şu dosyalar Geri Dönüşüm Kutusu'na taşınsın mı?\n\n{names}", $"Move these files to the Recycle Bin?\n\n{names}"),
+                    UiText.Pick("Büyük Dosyaları Taşı", "Move Large Files")))
+                return;
+
+            var res = await Task.Run(() => _diskAnalyzer.MoveLargeFilesToRecycleBin(files));
+            // A newer analysis may have replaced the list while the files were moving.
+            if (ReferenceEquals(analysis, _lastDiskAnalysis))
+                ShowDiskAnalysis(DiskAndDuplicateAnalyzer.Without(analysis, res.MovedPaths));
+
+            var summary = UiText.Pick(
+                $"{res.MovedPaths.Count} dosya Geri Dönüşüm Kutusu'na taşındı ({FormatSize(res.MovedBytes)}). Yer, kutu boşaltılınca açılır.",
+                $"Moved {res.MovedPaths.Count} files to the Recycle Bin ({FormatSize(res.MovedBytes)}). The space is freed when you empty it.");
+            if (res.Errors.Count > 0)
+                summary += " " + UiText.Pick($"{res.Errors.Count} dosya taşınamadı: ", $"{res.Errors.Count} files were not moved: ") + res.Errors[0];
+            StorageAnalysisStatusText.Text = summary;
+            ShowToast(summary);
+        }, BtnStorageTrashLarge, BtnStorageOpenLocation);
 
     private CancellationTokenSource StartStorageRun()
     {
@@ -733,9 +785,12 @@ public partial class ScanWindow
             }
         }
         StorageDuplicatesGrid.ItemsSource = rows;
-        StorageAnalysisStatusText.Say(
-            $"{res.Groups.Count} çift grup bulundu, kazanılabilir alan: {FormatSize(res.TotalReclaimableBytes)}.",
-            $"Found {res.Groups.Count} duplicate group(s), reclaimable: {FormatSize(res.TotalReclaimableBytes)}.");
+        var found = UiText.Pick(
+            $"{res.Groups.Count} çift grup bulundu, kazanılabilir alan: {FormatSize(res.TotalReclaimableBytes)}. 1 MB'tan küçük dosyalar ile Windows, program, oyun ve uygulama verisi klasörleri aranmaz.",
+            $"Found {res.Groups.Count} duplicate groups, reclaimable: {FormatSize(res.TotalReclaimableBytes)}. Files under 1 MB and Windows, program, game and app data folders are not searched.");
+        if (res.SkippedFiles > 0)
+            found += " " + UiText.Pick($"{res.SkippedFiles} dosya ya da klasör okunamadı.", $"{res.SkippedFiles} files or folders could not be read.");
+        StorageAnalysisStatusText.Text = found;
     }
 
     private void OnStorageCancelClick(object sender, RoutedEventArgs args) => _storageCts?.Cancel();
