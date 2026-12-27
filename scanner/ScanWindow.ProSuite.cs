@@ -764,7 +764,9 @@ public partial class ScanWindow
         BtnExportPreFormat.IsEnabled = false;
         try
         {
-            var res = await _bootDiskService.ExportPreFormatBackupAsync(dlg.FolderName);
+            var progress = new Progress<string>(line => BackupResultText.Text = line);
+            var res = await _bootDiskService.ExportPreFormatBackupAsync(dlg.FolderName, progress);
+            BackupResultText.Text = res.Summary;
             ShowToast(res.Summary);
         }
         finally

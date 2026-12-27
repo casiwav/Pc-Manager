@@ -85,9 +85,18 @@ public sealed class ProPerfAndSmartCareTests
             await File.WriteAllTextAsync(fakeSettingsPath, "{\"language\":\"en\"}", Encoding.UTF8, TestContext.Current.CancellationToken);
 
             var outDir = Path.Combine(tempRoot, "exports");
-            var svc = new BootAndDiskBenchmarkService(settingsFilePathOverride: fakeSettingsPath);
+            var svc = new BootAndDiskBenchmarkService(
+                settingsFilePathOverride: fakeSettingsPath,
+                exportDrivers: async (folder, _) =>
+                {
+                    var package = Directory.CreateDirectory(Path.Combine(folder, "oem1.inf_amd64")).FullName;
+                    await File.WriteAllTextAsync(Path.Combine(package, "oem1.inf"), "x");
+                    return (0, "ok");
+                });
 
             var result = await svc.ExportPreFormatBackupAsync(outDir);
+
+            Assert.Equal(1, result.DriverCount);
 
             Assert.True(result.Success);
             Assert.True(Directory.Exists(result.BackupFolder));
@@ -103,6 +112,28 @@ public sealed class ProPerfAndSmartCareTests
         {
             if (Directory.Exists(tempRoot))
                 Directory.Delete(tempRoot, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task PreFormatBackup_is_not_a_success_when_the_drivers_could_not_be_copied()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "FoshepticPreFormat-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            var svc = new BootAndDiskBenchmarkService(
+                settingsFilePathOverride: Path.Combine(root, "no-settings.json"),
+                exportDrivers: (_, _) => Task.FromResult((5, "Access is denied.")));
+
+            var result = await svc.ExportPreFormatBackupAsync(root);
+
+            Assert.False(result.Success);
+            Assert.Contains("Access is denied.", result.Summary);
+        }
+        finally
+        {
+            if (Directory.Exists(root))
+                Directory.Delete(root, recursive: true);
         }
     }
 

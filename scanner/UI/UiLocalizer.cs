@@ -670,7 +670,7 @@ internal static class UiLocalizer
         ("Game ping and devices on your network", "Oyun pingi ve ağındaki cihazlar"),
         ("Measures ping to the five closest Counter-Strike 2 regions and lists the devices on your local network. Riot servers do not answer ping, so Valorant cannot be measured.", "Size en yakın beş Counter-Strike 2 bölgesine ping ölçer ve yerel ağınızdaki cihazları listeler. Riot sunucuları ping'e yanıt vermediği için Valorant ölçülemez."),
         ("Boot time, disk speed and backup", "Açılış süresi, disk hızı ve yedek"),
-        ("Check Windows boot duration, benchmark sequential disk read/write speeds, and export a pre-format backup.", "Windows açılış süresini görün, disk okuma/yazma hızını test edin ve format öncesi yedek alın."),
+        ("Check boot time and disk speed, and back up your program list, drivers and network settings before a format. Personal files are not included.", "Açılış süresini ve disk hızını görün; format öncesi program listenizi, sürücülerinizi ve ağ ayarlarınızı yedekleyin. Kişisel dosyalar dahil değildir."),
         ("How old are your drivers?", "Sürücülerin ne kadar eski?"),
         ("Inspect driver dates and open official manufacturer download pages safely.", "Sürücü tarihlerini inceleyin ve resmi üretici indirme sayfalarını güvenle açın."),
         ("Check pending Windows updates and launch Windows Update scan directly.", "Bekleyen Windows güncellemelerini denetleyin ve Windows Update taramasını başlatın."),
