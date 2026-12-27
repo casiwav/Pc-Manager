@@ -214,6 +214,20 @@ public sealed class LeftoverTests : IDisposable
         Assert.Equal(removed, Assert.Single(Orphans([], ["Acme Painter"], days: 90).ScanOrphans()).Path);
     }
 
+    [Fact]
+    public void A_folder_is_searched_for_locks_through_its_files()
+    {
+        var folder = Dir("locked");
+        var file = Path.Combine(Dir("locked", "sub"), "a.bin");
+        using var held = new FileStream(file, FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None);
+
+        var found = new FileUnlockerAndWingetService().FindLocks(folder);
+
+        Assert.Null(found.Problem);
+        Assert.Contains(found.Processes, p => p.Pid == Environment.ProcessId);
+        Assert.NotNull(new FileUnlockerAndWingetService().FindLocks(Dir("empty")).Problem);
+    }
+
     [Theory]
     [InlineData("/I{0F1A2B3C-0000-0000-0000-000000000000}", "/X{0F1A2B3C-0000-0000-0000-000000000000}")]
     [InlineData("/i {GUID} /qb", "/X {GUID} /qb")]

@@ -573,9 +573,12 @@ public partial class ScanWindow
             return;
         }
 
-        var locks = await Task.Run(() => _unlockerWingetService.FindLockingProcesses(path));
-        LockingProcessesGrid.ItemsSource = locks;
-        if (locks.Count == 0) ShowToast(UiText.Pick("Bu dosyayı kilitleyen bir program bulunamadı.", "No program was found locking this file."));
+        var found = await Task.Run(() => _unlockerWingetService.FindLocks(path));
+        LockingProcessesGrid.ItemsSource = found.Processes;
+        var message = found.Problem ?? (found.Processes.Count == 0
+            ? UiText.Pick("Bunu kilitleyen bir program bulunamadı.", "No program was found locking it.")
+            : UiText.Pick($"{found.Processes.Count} program kilitliyor.", $"{found.Processes.Count} program(s) are locking it."));
+        ShowToast(found.Note is null ? message : message + " " + found.Note);
     }
 
     private void OnTerminateLockClick(object sender, RoutedEventArgs args)
@@ -585,6 +588,12 @@ public partial class ScanWindow
             ShowToast(UiText.Pick("Sonlandırılacak işlemi seçin.", "Select a locking process."));
             return;
         }
+        if (!proc.IsProtectedSystemProcess && !ConfirmChange(
+                UiText.Pick(
+                    $"'{proc.ProcessName}' (PID {proc.Pid}) zorla kapatılacak. Kaydedilmemiş çalışmalar kaybolur. Devam edilsin mi?",
+                    $"'{proc.ProcessName}' (PID {proc.Pid}) will be forced to close. Unsaved work is lost. Continue?"),
+                UiText.Pick("İşlemi Kapat", "End Process")))
+            return;
         var res = _unlockerWingetService.TerminateLockingProcess(proc.Pid);
         ShowToast(res.Message);
         if (res.Success) OnFindLocksClick(sender, args);
