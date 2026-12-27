@@ -167,6 +167,53 @@ public sealed class LeftoverTests : IDisposable
         Assert.StartsWith(Path.Combine(_root, "backups"), result.BackupFolder, StringComparison.Ordinal);
     }
 
+    private string Filled(params string[] parts)
+    {
+        var dir = Dir(parts);
+        File.WriteAllText(Path.Combine(dir, "a.dat"), "x");
+        return dir;
+    }
+
+    private OrphanedAppScanner Orphans(string[] installed, string[]? removed = null, int days = 0) =>
+        new([("Local", Path.Combine(_root, "Local"))], installed, TimeSpan.FromDays(days), removed);
+
+    [Fact]
+    public void A_word_in_the_middle_of_an_installed_name_hides_nothing()
+    {
+        var obs = Filled("Local", "obs-studio");
+        var discord = Filled("Local", "Discord");
+        var sender = Filled("Local", "LocalSend");
+        Filled("Local", "Zoom");
+        Filled("Local", "NordVPN Service");
+        Filled("Local", "VisualStudio");
+
+        var found = Orphans(["Visual Studio", "Zoom Workplace", "NordVPN", "Local Files"]).ScanOrphans();
+
+        Assert.Equal(new[] { discord, obs, sender }.Order(), found.Select(o => o.Path).Order());
+    }
+
+    [Fact]
+    public void A_maker_folder_is_looked_into_but_never_offered_whole()
+    {
+        var chrome = Filled("Local", "Google", "Chrome");
+        Filled("Local", "Google", "Drive");
+        Filled("Local", "Google", "CrashReports");
+        var scanner = Orphans(["Google Drive"]);
+
+        Assert.Equal(chrome, Assert.Single(scanner.ScanOrphans()).Path);
+        // Only what the scan listed can be removed from inside a maker's folder.
+        Assert.False(scanner.SafeDeleteOrphan(Path.Combine(_root, "Local", "Elsewhere", "x")).Success);
+    }
+
+    [Fact]
+    public void Folders_of_a_removed_program_do_not_have_to_be_old()
+    {
+        var removed = Filled("Local", "Acme Painter");
+        Filled("Local", "Something New");
+
+        Assert.Equal(removed, Assert.Single(Orphans([], ["Acme Painter"], days: 90).ScanOrphans()).Path);
+    }
+
     [Theory]
     [InlineData("/I{0F1A2B3C-0000-0000-0000-000000000000}", "/X{0F1A2B3C-0000-0000-0000-000000000000}")]
     [InlineData("/i {GUID} /qb", "/X {GUID} /qb")]
