@@ -24,7 +24,8 @@ internal sealed record BrowserExtensionEntry(
     string FolderPath,
     IReadOnlyList<string> Permissions,
     bool IsHighRisk,
-    string RiskReason);
+    string RiskReason,
+    string Profile = "");
 
 internal sealed record PrivacyToggleState(
     bool TelemetryDisabled,
@@ -185,11 +186,14 @@ internal sealed partial class PrivacyAndBrowserAuditService
 
     private readonly IPrivacyShieldRegistryStore _registry;
     private readonly string _backupPath;
+    private readonly Func<bool> _telemetryCanBeOff;
 
     internal PrivacyAndBrowserAuditService(
         IPrivacyShieldRegistryStore? registryStore = null,
-        string? backupPath = null)
+        string? backupPath = null,
+        Func<bool>? telemetryCanBeOff = null)
     {
+        _telemetryCanBeOff = telemetryCanBeOff ?? (() => WindowsEdition.AllowsTelemetryOff);
         _registry = registryStore ?? WindowsPrivacyShieldRegistryStore.Instance;
         _backupPath = string.IsNullOrWhiteSpace(backupPath)
             ? Path.Combine(
@@ -686,46 +690,13 @@ internal sealed partial class PrivacyAndBrowserAuditService
             if (string.IsNullOrWhiteSpace(userDataRoot) || !Directory.Exists(userDataRoot))
                 continue;
 
-            IEnumerable<string> profiles;
-            try
+            // Opera keeps its one profile in the data folder itself; the others have a folder per profile.
+            foreach (var profileDir in Directories(userDataRoot).Prepend(userDataRoot))
             {
-                profiles = Directory.EnumerateDirectories(userDataRoot);
-            }
-            catch
-            {
-                continue;
-            }
-
-            foreach (var profileDir in profiles)
-            {
-                var extRoot = Path.Combine(profileDir, "Extensions");
-                if (!Directory.Exists(extRoot))
-                    continue;
-
-                IEnumerable<string> extDirs;
-                try
+                foreach (var extDir in Directories(Path.Combine(profileDir, "Extensions")))
                 {
-                    extDirs = Directory.EnumerateDirectories(extRoot);
-                }
-                catch
-                {
-                    continue;
-                }
-
-                foreach (var extDir in extDirs)
-                {
-                    var extId = Path.GetFileName(extDir);
-                    IEnumerable<string> versionDirs;
-                    try
-                    {
-                        versionDirs = Directory.EnumerateDirectories(extDir);
-                    }
-                    catch
-                    {
-                        continue;
-                    }
-
-                    foreach (var verDir in versionDirs)
+                    // Old versions stay on disk after an update; one extension is listed once, with its newest one.
+                    foreach (var verDir in Directories(extDir).OrderByDescending(VersionOf))
                     {
                         var manifestPath = Path.Combine(verDir, "manifest.json");
                         if (!File.Exists(manifestPath))
@@ -734,11 +705,17 @@ internal sealed partial class PrivacyAndBrowserAuditService
                         try
                         {
                             var json = File.ReadAllText(manifestPath);
-                            findings.Add(ParseExtensionManifest(browser, extId, verDir, json));
+                            var entry = ParseExtensionManifest(browser, Path.GetFileName(extDir), verDir, json);
+                            findings.Add(entry with
+                            {
+                                FolderPath = extDir,
+                                Profile = profileDir == userDataRoot ? string.Empty : Path.GetFileName(profileDir)
+                            });
+                            break;
                         }
-                        catch
+                        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or InvalidOperationException)
                         {
-                            // Skip malformed extension manifests
+                            // A broken manifest: try the version before it.
                         }
                     }
                 }
@@ -751,6 +728,22 @@ internal sealed partial class PrivacyAndBrowserAuditService
             .ThenBy(static f => f.Name, StringComparer.OrdinalIgnoreCase)
             .ToList();
     }
+
+    private static IReadOnlyList<string> Directories(string path)
+    {
+        try
+        {
+            return Directory.Exists(path) ? Directory.GetDirectories(path) : [];
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return [];
+        }
+    }
+
+    // Chrome names a version folder "1.2.3_0".
+    private static Version VersionOf(string folder) =>
+        Version.TryParse(Path.GetFileName(folder).Split('_')[0], out var version) ? version : new Version();
 
     internal static BrowserExtensionEntry ParseExtensionManifest(
         string browser,
@@ -845,8 +838,55 @@ internal sealed partial class PrivacyAndBrowserAuditService
         return null;
     }
 
-    internal static FindingCleanResult RemoveExtensionToRecycleBin(string folderPath) =>
-        FindingCleaner.MoveFindingToRecycleBin(folderPath);
+    private static (string Process, string Page) BrowserFacts(string browser) => browser switch
+    {
+        "Edge" => ("msedge", "edge://extensions"),
+        "Brave" => ("brave", "brave://extensions"),
+        "Vivaldi" => ("vivaldi", "vivaldi://extensions"),
+        "Opera" or "Opera GX" => ("opera", "opera://extensions"),
+        "Chromium" => ("chromium", "chrome://extensions"),
+        _ => ("chrome", "chrome://extensions")
+    };
+
+    /// <summary>
+    /// Moves the files of one extension of one profile to the Recycle Bin, only while the browser is closed. The
+    /// browser's own settings are not touched, so the browser may still list it; the message says how to finish.
+    /// </summary>
+    internal static FindingCleanResult RemoveExtension(
+        BrowserExtensionEntry extension,
+        Func<string, bool>? isRunning = null,
+        Func<string, FindingCleanResult>? recycle = null)
+    {
+        var folder = extension.FolderPath;
+        var (process, page) = BrowserFacts(extension.Browser);
+
+        if (!string.Equals(Path.GetFileName(Path.GetDirectoryName(folder)), "Extensions", StringComparison.OrdinalIgnoreCase))
+            return new(false, UiText.Pick("Bu klasör bir eklenti klasörü değil.", "This folder is not an extension folder."), folder);
+
+        if ((isRunning ?? IsProcessRunning)(process))
+        {
+            return new(false, UiText.Pick(
+                $"{extension.Browser} açık. Tarayıcıyı tamamen kapatıp yeniden deneyin.",
+                $"{extension.Browser} is running. Close the browser completely and try again."), folder);
+        }
+
+        var result = (recycle ?? FindingCleaner.MoveFindingToRecycleBin)(folder);
+        return result.Success
+            ? result with
+            {
+                Message = UiText.Pick(
+                    $"{extension.Name}: dosyaları Geri Dönüşüm Kutusu'na taşındı. {extension.Browser} onu listede göstermeyi sürdürebilir veya yeniden indirebilir; {page} sayfasından da kaldırın.",
+                    $"{extension.Name}: its files were moved to the Recycle Bin. {extension.Browser} may still list it or download it again; remove it on {page} too.")
+            }
+            : result;
+    }
+
+    private static bool IsProcessRunning(string name)
+    {
+        var processes = Process.GetProcessesByName(name);
+        foreach (var process in processes) process.Dispose();
+        return processes.Length > 0;
+    }
 
     internal PrivacyToggleState GetPrivacyToggles()
     {
@@ -874,42 +914,76 @@ internal sealed partial class PrivacyAndBrowserAuditService
         (false, ExplorerPolicySubKey, "DisableSearchBoxSuggestions", desired.BingWebSearchDisabled ? 1 : 0)
     ];
 
+    /// <summary>
+    /// The writes for the boxes that differ from what Windows has now. A box that was not touched writes nothing;
+    /// unticking removes the policy (null) instead of forcing the feature on.
+    /// </summary>
+    private static List<(bool LocalMachine, string SubKey, string ValueName, int? Value)> ShieldChanges(
+        PrivacyToggleState current, PrivacyToggleState desired)
+    {
+        var changes = new List<(bool, string, string, int?)>();
+        if (current.TelemetryDisabled != desired.TelemetryDisabled)
+            changes.Add((true, TelemetrySubKey, "AllowTelemetry", desired.TelemetryDisabled ? 0 : null));
+        if (current.AdvertisingIdDisabled != desired.AdvertisingIdDisabled)
+            changes.Add((false, AdvertisingSubKey, "Enabled", desired.AdvertisingIdDisabled ? 0 : 1));
+        if (current.ActivityHistoryDisabled != desired.ActivityHistoryDisabled)
+        {
+            changes.Add((true, ActivitySubKey, "EnableActivityFeed", desired.ActivityHistoryDisabled ? 0 : null));
+            changes.Add((true, ActivitySubKey, "PublishUserActivities", desired.ActivityHistoryDisabled ? 0 : null));
+        }
+        if (current.TailoredExperiencesDisabled != desired.TailoredExperiencesDisabled)
+            changes.Add((false, TailoredSubKey, "TailoredExperiencesWithDiagnosticDataEnabled", desired.TailoredExperiencesDisabled ? 0 : 1));
+        if (current.BingWebSearchDisabled != desired.BingWebSearchDisabled)
+            changes.Add((false, ExplorerPolicySubKey, "DisableSearchBoxSuggestions", desired.BingWebSearchDisabled ? 1 : null));
+        return changes;
+    }
+
     internal PrivacyShieldActionResult ApplyPrivacyToggles(PrivacyToggleState desired)
     {
-        var targets = ShieldTargets(desired);
+        var changes = ShieldChanges(GetPrivacyToggles(), desired);
+        if (changes.Count == 0)
+            return new PrivacyShieldActionResult(true, UiText.Pick("Değiştirilecek bir ayar yok.", "No setting needed a change."), null);
 
-        if (!File.Exists(_backupPath))
+        // Each value is saved as it was before the first time it is changed here.
+        var saved = ReadBackup();
+        var backupItems = saved?.Entries?.ToList() ?? [];
+        foreach (var (lm, subKey, valName, _) in changes)
         {
-            var backupItems = new List<PrivacyShieldBackupItem>(targets.Length);
-            foreach (var (lm, subKey, valName, _) in targets)
-            {
-                var (exists, prev) = _registry.ReadDword(lm, subKey, valName);
-                backupItems.Add(new PrivacyShieldBackupItem(lm, subKey, valName, exists, prev));
-            }
+            if (backupItems.Any(e => e.LocalMachine == lm && e.SubKeyPath == subKey && e.ValueName == valName)) continue;
+            var (exists, prev) = _registry.ReadDword(lm, subKey, valName);
+            backupItems.Add(new PrivacyShieldBackupItem(lm, subKey, valName, exists, prev));
+        }
 
-            try
-            {
-                var dir = Path.GetDirectoryName(_backupPath);
-                if (!string.IsNullOrEmpty(dir))
-                    Directory.CreateDirectory(dir);
-                File.WriteAllText(_backupPath, JsonSerializer.Serialize(new PrivacyShieldBackup(DateTimeOffset.UtcNow, backupItems), JsonOptions));
-            }
-            catch (Exception ex)
-            {
-                return new PrivacyShieldActionResult(false, UiText.Pick($"Gizlilik yedeği yazılamadı: {ex.Message}", $"Failed to write privacy backup: {ex.Message}"), null);
-            }
+        try
+        {
+            var dir = Path.GetDirectoryName(_backupPath);
+            if (!string.IsNullOrEmpty(dir))
+                Directory.CreateDirectory(dir);
+            File.WriteAllText(_backupPath, JsonSerializer.Serialize(new PrivacyShieldBackup(saved?.SavedAtUtc ?? DateTimeOffset.UtcNow, backupItems), JsonOptions));
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return new PrivacyShieldActionResult(false, UiText.Pick($"Gizlilik yedeği yazılamadı: {ex.Message}", $"Failed to write privacy backup: {ex.Message}"), null);
         }
 
         var errors = new List<string>();
-        foreach (var (lm, subKey, valName, val) in targets)
+        foreach (var (lm, subKey, valName, val) in changes)
         {
-            if (!_registry.TryWriteDword(lm, subKey, valName, val, out var err) && !string.IsNullOrWhiteSpace(err))
+            string? err;
+            var ok = val is { } number
+                ? _registry.TryWriteDword(lm, subKey, valName, number, out err)
+                : _registry.TryDeleteValue(lm, subKey, valName, out err);
+            if (!ok)
                 errors.Add($"{valName}: {err}");
         }
 
-        return errors.Count == 0
-            ? new PrivacyShieldActionResult(true, UiText.Pick("Gizlilik ayarları uygulandı.", "Applied Windows privacy shield settings."), _backupPath)
-            : new PrivacyShieldActionResult(false, UiText.Pick($"Ayarların bir kısmı uygulanamadı: {string.Join("; ", errors)}", $"Partial apply. Errors: {string.Join("; ", errors)}"), _backupPath);
+        if (errors.Count > 0)
+            return new PrivacyShieldActionResult(false, UiText.Pick($"Ayarların bir kısmı uygulanamadı: {string.Join("; ", errors)}", $"Partial apply. Errors: {string.Join("; ", errors)}"), _backupPath);
+
+        var message = UiText.Pick("Gizlilik ayarları uygulandı.", "Applied Windows privacy shield settings.");
+        if (desired.TelemetryDisabled && changes.Any(c => c.ValueName == "AllowTelemetry") && !_telemetryCanBeOff())
+            message += " " + WindowsEdition.RequiredDataNote;
+        return new PrivacyShieldActionResult(true, message, _backupPath);
     }
 
     internal PrivacyShieldBackup? ReadBackup()
@@ -1078,11 +1152,16 @@ internal sealed partial class PrivacyAndBrowserAuditService
         if (string.IsNullOrWhiteSpace(localAppData))
             return [];
 
+        var roaming = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
         return
         [
             ("Chrome", Path.Combine(localAppData, "Google", "Chrome", "User Data")),
             ("Edge", Path.Combine(localAppData, "Microsoft", "Edge", "User Data")),
-            ("Brave", Path.Combine(localAppData, "BraveSoftware", "Brave-Browser", "User Data"))
+            ("Brave", Path.Combine(localAppData, "BraveSoftware", "Brave-Browser", "User Data")),
+            ("Vivaldi", Path.Combine(localAppData, "Vivaldi", "User Data")),
+            ("Chromium", Path.Combine(localAppData, "Chromium", "User Data")),
+            ("Opera", Path.Combine(roaming, "Opera Software", "Opera Stable")),
+            ("Opera GX", Path.Combine(roaming, "Opera Software", "Opera GX Stable"))
         ];
     }
 }

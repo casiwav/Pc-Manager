@@ -29,7 +29,6 @@ public partial class ScanWindow
     private CommandDockWindow? _commandDock;
     private bool _isAttachedToDock;
     private string? _attachedDockTab;
-    private bool _proSuiteLoaded;
     private IReadOnlyList<CommandPaletteItem> _allCommands = [];
 
     internal sealed record CommandPaletteItem(string Title, Action Execute, string Words = "")
@@ -56,8 +55,6 @@ public partial class ScanWindow
 
     private void OnProSuiteOpened()
     {
-        if (_proSuiteLoaded) return;
-        _proSuiteLoaded = true;
         LoadPrivacyShieldState();
     }
 
@@ -316,7 +313,7 @@ public partial class ScanWindow
             ExtensionsStatusText.Say("Tarayıcı eklentileri taranıyor...", "Scanning browser extensions...");
             var exts = await Task.Run(() => _privacyAuditService.ScanBrowserExtensions());
             ExtensionsGrid.ItemsSource = exts.Select(e => new BrowserExtRowVm(
-                e.Browser,
+                e.Profile.Length == 0 ? e.Browser : $"{e.Browser} ({e.Profile})",
                 e.Name,
                 e.Version,
                 e.IsHighRisk ? UiText.Pick("Yüksek Risk", "High Risk") : UiText.Pick("Normal", "Normal"),
@@ -333,12 +330,21 @@ public partial class ScanWindow
             ShowToast(UiText.Pick("Kaldırılacak eklenti seçin.", "Select browser extension(s) to remove."));
             return;
         }
-        var ok = 0;
-        foreach (var row in selected)
-        {
-            if (PrivacyAndBrowserAuditService.RemoveExtensionToRecycleBin(row.Raw.FolderPath).Success) ok++;
-        }
-        ShowToast(UiText.Pick($"{ok}/{selected.Count} eklenti geri dönüşüme taşındı.", $"Moved {ok}/{selected.Count} extension(s) to Recycle Bin."));
+        var names = string.Join("\n", selected.Select(r => $"• {r.Name} — {r.Browser}"));
+        if (!ConfirmChange(
+                UiText.Pick(
+                    $"Bu eklentilerin dosyaları Geri Dönüşüm Kutusu'na taşınacak. Tarayıcı kapalı olmalı.\n\n{names}\n\nDevam edilsin mi?",
+                    $"The files of these extensions will be moved to the Recycle Bin. The browser has to be closed.\n\n{names}\n\nContinue?"),
+                UiText.Pick("Eklenti kaldırma onayı", "Confirm extension removal")))
+            return;
+
+        var results = selected.Select(row => (row.Name, Result: PrivacyAndBrowserAuditService.RemoveExtension(row.Raw))).ToList();
+        var ok = results.Count(r => r.Result.Success);
+        MessageBox.Show(
+            this,
+            UiText.Pick($"{ok}/{selected.Count} eklentinin dosyaları geri dönüşüme taşındı.", $"Moved the files of {ok}/{selected.Count} extension(s) to the Recycle Bin.") +
+            "\n\n" + string.Join("\n", results.Select(r => r.Result.Success ? "• " + r.Result.Message : $"• {r.Name}: {r.Result.Message}")),
+            "Fosheptic", MessageBoxButton.OK, MessageBoxImage.Information);
         OnScanExtensionsClick(sender, args);
     }
 
@@ -361,6 +367,7 @@ public partial class ScanWindow
             ChkPrivTailored.IsChecked == true,
             ChkPrivBing.IsChecked == true);
         var res = _privacyAuditService.ApplyPrivacyToggles(st);
+        LoadPrivacyShieldState();
         ShowToast(res.Message);
     }
 

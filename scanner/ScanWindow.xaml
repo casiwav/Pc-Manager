@@ -2907,7 +2907,7 @@
                             <Border x:Name="CardProCamMic" Style="{StaticResource GlassCard}" Margin="0,0,0,14" Padding="18,16">
                                 <StackPanel>
                                     <TextBlock Style="{StaticResource CardTitle}" Text="Camera, microphone and extensions" Margin="0,0,0,2" />
-                                    <TextBlock Text="See which apps access your camera or microphone and audit Chrome, Edge, and Brave extensions." FontSize="12.5" Foreground="#A3A3A3" Margin="0,0,0,10" TextWrapping="Wrap" />
+                                    <TextBlock Text="See which apps access your camera or microphone and audit your browser extensions." FontSize="12.5" Foreground="#A3A3A3" Margin="0,0,0,10" TextWrapping="Wrap" />
                                     <WrapPanel Margin="0,0,0,8">
                                         <Button x:Name="BtnRefreshCamMic" Content="Refresh Camera &amp; Mic" Style="{StaticResource PrimaryButton}" Height="30" Margin="0,0,12,6" Click="OnRefreshCamMicClick" />
                                         <Button x:Name="BtnScanExtensions" Content="Scan Browser Extensions" Style="{StaticResource GhostButton}" Height="30" Margin="0,0,8,6" Click="OnScanExtensionsClick" />
@@ -2959,9 +2959,9 @@
                             <Border x:Name="CardProPrivacyUsb" Style="{StaticResource GlassCard}" Margin="0,0,0,14" Padding="18,16">
                                 <StackPanel>
                                     <TextBlock Style="{StaticResource CardTitle}" Text="Privacy shield, USB scan and heat warning" Margin="0,0,0,2" />
-                                    <TextBlock Text="Disable Windows telemetry, scan USB drives for hidden threats, and toggle 85°C thermal alerts." FontSize="12.5" Foreground="#A3A3A3" Margin="0,0,0,10" TextWrapping="Wrap" />
+                                    <TextBlock Text="Limit Windows telemetry, scan USB drives for hidden threats, and toggle 85°C thermal alerts." FontSize="12.5" Foreground="#A3A3A3" Margin="0,0,0,10" TextWrapping="Wrap" />
                                     <WrapPanel Margin="0,0,0,8">
-                                        <CheckBox x:Name="ChkPrivTelemetry" Content="Disable Telemetry" Foreground="#EDEDED" Margin="0,0,14,6" />
+                                        <CheckBox x:Name="ChkPrivTelemetry" Content="Limit Telemetry" Foreground="#EDEDED" Margin="0,0,14,6" />
                                         <CheckBox x:Name="ChkPrivAdId" Content="Disable Advertising ID" Foreground="#EDEDED" Margin="0,0,14,6" />
                                         <CheckBox x:Name="ChkPrivActivity" Content="Disable Activity History" Foreground="#EDEDED" Margin="0,0,14,6" />
                                         <CheckBox x:Name="ChkPrivTailored" Content="Disable Tailored Experiences" Foreground="#EDEDED" Margin="0,0,14,6" />

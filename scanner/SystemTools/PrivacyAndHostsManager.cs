@@ -130,13 +130,20 @@ internal sealed class PrivacyAndHostsManager
     private readonly IPrivacyRegistryStore _registry;
     private readonly string _hostsPath;
     private readonly string _backupDir;
+    private readonly IServiceControl? _services;
+    private readonly Func<bool> _telemetryCanBeOff;
 
     internal PrivacyAndHostsManager(
         PerformanceOptimizer? optimizer = null,
         IPrivacyRegistryStore? registryStore = null,
         string? hostsPath = null,
-        string? backupDir = null)
+        string? backupDir = null,
+        IServiceControl? services = null,
+        Func<bool>? telemetryCanBeOff = null)
     {
+        // With a substitute registry there is no real service to talk to.
+        _services = services ?? (registryStore is null ? new WindowsServiceControl() : null);
+        _telemetryCanBeOff = telemetryCanBeOff ?? (() => WindowsEdition.AllowsTelemetryOff);
         _optimizer = optimizer ?? new PerformanceOptimizer();
         _registry = registryStore ?? WindowsPrivacyRegistryStore.Instance;
         _hostsPath = string.IsNullOrWhiteSpace(hostsPath) ? GetDefaultHostsPath() : hostsPath;
@@ -176,6 +183,8 @@ internal sealed class PrivacyAndHostsManager
         if (!_registry.TryWriteDword(localMachine: true, DataCollectionSubKey, AllowTelemetryValue, target, out var err))
             return new(false, err ?? UiText.Pick("Telemetri ayarı değiştirilemedi.", "Failed to update Windows Telemetry setting."));
         _optimizer.MarkChanged(PerformanceOptimizer.PrivacySetting);
+        if (disable && !_telemetryCanBeOff())
+            return new(true, UiText.Pick("Telemetri en aza indirildi (AllowTelemetry = 0).", "Telemetry set to the minimum (AllowTelemetry = 0).") + " " + WindowsEdition.RequiredDataNote);
         return new(true, disable
             ? UiText.Pick("Windows telemetrisi kapatıldı (AllowTelemetry = 0).", "Windows Telemetry policy set to Security/Off (AllowTelemetry = 0).")
             : UiText.Pick("Windows telemetrisi temel düzeye alındı (AllowTelemetry = 1).", "Windows Telemetry policy set to Basic (AllowTelemetry = 1)."));
@@ -197,12 +206,30 @@ internal sealed class PrivacyAndHostsManager
     {
         EnsurePrivacyBackupSaved();
         var target = disable ? 4 : 2;
-        if (!_registry.TryWriteDword(localMachine: true, DiagTrackSubKey, DiagTrackStartValue, target, out var err))
-            return new(false, err ?? UiText.Pick("DiagTrack hizmetinin başlangıç türü değiştirilemedi.", "Failed to update DiagTrack service startup mode."));
+        if (_services is null)
+        {
+            if (!_registry.TryWriteDword(localMachine: true, DiagTrackSubKey, DiagTrackStartValue, target, out var err))
+                return new(false, err ?? UiText.Pick("DiagTrack hizmetinin başlangıç türü değiştirilemedi.", "Failed to update DiagTrack service startup mode."));
+        }
+        else
+        {
+            var set = _services.SetStart("DiagTrack", target);
+            if (!set.Ok)
+                return new(false, UiText.Pick($"DiagTrack hizmetinin başlangıç türü değiştirilemedi: {set.Error}", $"Could not change the DiagTrack start type: {set.Error}"));
+        }
         _optimizer.MarkChanged(PerformanceOptimizer.PrivacySetting);
+
+        // The new start type counts from the next start; what runs now has to be stopped or started as well.
+        var change = _services is null ? (Ok: true, Error: string.Empty) : disable ? _services.Stop("DiagTrack") : _services.Start("DiagTrack");
+        if (!change.Ok)
+        {
+            return new(false, disable
+                ? UiText.Pick($"DiagTrack devre dışı bırakıldı ama şu an çalışmayı sürdürüyor (yeniden başlatınca kapanır): {change.Error}", $"DiagTrack is disabled but still running (it stops after a restart): {change.Error}")
+                : UiText.Pick($"DiagTrack otomatiğe alındı ama şimdi başlatılamadı: {change.Error}", $"DiagTrack is set to automatic but could not be started now: {change.Error}"));
+        }
         return new(true, disable
-            ? UiText.Pick("Telemetri hizmeti (DiagTrack) devre dışı bırakıldı.", "Connected User Experiences and Telemetry (DiagTrack) service set to Disabled (Start = 4).")
-            : UiText.Pick("Telemetri hizmeti (DiagTrack) otomatik başlatmaya alındı.", "Connected User Experiences and Telemetry (DiagTrack) service set to Automatic (Start = 2)."));
+            ? UiText.Pick("Telemetri hizmeti (DiagTrack) durduruldu ve devre dışı bırakıldı.", "The telemetry service (DiagTrack) was stopped and disabled.")
+            : UiText.Pick("Telemetri hizmeti (DiagTrack) otomatik başlatmaya alındı ve başlatıldı.", "The telemetry service (DiagTrack) was set to automatic and started."));
     }
 
     internal PerfOperationOutcome RestorePrivacyDefaults()
@@ -211,7 +238,7 @@ internal sealed class PrivacyAndHostsManager
         if (backup?.PrivacyBackup is null)
             return new(false, UiText.Pick("Kayıtlı gizlilik yedeği yok.", "No saved privacy baseline found in perf-backup.json."));
 
-        var (ok, notes) = RestorePrivacyState(backup.PrivacyBackup, _registry);
+        var (ok, notes) = RestorePrivacyState(backup.PrivacyBackup, _registry, _services);
         if (ok)
         {
             // The other settings in this file stay undoable; only the privacy part is done.
@@ -244,10 +271,13 @@ internal sealed class PrivacyAndHostsManager
 
     internal static (bool Success, List<string> RestoredItems) RestorePrivacyState(
         PrivacyBackupState backup,
-        IPrivacyRegistryStore? store = null)
+        IPrivacyRegistryStore? store = null,
+        IServiceControl? services = null)
     {
         ArgumentNullException.ThrowIfNull(backup);
         var reg = store ?? WindowsPrivacyRegistryStore.Instance;
+        // The Windows registry means this PC: its service manager has to hear of the change.
+        services ??= ReferenceEquals(reg, WindowsPrivacyRegistryStore.Instance) ? new WindowsServiceControl() : null;
         var restored = new List<string>();
         var okAll = true;
 
@@ -281,7 +311,15 @@ internal sealed class PrivacyAndHostsManager
                 okAll = false;
         }
 
-        if (backup.DiagTrackExisted && backup.PreviousDiagTrackStart is int prevDiag)
+        if (services is not null && backup.DiagTrackExisted && backup.PreviousDiagTrackStart is int previousStart)
+        {
+            // A service that was automatic is started again; one that cannot be is reported as not restored.
+            if (services.SetStart("DiagTrack", previousStart).Ok && (previousStart != 2 || services.Start("DiagTrack").Ok))
+                restored.Add("DiagTrack");
+            else
+                okAll = false;
+        }
+        else if (backup.DiagTrackExisted && backup.PreviousDiagTrackStart is int prevDiag)
         {
             if (reg.TryWriteDword(localMachine: true, DiagTrackSubKey, DiagTrackStartValue, prevDiag, out _))
                 restored.Add("DiagTrack");

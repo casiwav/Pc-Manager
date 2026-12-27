@@ -621,7 +621,11 @@ public partial class ScanWindow
     private async Task RefreshPrivacyAsync()
     {
         var status = await Task.Run(() => _privacyManager.GetPrivacyStatus());
-        PrivacyTelemetryState.Text = status.TelemetryDisabled == true ? UiText.Pick("Kapalı (Gizli)", "Disabled (Private)") : UiText.Pick("Varsayılan (Açık)", "Default (Enabled)");
+        PrivacyTelemetryState.Text = status.TelemetryDisabled == true
+            ? WindowsEdition.AllowsTelemetryOff
+                ? UiText.Pick("Kapalı (Gizli)", "Disabled (Private)")
+                : UiText.Pick("En az (yalnızca gerekli veriler)", "Minimum (required data only)")
+            : UiText.Pick("Varsayılan (Açık)", "Default (Enabled)");
         PrivacyAdIdState.Text = status.AdvertisingIdDisabled == true ? UiText.Pick("Kapalı (Gizli)", "Disabled (Private)") : UiText.Pick("Varsayılan (Açık)", "Default (Enabled)");
         PrivacyDiagTrackState.Text = status.DiagTrackDisabled == true ? UiText.Pick("Devre Dışı", "Disabled") : UiText.Pick("Etkin / Varsayılan", "Enabled / Default");
     }
