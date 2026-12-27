@@ -60,7 +60,8 @@ internal sealed record DeepTweakBackupItem(
     string TweakId,
     DateTimeOffset SavedAt,
     List<RegistryBackupEntry> RegistryValues,
-    List<CommandBackupEntry> CommandStates);
+    List<CommandBackupEntry> CommandStates,
+    List<RegistryBackupEntry>? AppliedValues = null); // what the tweak left behind, to notice later changes
 
 internal sealed record DeepTweakBackupFile(
     DateTimeOffset UpdatedAt,
@@ -79,12 +80,21 @@ internal interface IDeepTweakEnvironment
     Guid? GetActivePowerScheme();
     (bool Success, string StdOut, string StdErr) RunSystemExe(string exeName, IReadOnlyList<string> args, int timeoutMs = 6000);
     bool ApplyMouseAccelerationLive(int threshold1, int threshold2, int speed);
+    void ApplyVisualEffectsLive(bool animateWindows);
+
+    /// <summary>Services belong to the environment, so a fake registry can never be paired with real services.</summary>
+    IServiceControl Services { get; }
 }
 
 internal sealed partial class WindowsDeepTweakEnvironment : IDeepTweakEnvironment
 {
     internal static readonly WindowsDeepTweakEnvironment Instance = new();
 
+    public IServiceControl Services { get; } = new WindowsServiceControl();
+
+    private const uint SpiSetAnimation = 0x0049;
+    private const uint WmSettingChange = 0x001A;
+    private const uint SmtoAbortIfHung = 0x0002;
     private const uint SpiSetMouse = 0x0004;
     private const uint SpifUpdateIniFile = 0x01;
     private const uint SpifSendChange = 0x02;
@@ -354,6 +364,31 @@ internal sealed partial class WindowsDeepTweakEnvironment : IDeepTweakEnvironmen
         }
     }
 
+    public void ApplyVisualEffectsLive(bool animateWindows)
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        var animation = new AnimationInfo { Size = (uint)Marshal.SizeOf<AnimationInfo>(), MinAnimate = animateWindows ? 1 : 0 };
+        _ = SystemParametersInfoW(SpiSetAnimation, animation.Size, ref animation, SpifUpdateIniFile | SpifSendChange);
+        // Makes the shell and open programs read the transparency setting again.
+        _ = SendMessageTimeoutW(new IntPtr(0xFFFF), WmSettingChange, IntPtr.Zero, "ImmersiveColorSet", SmtoAbortIfHung, 1000, out _);
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct AnimationInfo
+    {
+        public uint Size;
+        public int MinAnimate;
+    }
+
+    [DllImport("user32.dll", SetLastError = true)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool SystemParametersInfoW(uint uiAction, uint uiParam, ref AnimationInfo pvParam, uint fWinIni);
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    private static extern IntPtr SendMessageTimeoutW(IntPtr hWnd, uint msg, IntPtr wParam, string lParam, uint flags, uint timeout, out IntPtr result);
+
     [DllImport("powrprof.dll")]
     [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
     private static extern uint PowerGetActiveScheme(IntPtr userRootPowerKey, out IntPtr activePolicyGuid);
@@ -603,11 +638,42 @@ internal sealed class DeepTweakEngine
             return new(false, 0, 1, UiText.Pick($"'{def.TitleTr}' atlandı: en az 16 GB RAM gerekir (bu bilgisayarda {gb:0.0} GB).", $"Skipped '{def.TitleEn}': requires >= 16 GB physical RAM (detected {gb:0.0} GB)."));
         }
 
+        var already = ReadTweakState(def).IsApplied;
+        if (already && ReadBackupFile()?.Items.ContainsKey(def.Id) != true)
+        {
+            // No backup on purpose: it would hold the tweaked values and a revert would change nothing.
+            return new(true, 0, 0, UiText.Pick($"'{def.TitleTr}' zaten ayarlıydı; bir şey değiştirilmedi.", $"'{def.TitleEn}' was already set; nothing was changed."));
+        }
+
+        if (!already && UnreadablePowerValue(def))
+            return new(false, 0, 1, UiText.Pick($"'{def.TitleTr}' uygulanmadı: şu anki güç ayarı okunamadığı için geri alınamazdı.", $"'{def.TitleEn}' was not applied: the current power setting cannot be read, so it could not be undone."));
+
         EnsureBackupCaptured(def);
         var (ok, detail) = ApplyTweakCore(def);
-        return ok
-            ? new(true, 1, 0, $"Applied '{def.TitleEn}': {detail}")
-            : new(false, 0, 1, $"Failed '{def.TitleEn}': {detail}");
+        if (ok && !ReadTweakState(def).IsApplied)
+            (ok, detail) = (false, UiText.Pick("Windows değişikliği tutmadı.", "Windows did not keep the change."));
+        RecordAppliedValues(def);
+
+        if (!ok)
+            return new(false, 0, 1, UiText.Pick($"'{def.TitleTr}' uygulanamadı: {detail} Değişen bir şey varsa 'Geri al' ile eski haline döner.", $"'{def.TitleEn}' could not be applied: {detail} Whatever did change can be undone with Restore."));
+
+        var restart = def.RequiresRestart ? UiText.Pick(" Bilgisayarı yeniden başlatınca etkili olur.", " Takes effect after a restart.") : string.Empty;
+        return new(true, 1, 0, UiText.Pick($"'{def.TitleTr}' uygulandı: {detail}.{restart}", $"'{def.TitleEn}' applied: {detail}.{restart}"));
+    }
+
+    private bool UnreadablePowerValue(DeepTweakDefinition def) => def.Id switch
+    {
+        "cpu-core-parking" => QueryPowerCfgAcIndex(SubProcessorGuid, CoreParkingGuid) is null,
+        "input-usb-suspend-off" => QueryPowerCfgAcIndex(UsbSubgroupGuid, UsbSuspendGuid) is null,
+        _ => false
+    };
+
+    private void RecordAppliedValues(DeepTweakDefinition def)
+    {
+        var file = ReadBackupFile();
+        if (file is null || !file.Items.TryGetValue(def.Id, out var item)) return;
+        file.Items[def.Id] = item with { AppliedValues = CaptureBackupForTweak(def).RegistryValues };
+        WriteBackupFile(file);
     }
 
     internal DeepTweakActionResult RevertTweak(string id)
@@ -616,6 +682,7 @@ internal sealed class DeepTweakEngine
         if (def is null)
             return new(false, 0, 1, UiText.Pick($"Bilinmeyen ayar: '{id}'.", $"Unknown tweak ID '{id}'."));
 
+        var restart = def.RequiresRestart ? UiText.Pick(" Bilgisayarı yeniden başlatınca etkili olur.", " Takes effect after a restart.") : string.Empty;
         var backupFile = ReadBackupFile();
         if (backupFile is not null && backupFile.Items.TryGetValue(def.Id, out var backupItem))
         {
@@ -624,14 +691,16 @@ internal sealed class DeepTweakEngine
             {
                 backupFile.Items.Remove(def.Id);
                 WriteBackupFile(backupFile);
-                return new(true, 1, 0, UiText.Pick($"'{def.TitleTr}' yedekten geri alındı: {msg}", $"Reverted '{def.TitleEn}' from backup: {msg}"));
+                return new(true, 1, 0, UiText.Pick($"'{def.TitleTr}' önceki değerlerine döndü.{restart}", $"'{def.TitleEn}' is back to its earlier values.{restart}"));
             }
             return new(false, 0, 1, UiText.Pick($"'{def.TitleTr}' tam olarak geri alınamadı: {msg}", $"Could not fully revert '{def.TitleEn}': {msg}"));
         }
 
         var (defOk, defMsg) = RevertToWindowsDefaultCore(def);
+        if (defOk && ReadTweakState(def).IsApplied)
+            (defOk, defMsg) = (false, UiText.Pick("Windows değişikliği tutmadı.", "Windows did not keep the change."));
         return defOk
-            ? new(true, 1, 0, UiText.Pick($"'{def.TitleTr}' Windows varsayılanına döndü: {defMsg}", $"Reverted '{def.TitleEn}' to Windows default: {defMsg}"))
+            ? new(true, 1, 0, UiText.Pick($"'{def.TitleTr}' için yedek yoktu; Windows varsayılanına döndürüldü.{restart}", $"There was no backup for '{def.TitleEn}'; it was set to the Windows default.{restart}"))
             : new(false, 0, 1, UiText.Pick($"'{def.TitleTr}' geri alınamadı: {defMsg}", $"Failed to revert '{def.TitleEn}': {defMsg}"));
     }
 
@@ -646,28 +715,34 @@ internal sealed class DeepTweakEngine
         };
 
         if (targets.Count == 0)
-            return new(false, 0, 0, $"Unknown preset '{presetName}'. Use 'safe' or 'gaming'.");
+            return new(false, 0, 0, UiText.Pick($"Bilinmeyen profil: '{presetName}'.", $"Unknown preset '{presetName}'."));
 
         var applied = 0;
-        var skipped = 0;
+        var already = 0;
+        var restart = false;
         var notes = new List<string>();
 
         foreach (var def in targets)
         {
             var res = ApplyTweak(def.Id);
-            if (res.Success) applied++;
+            if (!res.Success) notes.Add(res.Summary);
+            else if (res.AppliedCount == 0) already++;
             else
             {
-                skipped++;
-                notes.Add(res.Summary);
+                applied++;
+                restart |= def.RequiresRestart;
             }
         }
 
-        var summary = $"Preset '{normalized}': {applied} applied, {skipped} skipped.";
+        var summary = UiText.Pick(
+            $"{applied} ayar uygulandı, {already} tanesi zaten ayarlıydı, {notes.Count} tanesi uygulanamadı.",
+            $"{applied} settings applied, {already} were already set, {notes.Count} could not be applied.");
+        if (restart)
+            summary += " " + UiText.Pick("Bazıları bilgisayarı yeniden başlatınca etkili olur.", "Some take effect after a restart.");
         if (notes.Count > 0)
-            summary += " " + string.Join(" | ", notes.Take(3));
+            summary += " " + string.Join(" ", notes);
 
-        return new(applied > 0 || skipped == 0, applied, skipped, summary);
+        return new(applied + already > 0 || notes.Count == 0, applied, notes.Count, summary);
     }
 
     internal DeepTweakActionResult RestoreAllBackups()
@@ -677,27 +752,34 @@ internal sealed class DeepTweakEngine
             return new(false, 0, 0, UiText.Pick("Kayıtlı ince ayar yedeği yok.", "No saved deep-tweak backups found."));
 
         var restored = 0;
-        var failed = 0;
-        var remaining = new Dictionary<string, DeepTweakBackupItem>(StringComparer.OrdinalIgnoreCase);
+        var restart = false;
+        var notes = new List<string>();
 
-        foreach (var (id, item) in backupFile.Items)
+        foreach (var (id, item) in backupFile.Items.ToList())
         {
-            var (ok, _) = RestoreBackupItem(item);
-            if (ok) restored++;
+            var (ok, message) = RestoreBackupItem(item);
+            var def = FindDefinition(id);
+            if (ok)
+            {
+                restored++;
+                restart |= def?.RequiresRestart == true;
+                backupFile.Items.Remove(id);
+            }
             else
             {
-                failed++;
-                remaining[id] = item;
+                notes.Add($"'{(def is null ? id : UiText.Pick(def.TitleTr, def.TitleEn))}': {message}");
             }
         }
 
-        backupFile.Items.Clear();
-        foreach (var kv in remaining)
-            backupFile.Items[kv.Key] = kv.Value;
         WriteBackupFile(backupFile);
 
-        return new(failed == 0 && restored > 0, restored, failed,
-            $"Restored {restored} deep tweak(s) to original values{(failed > 0 ? $" ({failed} failed — run as Administrator)" : "")}.");
+        var summary = UiText.Pick($"{restored} ayar önceki değerlerine döndü.", $"{restored} settings are back to their earlier values.");
+        if (restart)
+            summary += " " + UiText.Pick("Bazıları bilgisayarı yeniden başlatınca etkili olur.", "Some take effect after a restart.");
+        if (notes.Count > 0)
+            summary += " " + UiText.Pick($"{notes.Count} ayar geri alınamadı, yedekleri duruyor: ", $"{notes.Count} could not be restored, their backups are kept: ") + string.Join(" ", notes);
+
+        return new(notes.Count == 0 && restored > 0, restored, notes.Count, summary);
     }
 
     internal DeepTweakBackupFile? ReadBackupFile()
@@ -736,6 +818,7 @@ internal sealed class DeepTweakEngine
         var file = ReadBackupFile() ?? new DeepTweakBackupFile(DateTimeOffset.UtcNow, new(StringComparer.OrdinalIgnoreCase));
         if (file.Items.TryGetValue(def.Id, out var existing))
         {
+            existing = KeepNewerUserValues(def, file, existing);
             CaptureAdditionalPowerScheme(def, file, existing);
             return;
         }
@@ -743,6 +826,34 @@ internal sealed class DeepTweakEngine
         var item = CaptureBackupForTweak(def);
         file.Items[def.Id] = item;
         WriteBackupFile(file);
+    }
+
+    // A value that no longer is what the tweak left behind was changed by the user or Windows since:
+    // that is the value a revert has to bring back.
+    private DeepTweakBackupItem KeepNewerUserValues(DeepTweakDefinition def, DeepTweakBackupFile file, DeepTweakBackupItem existing)
+    {
+        if (existing.AppliedValues is not { } applied) return existing;
+
+        static bool SameSlot(RegistryBackupEntry a, RegistryBackupEntry b) =>
+            a.LocalMachine == b.LocalMachine &&
+            string.Equals(a.SubKey, b.SubKey, StringComparison.OrdinalIgnoreCase) &&
+            string.Equals(a.ValueName, b.ValueName, StringComparison.OrdinalIgnoreCase);
+
+        var values = existing.RegistryValues.ToList();
+        foreach (var now in CaptureBackupForTweak(def).RegistryValues)
+        {
+            var left = applied.FirstOrDefault(a => SameSlot(a, now));
+            if (left is not null && left.Existed == now.Existed && left.PreviousValue == now.PreviousValue) continue;
+
+            var index = values.FindIndex(v => SameSlot(v, now));
+            if (index < 0) values.Add(now);        // a network adapter that was not there before
+            else if (left is not null) values[index] = now;
+        }
+
+        var merged = existing with { RegistryValues = values };
+        file.Items[def.Id] = merged;
+        WriteBackupFile(file);
+        return merged;
     }
 
     // Re-applying after the user switched power plans changes that plan too, so remember its value as well.
@@ -784,7 +895,7 @@ internal sealed class DeepTweakEngine
                 break;
             case "cpu-core-parking":
                 cmdEntries.Add(new("powercfg-ac", $"{SubProcessorGuid}|{CoreParkingGuid}",
-                    (QueryPowerCfgAcIndex(SubProcessorGuid, CoreParkingGuid) ?? 10).ToString(CultureInfo.InvariantCulture),
+                    QueryPowerCfgAcIndex(SubProcessorGuid, CoreParkingGuid)?.ToString(CultureInfo.InvariantCulture) ?? string.Empty,
                     _env.GetActivePowerScheme()?.ToString("D")));
                 break;
             case "cpu-mmcss-games":
@@ -835,7 +946,10 @@ internal sealed class DeepTweakEngine
             }
             case "svc-telemetry-slim":
                 foreach (var (svc, _) in TelemetrySlimServices)
+                {
                     SnapshotReg(true, $@"SYSTEM\CurrentControlSet\Services\{svc}", "Start");
+                    cmdEntries.Add(new("service-running", svc, _env.Services.IsRunning(svc) == true ? "1" : "0"));
+                }
                 break;
             case "svc-bg-uwp-off":
                 SnapshotReg(false, @"Software\Microsoft\Windows\CurrentVersion\BackgroundAccessApplications", "GlobalUserDisabled");
@@ -843,10 +957,11 @@ internal sealed class DeepTweakEngine
                 break;
             case "svc-sysmain-manual":
                 SnapshotReg(true, @"SYSTEM\CurrentControlSet\Services\SysMain", "Start");
+                cmdEntries.Add(new("service-running", "SysMain", _env.Services.IsRunning("SysMain") == true ? "1" : "0"));
                 break;
             case "input-usb-suspend-off":
                 cmdEntries.Add(new("powercfg-ac", $"{UsbSubgroupGuid}|{UsbSuspendGuid}",
-                    (QueryPowerCfgAcIndex(UsbSubgroupGuid, UsbSuspendGuid) ?? 1).ToString(CultureInfo.InvariantCulture),
+                    QueryPowerCfgAcIndex(UsbSubgroupGuid, UsbSuspendGuid)?.ToString(CultureInfo.InvariantCulture) ?? string.Empty,
                     _env.GetActivePowerScheme()?.ToString("D")));
                 break;
             case "input-raw-mouse":
@@ -973,18 +1088,7 @@ internal sealed class DeepTweakEngine
             }
 
             case "svc-telemetry-slim":
-            {
-                var ok = true;
-                foreach (var (svc, startVal) in TelemetrySlimServices)
-                {
-                    if (ProtectedServices.Contains(svc)) continue;
-                    var keyPath = $@"SYSTEM\CurrentControlSet\Services\{svc}";
-                    var (exists, _, _) = _env.ReadRegistry(true, keyPath, "Start");
-                    if (!exists) continue;
-                    ok &= WriteDword(true, keyPath, "Start", startVal, errors);
-                }
-                return ok ? (true, UiText.Pick("Telemetri ve eski hizmetler azaltıldı", "Telemetry & legacy services slimmed")) : (false, string.Join("; ", errors));
-            }
+                return SlimServices(TelemetrySlimServices);
 
             case "svc-bg-uwp-off":
             {
@@ -994,9 +1098,7 @@ internal sealed class DeepTweakEngine
             }
 
             case "svc-sysmain-manual":
-                return WriteDword(true, @"SYSTEM\CurrentControlSet\Services\SysMain", "Start", 3, errors)
-                    ? (true, UiText.Pick("SysMain elle başlatmaya alındı (Start = 3)", "SysMain set to Manual (Start = 3)"))
-                    : (false, string.Join("; ", errors));
+                return SlimServices([("SysMain", 3)]);
 
             case "input-usb-suspend-off":
                 return SetPowerCfgAcIndex(UsbSubgroupGuid, UsbSuspendGuid, 0);
@@ -1015,12 +1117,62 @@ internal sealed class DeepTweakEngine
                 var ok = WriteDword(false, @"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize", "EnableTransparency", 0, errors)
                       & WriteDword(false, @"Software\Microsoft\Windows\CurrentVersion\Explorer\VisualEffects", "VisualFXSetting", 3, errors)
                       & WriteString(false, @"Control Panel\Desktop\WindowMetrics", "MinAnimate", "0", errors);
+                _env.ApplyVisualEffectsLive(animateWindows: false);
                 return ok ? (true, UiText.Pick("Animasyon ve saydamlık azaltıldı (ClearType açık)", "Animations & transparency slimmed (ClearType kept)")) : (false, string.Join("; ", errors));
             }
 
             default:
                 return (false, "Unsupported tweak ID.");
         }
+    }
+
+    /// <summary>Sets the start type and stops the service now. A service is never moved to a less restricted type.</summary>
+    private (bool Success, string Detail) SlimServices(IReadOnlyList<(string ServiceName, int TargetStart)> targets)
+    {
+        var services = _env.Services;
+        var installed = 0;
+        var stopped = 0;
+        var failed = new List<string>();
+        var stillRunning = new List<string>();
+
+        foreach (var (name, target) in targets)
+        {
+            if (ProtectedServices.Contains(name) || services.StartType(name) is not { } current) continue;
+            installed++;
+            if (current < target && services.SetStart(name, target) is { Ok: false } set)
+            {
+                failed.Add($"{name}: {set.Error}");
+                continue;
+            }
+
+            if (services.IsRunning(name) != true) continue;
+            if (services.Stop(name).Ok) stopped++;
+            else stillRunning.Add(name);
+        }
+
+        if (installed == 0)
+            return (false, UiText.Pick("Bu hizmetler bu bilgisayarda yok.", "These services are not on this PC."));
+
+        var detail = UiText.Pick($"{installed - failed.Count} hizmet ayarlandı, {stopped} tanesi durduruldu", $"{installed - failed.Count} services set, {stopped} stopped");
+        if (stillRunning.Count > 0)
+            detail += UiText.Pick($"; {string.Join(", ", stillRunning)} şimdi durmadı, yeniden başlatınca devre dışı kalır", $"; {string.Join(", ", stillRunning)} did not stop now and stays off after a restart");
+        if (failed.Count > 0)
+            return (false, detail + ". " + string.Join("; ", failed));
+        return (true, detail);
+    }
+
+    private const string ServicesSubKey = @"SYSTEM\CurrentControlSet\Services\";
+
+    private static bool IsServiceStart(RegistryBackupEntry entry) =>
+        entry.LocalMachine && entry.ValueName == "Start" &&
+        entry.SubKey.StartsWith(ServicesSubKey, StringComparison.OrdinalIgnoreCase);
+
+    private bool Restored(RegistryBackupEntry entry)
+    {
+        var (exists, value, kind) = _env.ReadRegistry(entry.LocalMachine, entry.SubKey, entry.ValueName);
+        return !entry.Existed || entry.PreviousValue is null
+            ? !exists
+            : exists && FormatRegistryValue(value, kind) == entry.PreviousValue;
     }
 
     /// <summary>
@@ -1062,6 +1214,19 @@ internal sealed class DeepTweakEngine
 
         foreach (var reg in item.RegistryValues)
         {
+            if (IsServiceStart(reg))
+            {
+                // Through the service manager, so that it applies now. A service that did not exist is left alone.
+                var name = reg.SubKey[ServicesSubKey.Length..];
+                if (reg.Existed && int.TryParse(reg.PreviousValue, NumberStyles.Integer, CultureInfo.InvariantCulture, out var start) &&
+                    _env.Services.SetStart(name, start) is { Ok: false } set)
+                {
+                    okAll = false;
+                    errors.Add($"{name}: {set.Error}");
+                }
+                continue;
+            }
+
             if (!reg.Existed || reg.PreviousValue is null)
             {
                 if (!_env.TryDeleteRegistryValue(reg.LocalMachine, reg.SubKey, reg.ValueName, out var err))
@@ -1097,7 +1262,16 @@ internal sealed class DeepTweakEngine
 
         foreach (var cmd in item.CommandStates)
         {
-            if (cmd.Kind == "powercfg-ac")
+            if (cmd.Kind == "service-running")
+            {
+                if (cmd.PreviousValue == "1" && _env.Services.IsRunning(cmd.Key) != true &&
+                    _env.Services.Start(cmd.Key) is { Ok: false } start)
+                {
+                    okAll = false;
+                    errors.Add($"{cmd.Key}: {start.Error}");
+                }
+            }
+            else if (cmd.Kind == "powercfg-ac")
             {
                 var parts = cmd.Key.Split('|');
                 if (parts.Length == 2 && int.TryParse(cmd.PreviousValue, NumberStyles.Integer, CultureInfo.InvariantCulture, out var idx))
@@ -1122,7 +1296,46 @@ internal sealed class DeepTweakEngine
             }
         }
 
+        var unchanged = item.RegistryValues.Where(r => !(IsServiceStart(r) && !r.Existed) && !Restored(r)).Select(r => r.ValueName).ToList();
+        if (unchanged.Count > 0)
+        {
+            okAll = false;
+            errors.Add(UiText.Pick($"Geri dönmeyen değerler: {string.Join(", ", unchanged)}", $"Values that did not come back: {string.Join(", ", unchanged)}"));
+        }
+
+        if (item.TweakId == "visual-animations-slim" && okAll)
+        {
+            var animate = item.RegistryValues.FirstOrDefault(r => r.ValueName == "MinAnimate");
+            _env.ApplyVisualEffectsLive(animate?.PreviousValue != "0");
+        }
+
         return okAll ? (true, UiText.Pick("Eski değerler geri yüklendi", "Restored original values")) : (false, string.Join("; ", errors));
+    }
+
+    private static readonly (string ServiceName, int DefaultStart)[] TelemetryDefaultServices =
+    [
+        ("DiagTrack", 2),
+        ("dmwappushservice", 3),
+        ("MapsBroker", 2),
+        ("Fax", 3),
+        ("RemoteRegistry", 4),
+        ("RetailDemo", 3),
+        ("WerSvc", 3)
+    ];
+
+    private Func<string?> Dword(bool lm, string subKey, string name, int value) => () =>
+        _env.TryWriteRegistry(lm, subKey, name, value, RegistryValueKind.DWord, out var error) ? null : error ?? name;
+
+    private Func<string?> Text(bool lm, string subKey, string name, string value) => () =>
+        _env.TryWriteRegistry(lm, subKey, name, value, RegistryValueKind.String, out var error) ? null : error ?? name;
+
+    private Func<string?> Removed(bool lm, string subKey, string name) => () =>
+        _env.TryDeleteRegistryValue(lm, subKey, name, out var error) ? null : error ?? name;
+
+    private static (bool Success, string Detail) Defaults(params Func<string?>[] changes)
+    {
+        var errors = changes.Select(change => change()).Where(error => error is not null).ToList();
+        return (errors.Count == 0, string.Join("; ", errors));
     }
 
     private (bool Success, string Detail) RevertToWindowsDefaultCore(DeepTweakDefinition def)
@@ -1176,6 +1389,51 @@ internal sealed class DeepTweakEngine
                 _ = _env.ApplyMouseAccelerationLive(6, 10, 1);
                 if (!ok) errors.AddRange(new[] { m1, m2, m3 }.Where(s => !string.IsNullOrWhiteSpace(s))!);
                 return ok ? (true, UiText.Pick("Windows'un varsayılan fare ayarı geri yüklendi", "Default Windows mouse curve restored")) : (false, string.Join("; ", errors));
+            }
+            case "cpu-mmcss-games":
+            {
+                const string mmcss = @"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Multimedia\SystemProfile";
+                const string games = mmcss + @"\Tasks\Games";
+                return Defaults(
+                    Dword(true, mmcss, "SystemResponsiveness", 20),
+                    Dword(true, games, "GPU Priority", 8),
+                    Dword(true, games, "Priority", 2),
+                    Text(true, games, "Scheduling Category", "Medium"),
+                    Text(true, games, "SFIO Priority", "Normal"));
+            }
+            case "gpu-gamedvr-off":
+                return Defaults(
+                    Dword(false, @"System\GameConfigStore", "GameDVR_Enabled", 1),
+                    Removed(false, @"System\GameConfigStore", "GameDVR_FSEBehaviorMode"),
+                    Dword(false, @"SOFTWARE\Microsoft\Windows\CurrentVersion\GameDVR", "AppCaptureEnabled", 1));
+            case "gpu-hags-on":
+                return Defaults(Removed(true, @"SYSTEM\CurrentControlSet\Control\GraphicsDrivers", "HwSchMode"));
+            case "net-nagle-off":
+                return Defaults(_env.GetActiveTcpIpInterfaceSubKeys()
+                    .SelectMany(i => new[] { Removed(true, i, "TcpAckFrequency"), Removed(true, i, "TCPNoDelay") })
+                    .ToArray());
+            case "svc-telemetry-slim":
+            {
+                var failed = new List<string>();
+                foreach (var (name, start) in TelemetryDefaultServices)
+                {
+                    if (_env.Services.StartType(name) is null) continue;
+                    if (_env.Services.SetStart(name, start) is { Ok: false } set) failed.Add($"{name}: {set.Error}");
+                }
+                return failed.Count == 0 ? (true, string.Empty) : (false, string.Join("; ", failed));
+            }
+            case "svc-bg-uwp-off":
+                return Defaults(
+                    Removed(false, @"Software\Microsoft\Windows\CurrentVersion\BackgroundAccessApplications", "GlobalUserDisabled"),
+                    Removed(false, @"Software\Microsoft\Windows\CurrentVersion\Search", "BackgroundAppGlobalToggle"));
+            case "visual-animations-slim":
+            {
+                var result = Defaults(
+                    Dword(false, @"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize", "EnableTransparency", 1),
+                    Dword(false, @"Software\Microsoft\Windows\CurrentVersion\Explorer\VisualEffects", "VisualFXSetting", 0),
+                    Text(false, @"Control Panel\Desktop\WindowMetrics", "MinAnimate", "1"));
+                _env.ApplyVisualEffectsLive(animateWindows: true);
+                return result;
             }
             default:
                 return (false, UiText.Pick("Bu ayarın yedeği yok.", "No backup found for this tweak."));
@@ -1268,9 +1526,13 @@ internal sealed class DeepTweakEngine
             }
             case "svc-telemetry-slim":
             {
-                var diag = ReadDwordOrNull(true, @"SYSTEM\CurrentControlSet\Services\DiagTrack", "Start");
-                var dmw = ReadDwordOrNull(true, @"SYSTEM\CurrentControlSet\Services\dmwappushservice", "Start");
-                return new(def, diag == 4 && (dmw is null or 4), $"DiagTrack Start={diag?.ToString(CultureInfo.InvariantCulture) ?? "Default"}");
+                var starts = TelemetrySlimServices
+                    .Select(s => (Current: _env.Services.StartType(s.ServiceName), s.TargetStart))
+                    .Where(s => s.Current is not null)
+                    .ToList();
+                var limited = starts.Count(s => s.Current >= s.TargetStart);
+                return new(def, starts.Count > 0 && limited == starts.Count,
+                    UiText.Pick($"{starts.Count} hizmetten {limited} tanesi sınırlı", $"{limited} of {starts.Count} services limited"));
             }
             case "svc-bg-uwp-off":
             {

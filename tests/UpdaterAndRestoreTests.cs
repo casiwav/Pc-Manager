@@ -369,6 +369,8 @@ public sealed class UpdaterAndRestoreTests : IDisposable
     {
         private readonly Dictionary<Guid, int> _values = new() { [Balanced] = 10, [HighPerformance] = 50 };
         public Guid Active { get; set; } = Balanced;
+        public void ApplyVisualEffectsLive(bool animateWindows) { }
+        public IServiceControl Services => throw new NotSupportedException();
         public int Value(Guid scheme) => _values[scheme];
 
         public ulong TotalPhysicalMemoryBytes => 32UL << 30;
