@@ -362,6 +362,39 @@ public sealed class AutoOptimizerAndCleanerTests
     }
 
     [Fact]
+    public void Idle_means_no_processor_time_and_never_the_front_program_or_a_game()
+    {
+        static ProcessSample P(int pid, string name, int? cpu = 10, string? path = null) =>
+            new(pid, name, 1, cpu is { } ms ? TimeSpan.FromMilliseconds(ms) : null, path);
+
+        ProcessSample[] first =
+        [
+            P(300, "notepad"), P(301, "browser"), P(302, "browser"), P(303, "front"), P(304, "front"),
+            P(305, "shooter", path: @"D:\SteamLibrary\steamapps\common\x\shooter.exe"), P(306, "mygame"), P(307, "locked", cpu: null)
+        ];
+        var second = first.Where(p => p.CpuTime is not null).ToDictionary(p => p.Pid, p => p.CpuTime!.Value);
+        second[302] += TimeSpan.FromMilliseconds(16); // one tab works, so the whole browser is busy
+
+        var idle = AutoOptimizerService.SelectIdle(first, second, currentPid: 100, currentSession: 1, foregroundPid: 303, foregroundName: "front",
+            watchedGames: new HashSet<string> { "mygame" });
+
+        Assert.Equal([300], idle);
+    }
+
+    [Fact]
+    public void Ram_results_report_the_change_in_available_memory_and_a_standby_purge_claims_nothing()
+    {
+        var available = 1_000UL * 1024 * 1024;
+        var trimmed = PerformanceOptimizer.TrimWorkingSets(
+            () => (50, 16_000UL * 1024 * 1024, available),
+            () => { available += 200UL * 1024 * 1024; return 7; });
+        Assert.Equal(200L * 1024 * 1024, trimmed.AvailableGainBytes);
+
+        var standbyOnly = AutoOptimizerService.Describe(standbyPurged: true, trimTried: false, trimmed: 0, gainBytes: 0, 80, 80);
+        Assert.DoesNotContain("MB", standbyOnly);
+    }
+
+    [Fact]
     public void FindingCleaner_CleanTraceOrLog_cleans_matching_prefetch_recent_and_records_cleaned_traces_while_blocking_windows_os()
     {
         if (!OperatingSystem.IsWindows()) return;

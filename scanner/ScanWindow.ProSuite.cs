@@ -78,63 +78,63 @@ public partial class ScanWindow
     // 1-CLICK SMART CARE (OVERVIEW)
     // =========================================================================
 
-    private async void OnSmartCareAuditClick(object sender, RoutedEventArgs args)
-    {
-        BtnSmartCareAudit.IsEnabled = false;
-        SmartCareSummaryText.Say("Akıllı Bakım denetimi çalıştırılıyor...", "Running Smart Care audit...");
-        try
+    private async void OnSmartCareAuditClick(object sender, RoutedEventArgs args) =>
+        await RunExclusiveAsync("smartcare", async () =>
         {
+            SmartCareSummaryText.Say("Akıllı Bakım denetimi çalıştırılıyor...", "Running Smart Care audit...");
             var report = await _smartCareService.RunSmartCareAuditAsync(_settings.Load().ExcludedCacheEntries);
             SmartCareScoreText.Text = $"{report.HealthScore}/100";
             SmartCareSummaryText.Text = report.Summary;
             ShowToast(UiText.Pick($"Akıllı Bakım Skoru: {report.HealthScore}/100", $"Smart Care Score: {report.HealthScore}/100"));
-        }
-        finally
-        {
-            BtnSmartCareAudit.IsEnabled = true;
-        }
-    }
+        }, BtnSmartCareAudit, BtnSmartCareFix);
 
-    private async void OnSmartCareFixClick(object sender, RoutedEventArgs args)
-    {
-        BtnSmartCareFix.IsEnabled = false;
-        SmartCareSummaryText.Say("Akıllı Bakım temizliği uygulanıyor...", "Applying 1-Click Smart Care fix...");
-        try
+    private async void OnSmartCareFixClick(object sender, RoutedEventArgs args) =>
+        await RunExclusiveAsync("smartcare", async () =>
         {
-            var fix = await _smartCareService.RunSmartCareFixAsync(_settings.Load().ExcludedCacheEntries);
+            SmartCareSummaryText.Say("Akıllı Bakım temizliği uygulanıyor...", "Applying 1-Click Smart Care fix...");
+            var settings = _settings.Load();
+            var fix = await _smartCareService.RunSmartCareFixAsync(settings.ExcludedCacheEntries, settings.AutoTrimIdleProcesses);
+            // The score on screen belongs to the PC as it is now, not as it was before the fix.
+            var report = await _smartCareService.RunSmartCareAuditAsync(settings.ExcludedCacheEntries);
+            SmartCareScoreText.Text = $"{report.HealthScore}/100";
             SmartCareSummaryText.Text = fix.Summary;
             ShowToast(fix.Summary);
-        }
-        finally
-        {
-            BtnSmartCareFix.IsEnabled = true;
-        }
-    }
+        }, BtnSmartCareAudit, BtnSmartCareFix);
 
     // =========================================================================
     // WINDOWS UPDATE REMNANTS & FULL SYSTEM HEALTH REPAIR (STORAGE TAB)
     // =========================================================================
 
-    private async void OnRunFullHealthRepairClick(object sender, RoutedEventArgs args)
-    {
-        BtnRunFullHealthRepair.IsEnabled = false;
-        HealthRepairLogText.Clear();
-        var progress = new Progress<string>(line =>
+    private CancellationTokenSource? _fullRepairCts;
+
+    // Shares the "repair" lock with the single SFC and DISM buttons: Windows cannot run two of them at once.
+    private async void OnRunFullHealthRepairClick(object sender, RoutedEventArgs args) =>
+        await RunExclusiveAsync("repair", async () =>
         {
-            HealthRepairLogText.AppendText(line + Environment.NewLine);
-            HealthRepairLogText.ScrollToEnd();
-        });
-        try
-        {
-            var res = await _wuRepairService.RunFullHealthRepairAsync(progress);
-            HealthRepairLogText.AppendText(res.SummaryMessage + Environment.NewLine);
-            ShowToast(res.SummaryMessage);
-        }
-        finally
-        {
-            BtnRunFullHealthRepair.IsEnabled = true;
-        }
-    }
+            using var cts = new CancellationTokenSource();
+            _fullRepairCts = cts;
+            BtnCancelFullHealthRepair.IsEnabled = true;
+            HealthRepairLogText.Clear();
+            var progress = new Progress<string>(line =>
+            {
+                HealthRepairLogText.AppendText(line + Environment.NewLine);
+                HealthRepairLogText.ScrollToEnd();
+            });
+            try
+            {
+                var res = await _wuRepairService.RunFullHealthRepairAsync(progress, cts.Token);
+                HealthRepairLogText.AppendText(res.SummaryMessage + Environment.NewLine);
+                HealthRepairLogText.ScrollToEnd();
+                ShowToast(res.SummaryMessage);
+            }
+            finally
+            {
+                _fullRepairCts = null;
+                BtnCancelFullHealthRepair.IsEnabled = false;
+            }
+        }, BtnRunFullHealthRepair, BtnRepairSfc, BtnRepairDism, BtnRepairDismAnalyze, BtnRepairIconCache);
+
+    private void OnCancelFullHealthRepairClick(object sender, RoutedEventArgs args) => _fullRepairCts?.Cancel();
 
     // =========================================================================
     // PRO GUARD & TOOLS TAB
@@ -702,7 +702,9 @@ public partial class ScanWindow
         BtnExportPreFormat.IsEnabled = false;
         try
         {
-            var res = await _bootDiskService.ExportPreFormatBackupAsync(dlg.FolderName);
+            var progress = new Progress<string>(line => BackupResultText.Text = line);
+            var res = await _bootDiskService.ExportPreFormatBackupAsync(dlg.FolderName, progress);
+            BackupResultText.Text = res.Summary;
             ShowToast(res.Summary);
         }
         finally
@@ -746,24 +748,36 @@ public partial class ScanWindow
             CleanRam: () => Dispatcher.InvokeAsync(() => _ = RunCleanRamNowAsync(fromTray: true)),
             ToggleFanMode: () =>
             {
-                var nextCurve = _gpuFanControl.CurrentProfile.PreferredMode != FanControlMode.CustomCurve;
+                var nextCurve = _gpuFanControl.ActiveMode != FanControlMode.CustomCurve;
                 var res = nextCurve
                     ? _gpuFanControl.ApplyCustomCurve(_gpuFanControl.CurrentCurve)
                     : _gpuFanControl.ApplyAuto();
                 if (IsVisible && PanelFanControl.Visibility == Visibility.Visible) RefreshFanControlUi();
                 ShowToast(res.Message);
-                return nextCurve ? UiText.Pick("Eğri", "Curve") : UiText.Pick("Oto", "Auto");
+                return FanBadge(); // what is active now, also when the change failed
             },
             ToggleMiniHud: () => Dispatcher.InvokeAsync(ToggleMiniHud),
             DisableDock: () => Dispatcher.InvokeAsync(HideCommandDockFromUser)));
 
-        var fanLabel = _gpuFanControl.CurrentProfile.PreferredMode == FanControlMode.CustomCurve
-            ? UiText.Pick("Eğri", "Curve")
-            : UiText.Pick("Oto", "Auto");
-        _commandDock.SetFanBadge(fanLabel);
+        _commandDock.SetFanBadge(FanBadge());
         _commandDock.SetUpdateAvailable(_latestRelease?.TagName);
         return _commandDock;
     }
+
+    private string FanBadge() => _gpuFanControl.ActiveMode switch
+    {
+        FanControlMode.CustomCurve => UiText.Pick("Eğri", "Curve"),
+        FanControlMode.Manual => UiText.Pick("Sabit", "Manual"),
+        _ => UiText.Pick("Oto", "Auto")
+    };
+
+    private void OnFanOverrideLost(string message) =>
+        Dispatcher.BeginInvoke(() =>
+        {
+            _commandDock?.SetFanBadge(FanBadge());
+            if (PanelFanControl.Visibility == Visibility.Visible) RefreshFanControlUi();
+            ShowToast(message);
+        });
 
     private void ToggleAttachedSectionFromDock(string tabTag, Rect dockVisibleDip, DockEdge dockEdge)
     {

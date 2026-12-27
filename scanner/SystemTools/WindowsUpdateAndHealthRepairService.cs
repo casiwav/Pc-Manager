@@ -10,7 +10,8 @@ internal sealed record HealthRepairStepResult(
     string Command,
     bool Success,
     int ExitCode,
-    string OutputSummary);
+    string OutputSummary,
+    bool RestartNeeded = false);
 
 internal sealed record FullHealthRepairResult(
     bool Success,
@@ -21,8 +22,10 @@ internal sealed class WindowsUpdateAndHealthRepairService
 {
     internal async Task<FullHealthRepairResult> RunFullHealthRepairAsync(
         IProgress<string>? progress = null,
-        CancellationToken ct = default)
+        CancellationToken ct = default,
+        Func<string, string, string[], IProgress<string>?, CancellationToken, Task<HealthRepairStepResult>>? stepRunner = null)
     {
+        var runStep = stepRunner ?? RunPinnedStepAsync;
         if (!OperatingSystem.IsWindows())
         {
             const string msg = "Windows Health Repair is supported on Windows only.";
@@ -51,27 +54,74 @@ internal sealed class WindowsUpdateAndHealthRepairService
         };
 
         var steps = new List<HealthRepairStepResult>(pipeline.Length);
-        var allSucceeded = true;
+        var cancelled = false;
 
         foreach (var (stepName, exePath, args) in pipeline)
         {
-            ct.ThrowIfCancellationRequested();
+            if (ct.IsCancellationRequested) { cancelled = true; break; }
             var cmdDisplay = $"{Path.GetFileName(exePath)} {string.Join(' ', args)}";
             progress?.Report($"=== {stepName}: {cmdDisplay} ===");
 
-            var stepResult = await RunPinnedStepAsync(stepName, exePath, args, progress, ct).ConfigureAwait(false);
-            steps.Add(stepResult);
-
-            if (!stepResult.Success)
-                allSucceeded = false;
+            try
+            {
+                steps.Add(await runStep(stepName, exePath, args, progress, ct).ConfigureAwait(false));
+            }
+            catch (OperationCanceledException)
+            {
+                cancelled = true;
+                break;
+            }
         }
 
-        var passedCount = steps.Count(s => s.Success);
-        var summary = allSucceeded
-            ? UiText.Pick($"{steps.Count} onarım adımının hepsi başarıyla bitti.", $"All {steps.Count} Windows health repair steps completed successfully.")
-            : UiText.Pick($"{steps.Count} onarım adımından {passedCount} tanesi hatasız bitti; ayrıntılar adımların çıktısında.", $"Completed {passedCount}/{steps.Count} repair steps without errors; review step output for details.");
+        cancelled |= ct.IsCancellationRequested;
+        return SummarizePipeline(steps, pipeline.Select(p => p.StepName).ToList(), cancelled);
+    }
 
-        return new FullHealthRepairResult(allSucceeded, steps, summary);
+    internal static FullHealthRepairResult SummarizePipeline(
+        IReadOnlyList<HealthRepairStepResult> steps,
+        IReadOnlyList<string> allStepNames,
+        bool cancelled)
+    {
+        var passed = steps.Count(s => s.Success);
+        var failed = steps.Where(s => !s.Success).ToList();
+        var allSucceeded = !cancelled && failed.Count == 0 && steps.Count == allStepNames.Count;
+
+        var text = new StringBuilder();
+        text.Append(allSucceeded
+            ? UiText.Pick($"{steps.Count} onarım adımının hepsi bitti.", $"All {steps.Count} repair steps finished.")
+            : cancelled
+                ? UiText.Pick($"Onarım iptal edildi: {allStepNames.Count} adımdan {passed} tanesi bitti.", $"Repair cancelled: {passed} of {allStepNames.Count} steps finished.")
+                : UiText.Pick($"{allStepNames.Count} onarım adımından {passed} tanesi bitti.", $"{passed} of {allStepNames.Count} repair steps finished."));
+
+        foreach (var step in failed)
+            text.Append(' ').Append(UiText.Pick($"Tamamlanamadı: {step.StepName} ({step.OutputSummary})", $"Not completed: {step.StepName} ({step.OutputSummary})"));
+
+        var notRun = allStepNames.Skip(steps.Count).ToList();
+        if (notRun.Count > 0)
+            text.Append(' ').Append(UiText.Pick($"Çalıştırılmadı: {string.Join(", ", notRun)}.", $"Not run: {string.Join(", ", notRun)}."));
+        if (steps.Any(s => s.RestartNeeded))
+            text.Append(' ').Append(UiText.Pick("Onarımın bitmesi için bilgisayarı yeniden başlatın.", "Restart the PC to finish the repair."));
+
+        return new FullHealthRepairResult(allSucceeded, steps, text.ToString());
+    }
+
+    /// <summary>One step's verdict. SFC exits with 0 even when it could not repair files, so its own message decides.</summary>
+    internal static HealthRepairStepResult JudgeStep(
+        string stepName,
+        string command,
+        bool isSfc,
+        int exitCode,
+        IReadOnlyList<string> output)
+    {
+        if (isSfc)
+        {
+            var (ok, summary) = DeepSystemCleanerAndRepair.SummarizeRepair(RepairCommandKind.SfcScanNow, exitCode, output);
+            return new(stepName, command, ok, exitCode, summary);
+        }
+
+        var restart = exitCode == DeepSystemCleanerAndRepair.RestartNeededExitCode;
+        var tail = output.Count > 0 ? string.Join(" | ", output.TakeLast(6)) : UiText.Pick($"Çıkış kodu {exitCode}", $"Exit code {exitCode}");
+        return new(stepName, command, exitCode == 0 || restart, exitCode, tail, restart);
     }
 
     private static async Task<HealthRepairStepResult> RunPinnedStepAsync(
@@ -130,25 +180,21 @@ internal sealed class WindowsUpdateAndHealthRepairService
             }
         });
 
-        var tail = new Queue<string>(8);
-        var stdoutTask = PumpStreamAsync(process.StandardOutput, tail, progress, ct);
-        var stderrTask = PumpStreamAsync(process.StandardError, tail, progress, ct);
+        var output = new List<string>();
+        var stdoutTask = PumpStreamAsync(process.StandardOutput, output, progress, ct);
+        var stderrTask = PumpStreamAsync(process.StandardError, output, progress, ct);
 
         await Task.WhenAll(stdoutTask, stderrTask).ConfigureAwait(false);
         await process.WaitForExitAsync(ct).ConfigureAwait(false);
 
-        string summary;
-        lock (tail)
-        {
-            summary = tail.Count > 0 ? string.Join(" | ", tail) : UiText.Pick($"Çıkış kodu {process.ExitCode}", $"Exit code {process.ExitCode}");
-        }
-
-        return new HealthRepairStepResult(stepName, cmdDisplay, process.ExitCode == 0, process.ExitCode, summary);
+        var isSfc = Path.GetFileName(exePath).Equals("sfc.exe", StringComparison.OrdinalIgnoreCase);
+        lock (output)
+            return JudgeStep(stepName, cmdDisplay, isSfc, process.ExitCode, output);
     }
 
     private static async Task PumpStreamAsync(
         StreamReader reader,
-        Queue<string> tail,
+        List<string> sink,
         IProgress<string>? progress,
         CancellationToken ct)
     {
@@ -161,12 +207,8 @@ internal sealed class WindowsUpdateAndHealthRepairService
             if (cleaned.Length == 0) continue;
 
             progress?.Report(cleaned);
-            lock (tail)
-            {
-                if (tail.Count >= 6)
-                    tail.Dequeue();
-                tail.Enqueue(cleaned);
-            }
+            lock (sink)
+                sink.Add(cleaned);
         }
     }
 }

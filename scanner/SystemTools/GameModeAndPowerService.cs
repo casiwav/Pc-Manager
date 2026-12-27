@@ -98,6 +98,7 @@ public sealed partial class GameModeAndPowerService : IDisposable
     private Task? _watcherTask;
     private bool _isGameModeActive;
     private string? _activeTriggerExecutable;
+    private string _entryNote = string.Empty; // what entering game mode did and did not manage to do
     private bool _disposed;
     private bool _ownsSystemState; // this instance changed the plan / EcoQoS and has not restored it yet
     private readonly Func<Guid?> _readActivePlan;
@@ -311,8 +312,10 @@ public sealed partial class GameModeAndPowerService : IDisposable
 
             if (matchedGame is not null)
             {
-                if (!_isGameModeActive)
+                var entered = !_isGameModeActive;
+                if (entered)
                 {
+                    _entryNote = string.Empty;
                     if (applySystemChanges)
                     {
                         // An unrestored backup (crash, failed restore) still holds the user's real plan:
@@ -329,6 +332,9 @@ public sealed partial class GameModeAndPowerService : IDisposable
                         {
                             switchedPlanGuid = GetPresetGuid(config.TargetPowerPlan).ToString("D");
                         }
+                        _entryNote = switchResult.Success
+                            ? " " + UiText.Pick("Güç planı değiştirildi.", "Power plan switched.")
+                            : " " + UiText.Pick($"Güç planı değiştirilemedi: {switchResult.Message}", $"The power plan could not be switched: {switchResult.Message}");
 
                         if (config.ThrottleBackgroundApps)
                         {
@@ -355,6 +361,8 @@ public sealed partial class GameModeAndPowerService : IDisposable
                             savedAt,
                             originalPlan,
                             pendingPids.Concat(throttledPids).Distinct().ToList()));
+                        if (config.ThrottleBackgroundApps)
+                            _entryNote += " " + UiText.Pick($"{throttledCount} arka plan programı yavaşlatıldı.", $"{throttledCount} background programs slowed down.");
                     }
                     else
                     {
@@ -391,17 +399,22 @@ public sealed partial class GameModeAndPowerService : IDisposable
                     RulesAppliedCount: rulesApplied,
                     BackgroundAppsThrottledCount: throttledCount,
                     RestoredPreviousState: false,
-                    StatusMessage: UiText.Pick($"Oyun Modu {matchedGame}.exe için açık.", $"Game/Focus Mode active for {matchedGame}.exe."));
-                StateChanged?.Invoke(activeResult);
+                    StatusMessage: UiText.Pick($"Oyun Modu {matchedGame}.exe için açık.", $"Game/Focus Mode active for {matchedGame}.exe.") + _entryNote);
+                if (entered)
+                    StateChanged?.Invoke(activeResult);
                 return activeResult;
             }
 
             if (_isGameModeActive)
             {
+                var restoreError = string.Empty;
+                restored = true;
                 if (applySystemChanges)
-                    restored = RestorePreviousPowerState().Success;
-                else
-                    restored = true;
+                {
+                    var restore = RestorePreviousPowerState();
+                    restored = restore.Success;
+                    if (!restored) restoreError = restore.Message;
+                }
 
                 _isGameModeActive = false;
                 _activeTriggerExecutable = null;
@@ -413,7 +426,9 @@ public sealed partial class GameModeAndPowerService : IDisposable
                     RulesAppliedCount: 0,
                     BackgroundAppsThrottledCount: 0,
                     RestoredPreviousState: restored,
-                    StatusMessage: UiText.Pick("Oyun kapandı; önceki güç planı geri yüklendi.", "Target executable exited; previous power plan and EcoQoS restored."));
+                    StatusMessage: restored
+                        ? UiText.Pick("Oyun kapandı; önceki güç planı geri yüklendi.", "The game closed; the previous power plan was restored.")
+                        : UiText.Pick($"Oyun kapandı ama önceki ayarlar geri yüklenemedi: {restoreError}", $"The game closed but the previous settings could not be restored: {restoreError}"));
                 StateChanged?.Invoke(exitResult);
                 return exitResult;
             }
@@ -836,7 +851,8 @@ public sealed partial class GameModeAndPowerService : IDisposable
             var state = new ProcessPowerThrottlingState
             {
                 Version = 1,
-                ControlMask = ProcessPowerThrottlingExecutionSpeed,
+                // Turning it off hands the decision back to Windows; a set control bit would forbid throttling for good.
+                ControlMask = enabled ? ProcessPowerThrottlingExecutionSpeed : 0u,
                 StateMask = enabled ? ProcessPowerThrottlingExecutionSpeed : 0u
             };
             return SetProcessInformation(

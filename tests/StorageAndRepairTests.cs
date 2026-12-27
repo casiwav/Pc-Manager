@@ -1,4 +1,5 @@
 using Fosheptic.Scanner.SystemTools;
+using Fosheptic.Scanner.UI;
 
 namespace Fosheptic.Tests;
 
@@ -324,4 +325,86 @@ public sealed class StorageAndRepairTests
     {
         public void Report(T value) => onReport(value);
     }
+
+    private sealed class FakeShell(List<string> log, bool comesBack) : IShellRestart
+    {
+        public bool Stop() { log.Add("shell stop"); return true; }
+        public bool Start() { log.Add("shell start"); return comesBack; }
+        public void Dispose() { }
+    }
+
+    private sealed class FakeServices(List<string> log) : IServiceControl
+    {
+        public int? StartType(string name) => 2;
+        public bool? IsRunning(string name) => true;
+        public (bool Ok, string Error) SetStart(string name, int start) => (true, "");
+        public (bool Ok, string Error) Stop(string name) { log.Add("stop " + name); return (true, ""); }
+        public (bool Ok, string Error) Start(string name) { log.Add("start " + name); return (true, ""); }
+    }
+
+    [Fact]
+    public async Task Icon_and_font_rebuild_restarts_shell_and_service_and_admits_what_stayed()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "FoshepticIcon-" + Guid.NewGuid().ToString("N"));
+        var icon = Path.Combine(root, "local", "Microsoft", "Windows", "Explorer", "iconcache_32.db");
+        var font = Path.Combine(root, "win", "ServiceProfiles", "LocalService", "AppData", "Local", "FontCache", "~FontCache-S.dat");
+        var held = Path.Combine(root, "win", "System32", "FNTCACHE.DAT");
+        foreach (var file in new[] { icon, font, held })
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+            File.WriteAllText(file, "x");
+        }
+
+        try
+        {
+            var log = new List<string>();
+            var later = new List<string>();
+            var repair = new DeepSystemCleanerAndRepair(
+                localAppDataOverride: Path.Combine(root, "local"),
+                windowsDirOverride: Path.Combine(root, "win"),
+                shell: () => new FakeShell(log, comesBack: true),
+                services: new FakeServices(log),
+                deleteOnRestart: file => { later.Add(file); return true; });
+
+            using (new FileStream(held, FileMode.Open, FileAccess.Read, FileShare.None))
+            {
+                var result = await repair.RunRepairAsync(RepairCommandKind.RebuildIconAndFontCache, cancellationToken: TestContext.Current.CancellationToken);
+                Assert.True(result.Success);
+                Assert.Contains(UiText.Pick("yeniden başlatınca", "restart"), result.Summary);
+            }
+
+            Assert.False(File.Exists(icon));
+            Assert.False(File.Exists(font));
+            Assert.Equal([held], later);
+            Assert.Equal(["shell stop", "shell start", "stop FontCache", "start FontCache"], log);
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+
+    [Fact]
+    public void Moving_large_files_reports_refusals_and_updates_the_folder_sizes()
+    {
+        var root = Path.Combine("C:\\", "data");
+        LargeFileEntry File_(string name, long size) =>
+            new(Path.Combine(root, "videos", name), name, ".mp4", LargeFileCategory.Videos, size, DateTime.UtcNow);
+        var files = new[] { File_("a.mp4", 700), File_("locked.mp4", 300) };
+        var analyzer = new DiskAndDuplicateAnalyzer(path => path.EndsWith("locked.mp4", StringComparison.Ordinal)
+            ? new(false, "in use", path)
+            : new(true, "moved", path));
+
+        var moved = analyzer.MoveLargeFilesToRecycleBin(files); // the mover is a fake: no file is touched
+        var after = DiskAndDuplicateAnalyzer.Without(
+            new DiskAnalysisResult([new(Path.Combine(root, "videos"), "videos", 1000, 2, 0)], files, 2, 1000, 0, false),
+            moved.MovedPaths);
+
+        Assert.Equal(700, moved.MovedBytes);
+        Assert.Equal(["in use"], moved.Errors);
+        Assert.Equal("locked.mp4", Assert.Single(after.LargeFiles).Name);
+        Assert.Equal(300, Assert.Single(after.LargestFolders).SizeBytes);
+    }
+
 }

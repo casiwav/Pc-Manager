@@ -25,6 +25,8 @@ internal static class ListActions
         ["BtnAcRecycleRemnant"] = "AcRemnantsGrid",
         ["BtnAcRestoreRollback"] = "AcRollbackGrid",
         ["BtnStorageTrashDupes"] = "StorageDuplicatesGrid",
+        ["BtnStorageOpenLocation"] = "StorageLargeFilesGrid",
+        ["BtnStorageTrashLarge"] = "StorageLargeFilesGrid",
         ["BtnStorageSelectExtras"] = "StorageDuplicatesGrid",
         ["BtnStorageClearSelection"] = "StorageDuplicatesGrid",
         ["BtnApplySelectedDns"] = "DnsBenchmarkGrid",

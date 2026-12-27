@@ -31,9 +31,7 @@ public partial class ScanWindow
         {
             Dispatcher.InvokeAsync(() =>
             {
-                var msg = UiText.Pick(
-                    $"Oto RAM temizliği: {ShellHelpers.FormatBytes(result.FreedBytes)} açıldı ({result.RamPercentBefore:0}% → {result.RamPercentAfter:0}%)",
-                    $"Auto RAM clean: freed {ShellHelpers.FormatBytes(result.FreedBytes)} ({result.RamPercentBefore:0}% → {result.RamPercentAfter:0}%)");
+                var msg = UiText.Pick($"Oto RAM temizliği. {result.Summary}", $"Auto RAM clean. {result.Summary}");
                 AutoRamResultText.Text = msg;
                 if (IsVisible)
                 {
@@ -115,6 +113,8 @@ public partial class ScanWindow
         }
         if (_shuttingDown) return;
 
+        _gameMode.StateChanged += OnGameModeChanged;
+        _gpuFanControl.OverrideLost += OnFanOverrideLost;
         if (enabled)
             ChkGameWatcherEnabled.IsChecked = true;
         RoutedEventHandler save = (_, _) =>
@@ -325,9 +325,7 @@ public partial class ScanWindow
         try
         {
             var res = await _autoOptimizer.CleanRamNowAsync();
-            var text = UiText.Pick(
-                UiText.Write($"RAM temizlendi: {ShellHelpers.FormatBytes(res.FreedBytes)} açıldı ({res.RamPercentBefore:0.0}% → {res.RamPercentAfter:0.0}%)"),
-                UiText.Write($"RAM cleaned: freed {ShellHelpers.FormatBytes(res.FreedBytes)} ({res.RamPercentBefore:0.0}% → {res.RamPercentAfter:0.0}%)"));
+            var text = res.Summary;
             AutoRamResultText.Text = text;
             if (fromTray && !IsVisible)
                 _trayIcon?.ShowBalloon("Fosheptic", text);

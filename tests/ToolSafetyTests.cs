@@ -379,4 +379,38 @@ public sealed class ToolSafetyTests : IDisposable
         Assert.Equal("/q", task.Arguments);
         Assert.False(task.Enabled);
     }
+
+    [Fact]
+    public void Full_repair_does_not_call_an_unrepaired_sfc_run_a_success_and_3010_means_restart()
+    {
+        var sfc = WindowsUpdateAndHealthRepairService.JudgeStep("3/4 SFC", "sfc /scannow", isSfc: true, 0,
+            ["Verification 100% complete.", "Windows Resource Protection found corrupt files but was unable to fix some of them."]);
+        var dism = WindowsUpdateAndHealthRepairService.JudgeStep("2/4 DISM", "dism", isSfc: false, 3010, []);
+        Assert.False(sfc.Success);
+        Assert.True(dism.Success);
+        Assert.True(dism.RestartNeeded);
+
+        var result = WindowsUpdateAndHealthRepairService.SummarizePipeline([dism, sfc], ["2/4 DISM", "3/4 SFC", "4/4 CHKDSK"], cancelled: true);
+        Assert.False(result.Success);
+        Assert.Contains("unable to fix", result.SummaryMessage);
+        Assert.Contains("4/4 CHKDSK", result.SummaryMessage);
+    }
+
+    [Fact]
+    public async Task Full_repair_cancel_keeps_the_finished_steps_and_runs_no_more()
+    {
+        using var cts = new CancellationTokenSource();
+        var ran = 0;
+        var result = await new WindowsUpdateAndHealthRepairService().RunFullHealthRepairAsync(ct: cts.Token, stepRunner: (name, _, _, _, _) =>
+        {
+            ran++;
+            cts.Cancel(); // the runner is a fake: nothing is started on this machine
+            return Task.FromResult(new HealthRepairStepResult(name, "fake", true, 0, "ok"));
+        });
+
+        Assert.Equal(1, ran);
+        Assert.False(result.Success);
+        Assert.Single(result.Steps);
+    }
+
 }

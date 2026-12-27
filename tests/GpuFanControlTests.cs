@@ -212,4 +212,20 @@ public sealed class GpuFanControlTests
                 Directory.Delete(tempDir, recursive: true);
         }
     }
+
+    [Fact]
+    public void Auto_is_restored_only_when_every_fan_took_it_and_repeated_write_failures_give_up()
+    {
+        Assert.True(GpuFanControlService.RestoreOutcome(2, 2, "").Success);
+        Assert.False(GpuFanControlService.RestoreOutcome(2, 1, "x").Success);
+
+        var failures = 0;
+        Assert.False(GpuFanControlService.ShouldGiveUp(false, ref failures));
+        Assert.False(GpuFanControlService.ShouldGiveUp(false, ref failures));
+        Assert.False(GpuFanControlService.ShouldGiveUp(true, ref failures));
+        Assert.False(GpuFanControlService.ShouldGiveUp(false, ref failures));
+        Assert.False(GpuFanControlService.ShouldGiveUp(false, ref failures));
+        Assert.True(GpuFanControlService.ShouldGiveUp(false, ref failures));
+    }
+
 }

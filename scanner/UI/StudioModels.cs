@@ -574,6 +574,7 @@ internal sealed record SmartDiskVm(
             {
                 "Healthy" => UiText.Pick("Sağlıklı", "Healthy"),
                 "Warning" => UiText.Pick("Uyarı", "Warning"),
+                "Unhealthy" => UiText.Pick("Sağlıksız", "Unhealthy"),
                 "Unknown" => UiText.Pick("Bilinmiyor", "Unknown"),
                 var other => other
             },

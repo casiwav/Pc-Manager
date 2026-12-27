@@ -202,8 +202,8 @@ public partial class ScanWindow
         LblPerfLive.Say("Bellek ve DNS", "Memory and DNS");
         BtnTrimRam.Content = UiText.Pick("RAM Çalışma Kümesini Temizle", "Trim RAM Working Sets");
         LblPerfRamNote.Say(
-            "Boştaki kullanıcı işlemlerinin çalışma kümesini EmptyWorkingSet ile serbest bırakarak kullanılabilir RAM'i anında artırır (zararsız, yeniden başlatma gerekmez).",
-            "Calls EmptyWorkingSet on safe user processes to release idle committed RAM back to Windows immediately (non-destructive, no reboot).");
+            "Açık programlarınızın belleğini EmptyWorkingSet ile daraltır. Programlar ihtiyaç duydukça belleği geri alır; kısa bir yavaşlama olabilir. Yeniden başlatma gerekmez.",
+            "Calls EmptyWorkingSet on your running programs. They take memory back as they need it, which can slow them briefly. No restart needed.");
         BtnFlushDnsPerf.Content = UiText.Pick("DNS Önbelleğini Temizle", "Flush DNS Resolver Cache");
         LblPerfDnsNote.Say(
             "Eski yerel DNS kayıtlarını temizlemek için ipconfig.exe /flushdns komutunu çalıştırır.",
@@ -665,7 +665,7 @@ public partial class ScanWindow
         {
             true => UiText.Pick("Açık (Etkin)", "Enabled"),
             false => UiText.Pick("Kapalı", "Disabled"),
-            null => UiText.Pick("Varsayılan", "Default")
+            null => UiText.Pick("Açık (Windows varsayılanı)", "Enabled (Windows default)")
         };
 
         PerfHagsStateText.Text = status.HagsEnabled switch
@@ -702,7 +702,7 @@ public partial class ScanWindow
     {
         using var busy = BusyButton.Hold(sender);
         if (busy is null) return;
-        var current = await Task.Run(() => PerformanceOptimizer.GetGameModeEnabled()) ?? false;
+        var current = await Task.Run(() => PerformanceOptimizer.GetGameModeEnabled()) ?? true; // Windows has it on until someone turns it off
         var outcome = await Task.Run(() => _perf.SetGameMode(!current));
         await RefreshPerformanceAsync();
         ShowToast(outcome.Message);
@@ -723,9 +723,10 @@ public partial class ScanWindow
         using var busy = BusyButton.Hold(sender);
         if (busy is null) return;
         var res = await Task.Run(() => PerformanceOptimizer.TrimWorkingSets());
-        PerfLiveResultText.Say(
-            $"RAM temizlendi: {ShellHelpers.FormatBytes(res.FreedWorkingSetBytes)} ({res.ProcessesTrimmed} işlem).",
-            $"RAM trimmed: {ShellHelpers.FormatBytes(res.FreedWorkingSetBytes)} ({res.ProcessesTrimmed} processes).");
+        var change = AutoOptimizerService.DescribeGain(res.AvailableGainBytes, res.PercentBefore, res.PercentAfter);
+        PerfLiveResultText.Text = UiText.Pick(
+            $"{res.ProcessesTrimmed} programın belleği daraltıldı: {change}. Programlar ihtiyaç duydukça belleği geri alır.",
+            $"Memory of {res.ProcessesTrimmed} programs trimmed: {change}. Programs take memory back as they need it.");
         ShowToast(PerfLiveResultText.Text);
     }
 
@@ -946,7 +947,7 @@ public partial class ScanWindow
         var diskPct = snap.DiskActivePercent ?? 0.0;
         HealthCpuTemp.Text = SystemHealthMonitor.FormatPercentInt(diskPct);
         HealthDiskTempBadge.Text = snap.PrimaryDiskTempC.HasValue
-            ? $"NVMe {snap.PrimaryDiskTempC.Value.ToString("0", CultureInfo.InvariantCulture)}°C"
+            ? $"Disk {snap.PrimaryDiskTempC.Value.ToString("0", CultureInfo.InvariantCulture)}°C"
             : (snap.CpuTempC.HasValue ? $"CPU {snap.CpuTempC.Value.ToString("0", CultureInfo.InvariantCulture)}°C" : string.Empty);
 
         var maxThermal = Math.Max(snap.PrimaryDiskTempC ?? 0.0, snap.CpuTempC ?? 0.0);
