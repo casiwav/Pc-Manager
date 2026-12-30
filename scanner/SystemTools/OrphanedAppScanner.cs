@@ -459,7 +459,7 @@ internal sealed class OrphanedAppScanner
         return names;
     }
 
-    /// <summary>Store and MSIX apps, such as Claude or WhatsApp, are not in the uninstall list.</summary>
+    /// <summary>Store and MSIX apps, such as Spotify or WhatsApp, are not in the uninstall list.</summary>
     private static void AddStoreApps(InstalledNames names)
     {
         try
@@ -481,7 +481,7 @@ internal sealed class OrphanedAppScanner
         }
     }
 
-    /// <summary>"Claude_1.2.0.0_x64__pzs8sxrjxfjjc" is the app "Claude".</summary>
+    /// <summary>"Example_1.2.0.0_x64__8wekyb3d8bbwe" is the app "Example".</summary>
     internal static string StoreAppName(string packageFullName) => packageFullName.Split('_')[0];
 
     private static void AddGames(InstalledNames names)

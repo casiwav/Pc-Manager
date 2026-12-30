@@ -103,7 +103,7 @@ internal static class StartupManager
     /// <summary>StartupTaskState: 0 disabled, 1 disabled by the user, 2 enabled, 3 and 4 set by policy (off, on).</summary>
     internal static bool IsPackagedTaskOn(int state) => state is 2 or 4;
 
-    /// <summary>"Claude_pzs8sxrjxfjjc\ClaudeStartup" → "Claude (ClaudeStartup)".</summary>
+    /// <summary>"Example_8wekyb3d8bbwe\ExampleStartup" → "Example (ExampleStartup)".</summary>
     internal static string PackagedName(string key)
     {
         var parts = key.Split('\\', 2);
