@@ -1,6 +1,6 @@
 # Changelog
 
-## [Unreleased]
+## [v1.5.0] - 2026-12-30
 
 ### English
 - **Cleaning that finishes the job**: Clean my PC now looks in far more places, on every drive: all browser profiles, game launchers, FiveM server downloads, old driver packages, Windows setup leftovers and more. Bigger downloads are listed but not ticked, so you decide.
