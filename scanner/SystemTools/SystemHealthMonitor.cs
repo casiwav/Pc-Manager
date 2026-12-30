@@ -181,6 +181,24 @@ internal static class SystemHealthMonitor
     private static long _sampleSequence;
     private static long _lastAdHocSampleTicks;
 
+    private static int _listenerFailureWritten;
+
+    // A listener that fails would look like a value that stands still, so it is written down, once.
+    private static void OnListenerFailed(Exception ex)
+    {
+        if (Interlocked.Exchange(ref _listenerFailureWritten, 1) == 0) Entry.WriteCrashLog("LiveSample.Listener", ex);
+    }
+
+    /// <summary>One window that fails must not keep the measurement from the others.</summary>
+    internal static void TellListeners(Action? listeners, Action<Exception> failed)
+    {
+        foreach (var listener in Delegate.EnumerateInvocationList(listeners))
+        {
+            try { listener(); }
+            catch (Exception ex) { failed(ex); }
+        }
+    }
+
     internal static void StartLiveSampling()
     {
         lock (SamplerLifecycleLock)
@@ -797,7 +815,7 @@ internal static class SystemHealthMonitor
             Volatile.Write(ref _latestLiveSample, initial);
             Volatile.Write(ref _lastAdHocSampleTicks, Stopwatch.GetTimestamp());
             _firstSampleTcs?.TrySetResult(true);
-            LiveSampleUpdated?.Invoke();
+            TellListeners(LiveSampleUpdated, OnListenerFailed);
         }
         catch
         {
@@ -816,7 +834,7 @@ internal static class SystemHealthMonitor
                     Volatile.Write(ref _latestLiveSample, sample);
                     Volatile.Write(ref _lastAdHocSampleTicks, Stopwatch.GetTimestamp());
                     _firstSampleTcs?.TrySetResult(true);
-                    LiveSampleUpdated?.Invoke();
+                    TellListeners(LiveSampleUpdated, OnListenerFailed);
                 }
                 catch
                 {
