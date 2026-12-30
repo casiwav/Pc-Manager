@@ -889,11 +889,11 @@ public partial class ScanWindow
             foreach (var drive in ChosenBenchmarkDrives())
             {
                 var running = true;
-                var progress = new Progress<string>(msg => { if (running) DiskBenchResultText.Text = string.Join("\n", [.. done, msg]); });
+                var progress = new Progress<string>(msg => { if (running) DiskBenchResultText.Text = UiText.Join("\n", [.. done, msg]); });
                 var res = await _bootDiskService.RunDiskSpeedBenchmarkAsync(drive.Root, 256, progress);
                 running = false;
                 done.Add(DescribeBenchmark(drive, res));
-                DiskBenchResultText.Text = string.Join("\n", done);
+                DiskBenchResultText.Text = UiText.Join("\n", done);
             }
             if (done.Count == 0) DiskBenchResultText.Say("Ölçülecek disk bulunamadı.", "No disk to test was found.");
         }
@@ -904,10 +904,10 @@ public partial class ScanWindow
         }
     }
 
-    private static string DescribeBenchmark(BenchmarkDrive drive, DiskBenchmarkResult res) =>
+    internal static string DescribeBenchmark(BenchmarkDrive drive, DiskBenchmarkResult res) =>
         string.IsNullOrWhiteSpace(res.Error)
             ? UiText.Write($"{drive.Label} · {UiText.Pick("Yazma", "Write")}: {res.WriteMBps:0.0} MB/s · {UiText.Pick("Okuma", "Read")}: {res.ReadMBps:0.0} MB/s ({res.SizeMb} MB, {res.ElapsedSeconds:0.00} {UiText.Pick("sn", "s")})")
-            : $"{drive.Label} · {res.Error}";
+            : UiText.Write($"{drive.Label} · {res.Error}");
 
     private async void OnExportPreFormatClick(object sender, RoutedEventArgs args)
     {
