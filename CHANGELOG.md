@@ -1,6 +1,6 @@
 # Changelog
 
-## [Unreleased]
+## [v1.5.1] - 2026-12-30
 
 ### English
 - **Live values really are live**: processor, memory, graphics card and disk are renewed every second on the Home, Health and Fan pages, and the graphs fill up. Until now they only changed when a page was opened.
