@@ -127,7 +127,7 @@ public sealed class RealPcOutputTests : IDisposable
 
         var found = new OrphanedAppScanner([("LocalAppData", _folder)], []).ScanOrphans();
         Assert.Equal(old, Assert.Single(found).Path);
-        Assert.Equal("Claude", OrphanedAppScanner.StoreAppName("Claude_1.2.0.0_x64__pzs8sxrjxfjjc"));
+        Assert.Equal("Example", OrphanedAppScanner.StoreAppName("Example_1.2.0.0_x64__8wekyb3d8bbwe"));
     }
 
     [Fact]
