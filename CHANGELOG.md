@@ -9,6 +9,11 @@
 - **Every tool checked against its promise**: services are really stopped, tweaks take effect at once and go back to your own earlier values, the icon cache is really rebuilt, and memory, disk health and repair results are reported as measured.
 - **Security**: removed startup hijacks, Defender exclusions and driver services can be put back from the Undo Center. Files that could not be removed are named together with the program that holds them.
 - **Privacy and network**: DNS and site blocking also cover IPv6, only the boxes you change are written, and the app says so when your Windows edition does not allow telemetry to be turned off completely.
+- **The same numbers as Task Manager**: processor use is counted the way the Task Manager of your Windows does it, the disk value is the busiest disk instead of the average of all, and the graphics card shows its busiest engine. Every disk is listed by its letter, and cores and threads are told apart.
+- **Speed test for every disk**: pick one drive or test them all, USB drives too. A drive that cannot be written to says so instead of showing the speed of another one.
+- **Pages that stay up to date**: a page reads Windows again each time you open it and when you come back to the app, so a change made on another page or in Windows itself shows up. Rules and boxes you have not saved yet are kept.
+- **What Windows really runs**: TPM, memory integrity, Defender and GPU scheduling come from Windows itself, the same on every page. Settings that Windows turned on by itself are marked as such.
+- Fixed: a false warning about root certificates, network groups listed as devices, WMI links that were never read, and drivers missing from the driver list. The graphs on the Health page have a new way of drawing.
 
 ### Türkçe
 - **Yarım kalmayan temizlik**: PC'mi Temizle artık bütün disklerde çok daha fazla yere bakıyor: tüm tarayıcı profilleri, oyun başlatıcıları, FiveM sunucu indirmeleri, eski sürücü paketleri, Windows kurulum artıkları ve daha fazlası. Büyük indirmeler listelenir ama işaretlenmez, karar senin.
@@ -17,6 +22,11 @@
 - **Her araç verdiği söze göre denetlendi**: hizmetler gerçekten durduruluyor, ince ayarlar hemen etkili oluyor ve senin önceki değerlerine dönüyor, simge önbelleği gerçekten yenileniyor; bellek, disk sağlığı ve onarım sonuçları ölçüldüğü gibi gösteriliyor.
 - **Güvenlik**: kaldırılan açılış ele geçirmeleri, Defender dışlamaları ve sürücü hizmetleri Geri Al Merkezi'nden geri getirilebiliyor. Silinemeyen dosyalar, onları kullanan programla birlikte söyleniyor.
 - **Gizlilik ve ağ**: DNS ve site engelleme IPv6'yı da kapsıyor, yalnızca değiştirdiğin kutular yazılıyor; Windows sürümün telemetriyi tamamen kapatmaya izin vermiyorsa uygulama bunu söylüyor.
+- **Görev Yöneticisi'yle aynı değerler**: işlemci kullanımı, Windows sürümünüzdeki Görev Yöneticisi nasıl sayıyorsa öyle sayılıyor. Disk değeri bütün disklerin ortalaması değil, en yoğun disk. Ekran kartı da en yoğun birimini gösteriyor. Her disk harfiyle ayrı yazılıyor, çekirdek ve iş parçacığı sayısı ayrı gösteriliyor.
+- **Her disk için hız testi**: tek bir sürücüyü seçin ya da hepsini ölçün, USB diskler de var. Yazılamayan sürücü başka diskin hızını göstermek yerine bunu söylüyor.
+- **Güncel kalan sayfalar**: bir sayfa her açıldığında ve uygulamaya geri döndüğünüzde Windows yeniden okunuyor. Başka sayfada ya da Windows'un kendisinde yapılan değişiklik görünüyor. Henüz kaydetmediğiniz kurallar ve kutular korunuyor.
+- **Windows'ta gerçekten çalışan durum**: TPM, bellek bütünlüğü, Defender ve GPU zamanlaması Windows'un kendisinden okunuyor ve her sayfada aynı. Windows'un kendi açtığı ayarlar ayrıca belirtiliyor.
+- Düzeltildi: kök sertifikalar için yanlış uyarı, cihaz gibi listelenen ağ grupları, hiç okunmayan WMI bağlantıları ve sürücü listesinde eksik kalan sürücüler. Sağlık sayfasındaki grafikler yeni bir yöntemle çiziliyor.
 
 ## [v1.4.0] - 2026-12-26
 
