@@ -610,8 +610,10 @@ internal sealed class BloatwareAndTasksManager
             if (entry.IsMicrosoft)
             {
                 var norm = dllPath.Replace('/', '\\');
-                if (norm.StartsWith(@"C:\Windows\System32\", StringComparison.OrdinalIgnoreCase) ||
-                    norm.StartsWith(@"C:\Windows\SysWOW64\", StringComparison.OrdinalIgnoreCase))
+                var windows = Environment.GetFolderPath(Environment.SpecialFolder.Windows);
+                if (new[] { windows, @"C:\Windows" }.Any(w =>
+                        norm.StartsWith($@"{w}\System32\", StringComparison.OrdinalIgnoreCase) ||
+                        norm.StartsWith($@"{w}\SysWOW64\", StringComparison.OrdinalIgnoreCase)))
                 {
                     reason = UiText.Pick($"Korumalı: Windows'un kendi sağ tık öğesi '{dllName}' kapatılamaz.", $"ProtectedSystem guard: Microsoft Windows system shell extension '{dllName}' cannot be disabled.");
                     return true;

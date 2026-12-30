@@ -272,7 +272,9 @@ internal sealed class PersistenceAndHijackCleaner
     internal const string AppInitWow64SubKey = @"SOFTWARE\WOW6432Node\Microsoft\Windows NT\CurrentVersion\Windows";
 
     internal const string DefaultWinlogonShell = "explorer.exe";
-    internal const string DefaultWinlogonUserinit = @"C:\Windows\system32\userinit.exe,";
+    // Windows is not always on C:.
+    private static readonly string WindowsFolder = Environment.GetFolderPath(Environment.SpecialFolder.Windows) is { Length: > 0 } folder ? folder : @"C:\Windows";
+    internal static readonly string DefaultWinlogonUserinit = $@"{WindowsFolder}\system32\userinit.exe,";
 
     private static readonly (string BrowserName, string PolicySubKey)[] BrowserPolicyTargets =
     [
@@ -495,7 +497,9 @@ internal sealed class PersistenceAndHijackCleaner
             {
                 using (obj)
                 {
-                    var name = obj["Name"]?.ToString() ?? obj["__RELPATH"]?.ToString() ?? className;
+                    // A binding has no name, and asking for a property that is not there ends the whole list.
+                    var hasName = obj.Properties.Cast<PropertyData>().Any(p => p.Name.Equals("Name", StringComparison.OrdinalIgnoreCase));
+                    var name = (hasName ? obj["Name"]?.ToString() : null) ?? obj["__RELPATH"]?.ToString() ?? className;
                     var relPath = obj["__RELPATH"]?.ToString() ?? string.Empty;
                     var detail = obj[detailProperty]?.ToString() ?? string.Empty;
                     results.Add(ClassifyWmiSubscription(className, name, relPath, detail));
@@ -682,7 +686,7 @@ internal sealed class PersistenceAndHijackCleaner
         if (string.IsNullOrWhiteSpace(value)) return true;
         var norm = value.Trim().Trim('"');
         return norm.Equals("explorer.exe", StringComparison.OrdinalIgnoreCase) ||
-               norm.Equals(@"C:\Windows\explorer.exe", StringComparison.OrdinalIgnoreCase);
+               norm.Equals($@"{WindowsFolder}\explorer.exe", StringComparison.OrdinalIgnoreCase);
     }
 
     internal static bool IsDefaultWinlogonUserinit(string? value)
@@ -691,7 +695,7 @@ internal sealed class PersistenceAndHijackCleaner
         var parts = value.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
         if (parts.Length != 1) return false;
         var p = parts[0].Trim().Trim('"');
-        return p.Equals(@"C:\Windows\system32\userinit.exe", StringComparison.OrdinalIgnoreCase) ||
+        return p.Equals($@"{WindowsFolder}\system32\userinit.exe", StringComparison.OrdinalIgnoreCase) ||
                p.Equals("userinit.exe", StringComparison.OrdinalIgnoreCase);
     }
 

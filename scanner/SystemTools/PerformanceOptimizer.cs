@@ -23,7 +23,7 @@ internal sealed record PerfActionInfo(string Id, string Title, string WhatItChan
 internal sealed record PerfStatusSnapshot(
     IReadOnlyList<PowerPlanInfo> PowerPlans,
     bool? GameModeEnabled,
-    bool? HagsEnabled,
+    HagsState Hags,
     bool HasBackup,
     PerfBackupState? Backup,
     IReadOnlyList<PerfActionInfo> ActionInfos);
@@ -50,14 +50,18 @@ internal sealed partial class PerformanceOptimizer
     internal const string PrivacySetting = "privacy";
 
     private readonly Func<string, string, (bool Success, string StdOut, string StdErr)> _runTool;
+    private readonly Func<GpuSchedulingReading?> _readGpuScheduling;
 
     internal string BackupPath { get; }
 
     internal PerformanceOptimizer(
         string? backupPath = null,
         IPrivacyRegistryStore? registryStore = null,
-        Func<string, string, (bool Success, string StdOut, string StdErr)>? toolRunner = null)
+        Func<string, string, (bool Success, string StdOut, string StdErr)>? toolRunner = null,
+        Func<GpuSchedulingReading?>? gpuScheduling = null)
     {
+        // With a substitute registry there is no real graphics card to ask.
+        _readGpuScheduling = gpuScheduling ?? (registryStore is null ? WindowsFacts.ReadGpuScheduling : () => null);
         _runTool = toolRunner ?? ((exe, args) => RunSystemTool(exe, args, 3000));
         _registry = registryStore ?? WindowsPrivacyRegistryStore.Instance;
         BackupPath = string.IsNullOrWhiteSpace(backupPath)
@@ -93,6 +97,7 @@ internal sealed partial class PerformanceOptimizer
         var norm = path.Trim().Replace('/', '\\').TrimEnd('\\');
         if (norm.Length <= 2) return true;
         return norm.Equals(@"C:\Windows", StringComparison.OrdinalIgnoreCase) ||
+               norm.Equals(Environment.GetFolderPath(Environment.SpecialFolder.Windows), StringComparison.OrdinalIgnoreCase) ||
                norm.Contains(@"\Windows\System32", StringComparison.OrdinalIgnoreCase) ||
                norm.Contains(@"\Windows\SysWOW64", StringComparison.OrdinalIgnoreCase) ||
                norm.Contains(@"\Windows\WinSxS", StringComparison.OrdinalIgnoreCase);
@@ -139,10 +144,7 @@ internal sealed partial class PerformanceOptimizer
         if (normalized == "ultimate")
         {
             var plans = GetPowerPlans();
-            var existing = plans.FirstOrDefault(p =>
-                p.Guid == UltimatePerformancePlanGuid ||
-                p.Name.Contains("Ultimate", StringComparison.OrdinalIgnoreCase) ||
-                p.Name.Contains("Nihai", StringComparison.OrdinalIgnoreCase));
+            var existing = plans.FirstOrDefault(p => IsUltimatePlan(p.Guid, p.Name));
             if (existing is not null)
                 return SetPowerPlan(existing.Guid);
 
@@ -154,6 +156,32 @@ internal sealed partial class PerformanceOptimizer
             return SetPowerPlan(createdGuid);
         }
         return new(false, UiText.Pick("Bilinmeyen güç planı.", "Unknown power plan preset."));
+    }
+
+    /// <summary>
+    /// Copies of the plan get a new GUID, and their name is in the language of Windows. What a copy keeps is the
+    /// name's resource number, so a second copy is not made on, say, a German PC.
+    /// </summary>
+    internal static bool IsUltimatePlan(Guid guid, string name, Func<Guid, string?>? readStoredName = null)
+    {
+        if (guid == UltimatePerformancePlanGuid ||
+            name.Contains("Ultimate", StringComparison.OrdinalIgnoreCase) ||
+            name.Contains("Nihai", StringComparison.OrdinalIgnoreCase))
+            return true;
+        return (readStoredName ?? ReadStoredPlanName)(guid)?.Contains("powrprof.dll,-19,", StringComparison.OrdinalIgnoreCase) == true;
+    }
+
+    private static string? ReadStoredPlanName(Guid guid)
+    {
+        try
+        {
+            using var key = Registry.LocalMachine.OpenSubKey($@"SYSTEM\CurrentControlSet\Control\Power\User\PowerSchemes\{guid:D}");
+            return key?.GetValue("FriendlyName", null, RegistryValueOptions.DoNotExpandEnvironmentNames)?.ToString();
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.SecurityException)
+        {
+            return null;
+        }
     }
 
     internal static bool? GetGameModeEnabled()
@@ -178,21 +206,15 @@ internal sealed partial class PerformanceOptimizer
         return new(true, enabled ? UiText.Pick("Windows Oyun Modu açıldı.", "Windows Game Mode enabled.") : UiText.Pick("Windows Oyun Modu kapatıldı.", "Windows Game Mode disabled."));
     }
 
-    internal static bool? GetHagsEnabled()
-    {
-        if (!OperatingSystem.IsWindows()) return null;
-        try
-        {
-            using var key = Registry.LocalMachine.OpenSubKey(HagsSubKey);
-            if (key?.GetValue(HagsValue) is int val) return val == 2;
-            return null;
-        }
-        catch { return null; }
-    }
+    /// <summary>The value is missing until somebody changes the setting, so the driver is asked as well.</summary>
+    internal HagsState GetHags() =>
+        HagsState.Resolve(_registry.ReadDword(localMachine: true, HagsSubKey, HagsValue).Value, _readGpuScheduling());
 
     internal PerfOperationOutcome SetHags(bool enabled)
     {
         if (!OperatingSystem.IsWindows()) return new(false, "Supported on Windows only.");
+        if (_readGpuScheduling() is { Supported: false })
+            return new(false, UiText.Pick("Ekran kartınız ya da sürücüsü donanım hızlandırmalı zamanlamayı (HAGS) desteklemiyor.", "Your graphics card or its driver does not support hardware-accelerated scheduling (HAGS)."));
         EnsureBackupSaved();
         if (!_registry.TryWriteDword(localMachine: true, HagsSubKey, HagsValue, enabled ? 2 : 1, out _))
             return new(false, UiText.Pick("HAGS ayarını değiştirmek yönetici izni ister.", "Administrator privileges are required to modify HAGS."));
@@ -413,7 +435,7 @@ internal sealed partial class PerformanceOptimizer
         return new(
             GetPowerPlans(),
             GetGameModeEnabled(),
-            GetHagsEnabled(),
+            GetHags(),
             backup is not null,
             backup,
             GetActionDescriptions());
@@ -475,7 +497,7 @@ internal sealed partial class PerformanceOptimizer
     [return: MarshalAs(UnmanagedType.Bool)]
     private static extern bool EmptyWorkingSet(IntPtr hProcess);
 
-    [GeneratedRegex(@"([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})\s+\(([^)]+)\)(\s*\*?)", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})\s+\((.+)\)\s*(\*?)\s*$", RegexOptions.CultureInvariant)]
     private static partial Regex PowerPlanLineRegex();
 
     [GeneratedRegex(@"([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})", RegexOptions.CultureInvariant)]

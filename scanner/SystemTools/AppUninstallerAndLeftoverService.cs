@@ -222,14 +222,14 @@ internal sealed partial class AppUninstallerAndLeftoverService
                             if (sysComp is int sc && sc == 1)
                                 continue;
 
-                            var displayName = sub.GetValue("DisplayName")?.ToString()?.Trim();
-                            var uninstallString = sub.GetValue("UninstallString")?.ToString()?.Trim();
+                            var displayName = WindowsFacts.RegistryText(sub.GetValue("DisplayName"));
+                            var uninstallString = WindowsFacts.RegistryText(sub.GetValue("UninstallString"));
                             if (string.IsNullOrWhiteSpace(displayName) || string.IsNullOrWhiteSpace(uninstallString))
                                 continue;
 
-                            var publisher = sub.GetValue("Publisher")?.ToString()?.Trim() ?? string.Empty;
-                            var version = sub.GetValue("DisplayVersion")?.ToString()?.Trim() ?? string.Empty;
-                            var installLocation = sub.GetValue("InstallLocation")?.ToString()?.Trim() ?? string.Empty;
+                            var publisher = WindowsFacts.RegistryText(sub.GetValue("Publisher")) ?? string.Empty;
+                            var version = WindowsFacts.RegistryText(sub.GetValue("DisplayVersion")) ?? string.Empty;
+                            var installLocation = WindowsFacts.RegistryText(sub.GetValue("InstallLocation")) ?? string.Empty;
                             var sizeKb = ParseEstimatedSizeKb(sub.GetValue("EstimatedSize"));
 
                             var dedupKey = $"{displayName}|{version}|{uninstallString}";
@@ -245,7 +245,7 @@ internal sealed partial class AppUninstallerAndLeftoverService
                                     uninstallString,
                                     sizeKb,
                                     PerUser: root == Registry.CurrentUser),
-                                sub.GetValue("DisplayIcon")?.ToString()));
+                                WindowsFacts.RegistryText(sub.GetValue("DisplayIcon"))));
                         }
                         catch
                         {

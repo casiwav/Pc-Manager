@@ -850,7 +850,7 @@ internal sealed record DeepTweakRowVm(
     {
         var d = st.Definition;
         var vis = st.IsApplied
-            ? ShellHelpers.GetCollectorStatusVisual("ok") with { Label = UiText.Pick("UYGULANDI", "APPLIED") }
+            ? ShellHelpers.GetCollectorStatusVisual("ok") with { Label = st.ByWindows ? UiText.Pick("ZATEN AYARLI", "ALREADY SET") : UiText.Pick("UYGULANDI", "APPLIED") }
             : ShellHelpers.GetCollectorStatusVisual("absent") with { Label = UiText.Pick("VARSAYILAN", "DEFAULT") };
 
         var presetTag = d.InSafePreset
@@ -871,7 +871,7 @@ internal sealed record DeepTweakRowVm(
             presetTag,
             UiText.Pick("Yeniden Başlatma Gerekir", "Restart Required"),
             d.RequiresRestart ? System.Windows.Visibility.Visible : System.Windows.Visibility.Collapsed,
-            st.IsApplied ? UiText.Pick("Geri Al", "Revert") : UiText.Pick("Uygula", "Apply"));
+            st.ByWindows ? UiText.Pick("Windows ayarı", "Windows default") : st.IsApplied ? UiText.Pick("Geri Al", "Revert") : UiText.Pick("Uygula", "Apply"));
     }
 }
 
@@ -1048,6 +1048,11 @@ internal sealed class SingleRunGuard
         {
             return _running.Add(job) ? new Lease(this, job) : null;
         }
+    }
+
+    internal bool IsRunning(string job)
+    {
+        lock (_running) return _running.Contains(job);
     }
 
     private sealed class Lease(SingleRunGuard owner, string job) : IDisposable

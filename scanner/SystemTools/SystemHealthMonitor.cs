@@ -1,5 +1,6 @@
 using Fosheptic.Scanner.UI;
 using System.Diagnostics;
+using System.Globalization;
 using System.IO;
 using System.Runtime.InteropServices;
 using Microsoft.Win32;
@@ -59,9 +60,14 @@ internal sealed record SystemHealthSnapshot(
     public double? DiskWriteMBps { get; init; }
     public double? PrimaryDiskTempC { get; init; }
     public string DiskAndThermalSummary { get; init; } = string.Empty;
+    public IReadOnlyList<DiskActivity> DiskActivities { get; init; } = [];
+    public int? PhysicalCores { get; init; }
     public int ProcessCount { get; init; }
     public long SampleSequence { get; init; }
 }
+
+/// <param name="Name">Drive letters on the disk ("C:", "D: E:"), or "Disk 2" when it has none.</param>
+internal sealed record DiskActivity(string Name, double ActivePercent);
 
 internal static class SystemHealthMonitor
 {
@@ -78,6 +84,7 @@ internal static class SystemHealthMonitor
     private static readonly object PdhLock = new();
     private static readonly object NvmlLock = new();
     private const long MinLiveSampleIntervalMs = 950;
+    private const double LongestSampleMs = 3000;
     private static readonly SemaphoreSlim LiveSampleGate = new(1, 1);
     private static List<SmartDiskSnapshot>? _cachedSmartDisks;
     private static DateTimeOffset _lastSmartQueryUtc = DateTimeOffset.MinValue;
@@ -126,7 +133,6 @@ internal static class SystemHealthMonitor
     private static IntPtr _cpuUtilCounter;
     private static IntPtr _cpuPerfCounter;
     private static IntPtr _diskIdleTimeCounter;
-    private static IntPtr _diskTimeCounter;
     private static IntPtr _diskReadBytesCounter;
     private static IntPtr _diskWriteBytesCounter;
     private static IntPtr _memModifiedBytesCounter;
@@ -136,6 +142,8 @@ internal static class SystemHealthMonitor
     private static bool _wddmGpuSupported;
     private static double? _lastValidWddmGpuUtil;
     private static int _cachedBaseClockMhz = -1;
+    private static int? _cachedPhysicalCores;
+    private static readonly bool CpuByTime = TaskManagerCountsCpuTime(Environment.OSVersion.Version.Build, ReadWindowsRevision());
     private static FILETIME _prevIdleTime;
     private static FILETIME _prevKernelTime;
     private static FILETIME _prevUserTime;
@@ -152,6 +160,7 @@ internal static class SystemHealthMonitor
         DateTimeOffset CapturedAt,
         double CpuUsagePercent,
         double? CpuFrequencyGhz,
+        IReadOnlyList<DiskActivity> DiskActivities,
         double? DiskActivePercent,
         double? DiskReadMBps,
         double? DiskWriteMBps,
@@ -222,6 +231,7 @@ internal static class SystemHealthMonitor
             var disks = GetCachedDisks(forceSmartRefresh);
             var smartDisks = GetCachedSmartDisks(forceSmartRefresh);
             var cpuName = _cachedCpuName ??= ReadCpuName();
+            _cachedPhysicalCores ??= ReadPhysicalCores();
             var gpus = _cachedGpuNames ??= ReadGpuNames();
             var security = GetCachedSecurityPosture(forceSmartRefresh);
             var thermal = GetCachedThermal(forceSmartRefresh);
@@ -236,7 +246,8 @@ internal static class SystemHealthMonitor
             live.DiskReadMBps,
             live.DiskWriteMBps,
             primaryDiskTempC,
-            cpuTempC);
+            cpuTempC,
+            live.DiskActivities);
         var uptime = TimeSpan.FromMilliseconds(Environment.TickCount64);
         var os = _cachedOsVersion ??= ReadWindowsName();
         var procCount = SafeReadProcessCount();
@@ -264,6 +275,8 @@ internal static class SystemHealthMonitor
             CpuFrequencyGhz = live.CpuFrequencyGhz,
             GpuUsagePercent = live.GpuUsagePercent,
             GpuFanPercent = live.GpuFanPercent,
+            DiskActivities = live.DiskActivities,
+            PhysicalCores = _cachedPhysicalCores,
             DiskActivePercent = live.DiskActivePercent,
             DiskReadMBps = live.DiskReadMBps,
             DiskWriteMBps = live.DiskWriteMBps,
@@ -620,27 +633,18 @@ internal static class SystemHealthMonitor
         return ClampPercent(maxEngine);
     }
 
+    /// <summary>
+    /// What is left of "pid_4_luid_0x0_0xA8_phys_0_eng_3_engtype_Copy" without the process: one engine of one card.
+    /// A card has several engines of the same type, and each can be busy up to 100% by itself.
+    /// </summary>
     private static string ExtractGpuEngineKey(string? counterPath)
     {
         if (string.IsNullOrWhiteSpace(counterPath)) return "other";
-        var engIdx = counterPath.IndexOf("engtype_", StringComparison.OrdinalIgnoreCase);
-        if (engIdx < 0) return "other";
-        var engEnd = counterPath.IndexOf(')', engIdx);
-        var engType = engEnd > engIdx ? counterPath[engIdx..engEnd] : counterPath[engIdx..];
-
-        var luidIdx = counterPath.IndexOf("luid_", StringComparison.OrdinalIgnoreCase);
-        if (luidIdx < 0)
-            return engType;
-
-        var physIdx = counterPath.IndexOf("_phys_", luidIdx, StringComparison.OrdinalIgnoreCase);
-        if (physIdx > luidIdx)
-        {
-            var physEnd = counterPath.IndexOf('_', physIdx + 6);
-            var adapterKey = physEnd > physIdx ? counterPath[luidIdx..physEnd] : counterPath[luidIdx..];
-            return $"{adapterKey}|{engType}";
-        }
-
-        return engType;
+        var start = counterPath.IndexOf("luid_", StringComparison.OrdinalIgnoreCase);
+        if (start < 0) start = counterPath.IndexOf("engtype_", StringComparison.OrdinalIgnoreCase);
+        if (start < 0) return "other";
+        var end = counterPath.IndexOf(')', start);
+        return end > start ? counterPath[start..end] : counterPath[start..];
     }
 
     internal static int ToDisplayPercentInt(double value) =>
@@ -711,10 +715,13 @@ internal static class SystemHealthMonitor
         double? diskReadMBps,
         double? diskWriteMBps,
         double? diskTempC,
-        double? cpuTempC)
+        double? cpuTempC,
+        IReadOnlyList<DiskActivity>? disks = null)
     {
-        var parts = new List<string>(4);
-        if (diskActivePct.HasValue)
+        var parts = new List<string>(8);
+        if (disks is { Count: > 1 })
+            parts.AddRange(disks.Select(d => UiText.Write($"{d.Name} {d.ActivePercent:0.#}%")));
+        else if (diskActivePct.HasValue)
             parts.Add(UiText.Write($"Disk {diskActivePct.Value:0.#}%"));
         if (diskReadMBps.HasValue || diskWriteMBps.HasValue)
         {
@@ -739,6 +746,22 @@ internal static class SystemHealthMonitor
 
     internal static double ComputeDiskActiveFromIdlePercent(double idlePercent) =>
         Math.Round(Math.Clamp(100.0 - idlePercent, 0.0, 100.0), 1);
+
+    /// <summary>
+    /// From the counter's own names, "0 C:" and "1 D: E:". "_Total" is the average of all disks, which hides a busy
+    /// one behind an idle one, so it is left out.
+    /// </summary>
+    internal static IReadOnlyList<DiskActivity> ReadDiskActivities(IEnumerable<(string Name, double Idle)> counters)
+    {
+        var disks = new List<(int Number, DiskActivity Disk)>();
+        foreach (var (name, idle) in counters)
+        {
+            var parts = name.Split(' ', 2, StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
+            if (parts.Length == 0 || !int.TryParse(parts[0], NumberStyles.None, CultureInfo.InvariantCulture, out var number)) continue;
+            disks.Add((number, new(parts.Length > 1 ? parts[1] : $"Disk {number}", ComputeDiskActiveFromIdlePercent(idle))));
+        }
+        return disks.OrderBy(d => d.Number).Select(d => d.Disk).ToList();
+    }
 
     internal static bool ShouldReuseLiveSample(long elapsedMs, long minIntervalMs = MinLiveSampleIntervalMs) =>
         elapsedMs >= 0 && elapsedMs < minIntervalMs;
@@ -811,7 +834,7 @@ internal static class SystemHealthMonitor
     {
         if (!OperatingSystem.IsWindows())
         {
-            return new LiveTelemetrySample(0, DateTimeOffset.UtcNow, 0, null, null, null, null, 0, 0, 0, null, "Windows GPU telemetry unavailable", null, null);
+            return new LiveTelemetrySample(0, DateTimeOffset.UtcNow, 0, null, [], null, null, null, 0, 0, 0, null, "Windows GPU telemetry unavailable", null, null);
         }
 
         var current = Volatile.Read(ref _latestLiveSample);
@@ -875,8 +898,7 @@ internal static class SystemHealthMonitor
                         _ = PdhAddEnglishCounterW(_pdhQuery, @"\Processor(_Total)\% Processor Time", IntPtr.Zero, out cpuC);
                     _cpuUtilCounter = cpuC;
                     _ = PdhAddEnglishCounterW(_pdhQuery, @"\Processor Information(_Total)\% Processor Performance", IntPtr.Zero, out _cpuPerfCounter);
-                    _ = PdhAddEnglishCounterW(_pdhQuery, @"\PhysicalDisk(_Total)\% Idle Time", IntPtr.Zero, out _diskIdleTimeCounter);
-                    _ = PdhAddEnglishCounterW(_pdhQuery, @"\PhysicalDisk(_Total)\% Disk Time", IntPtr.Zero, out _diskTimeCounter);
+                    _ = PdhAddEnglishCounterW(_pdhQuery, @"\PhysicalDisk(*)\% Idle Time", IntPtr.Zero, out _diskIdleTimeCounter);
                     _ = PdhAddEnglishCounterW(_pdhQuery, @"\PhysicalDisk(_Total)\Disk Read Bytes/sec", IntPtr.Zero, out _diskReadBytesCounter);
                     _ = PdhAddEnglishCounterW(_pdhQuery, @"\PhysicalDisk(_Total)\Disk Write Bytes/sec", IntPtr.Zero, out _diskWriteBytesCounter);
                     _ = PdhAddEnglishCounterW(_pdhQuery, @"\Memory\Modified Page List Bytes", IntPtr.Zero, out _memModifiedBytesCounter);
@@ -891,6 +913,14 @@ internal static class SystemHealthMonitor
             }
             else if (_pdhCollectCount < 2)
             {
+                needPrime = true;
+            }
+            else if (Stopwatch.GetElapsedTime(_lastPdhCollectTicks).TotalMilliseconds > LongestSampleMs)
+            {
+                // Nobody looked for a while. Measured from the last look, the first value would be the average since then.
+                if (PdhCollectQueryData(_pdhQuery) == 0) _lastPdhCollectTicks = Stopwatch.GetTimestamp();
+                _hasPrevNtProcessor = false;
+                _hasPrevSystemTimes = false;
                 needPrime = true;
             }
 
@@ -915,17 +945,38 @@ internal static class SystemHealthMonitor
         return needPrime;
     }
 
+    /// <summary>
+    /// Task Manager used to weigh CPU time with the clock speed, so a processor running above its base speed looked
+    /// busier than it was. Windows 11 24H2 (KB5064081, build 26100.5074) and later count the time alone.
+    /// </summary>
+    internal static bool TaskManagerCountsCpuTime(int build, int revision) =>
+        build > 26100 || build == 26100 && revision >= 5074;
+
+    private static int ReadWindowsRevision()
+    {
+        try
+        {
+            using var key = Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Microsoft\Windows NT\CurrentVersion");
+            return key?.GetValue("UBR") as int? ?? 0;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.SecurityException)
+        {
+            return 0;
+        }
+    }
+
     internal static double ResolveTaskManagerCpuPercent(
         double? pdhProcessorUtility,
         double? ntProcessorTimePercent,
         double? pdhProcessorPerformancePercent,
         double? pdhProcessorTimePercent,
-        double? systemTimesPercent)
+        double? systemTimesPercent,
+        bool byTime = false)
     {
-        if (pdhProcessorUtility.HasValue)
+        if (!byTime && pdhProcessorUtility.HasValue)
             return ClampPercent(pdhProcessorUtility.Value);
 
-        if (ntProcessorTimePercent.HasValue && pdhProcessorPerformancePercent is > 0)
+        if (!byTime && ntProcessorTimePercent.HasValue && pdhProcessorPerformancePercent is > 0)
             return ClampPercent(ntProcessorTimePercent.Value * (pdhProcessorPerformancePercent.Value / 100.0));
 
         if (pdhProcessorTimePercent.HasValue)
@@ -937,40 +988,35 @@ internal static class SystemHealthMonitor
         return ClampPercent(systemTimesPercent ?? 0.0);
     }
 
-    private static double? ReadGpuEngineArrayLocked()
+    /// <summary>Every instance of a counter with "*" in it. Empty when it has none or cannot be read.</summary>
+    private static List<(string Name, double Value)> ReadCounterArrayLocked(IntPtr counter)
     {
-        if (_gpuWildcardCounter == IntPtr.Zero)
-            return null;
+        if (counter == IntPtr.Zero)
+            return [];
 
         uint bufSize = 0;
         uint itemCount = 0;
-        var status = PdhGetFormattedCounterArrayW(_gpuWildcardCounter, PdhFmtDouble, ref bufSize, ref itemCount, IntPtr.Zero);
+        var status = PdhGetFormattedCounterArrayW(counter, PdhFmtDouble, ref bufSize, ref itemCount, IntPtr.Zero);
         if (unchecked((uint)status) != PdhMoreData || bufSize == 0 || bufSize > 16 * 1024 * 1024)
-            return null;
+            return [];
 
         var bufPtr = Marshal.AllocHGlobal((int)bufSize);
         try
         {
-            if (PdhGetFormattedCounterArrayW(_gpuWildcardCounter, PdhFmtDouble, ref bufSize, ref itemCount, bufPtr) != 0 || itemCount == 0)
-                return null;
+            if (PdhGetFormattedCounterArrayW(counter, PdhFmtDouble, ref bufSize, ref itemCount, bufPtr) != 0 || itemCount == 0)
+                return [];
 
             var itemSize = Marshal.SizeOf<PdhFmtCounterValueItemDouble>();
             var samples = new List<(string, double)>((int)Math.Min(itemCount, 4096));
             for (var i = 0; i < itemCount; i++)
             {
                 var item = Marshal.PtrToStructure<PdhFmtCounterValueItemDouble>(IntPtr.Add(bufPtr, i * itemSize));
-                if (item.FmtValue.CStatus != 0 || item.szName == IntPtr.Zero)
+                // 0 is "valid data" and 1 is "new data"; anything else has no value yet.
+                if (item.FmtValue.CStatus > 1 || item.szName == IntPtr.Zero)
                     continue;
-                var path = Marshal.PtrToStringUni(item.szName);
-                if (!IsPrimaryTaskManagerGpuEnginePath(path))
-                    continue;
-                samples.Add((path!, item.FmtValue.DoubleValue));
+                samples.Add((Marshal.PtrToStringUni(item.szName)!, item.FmtValue.DoubleValue));
             }
-            return ComputeTaskManagerGpuPercent(samples);
-        }
-        catch
-        {
-            return null;
+            return samples;
         }
         finally
         {
@@ -984,7 +1030,7 @@ internal static class SystemHealthMonitor
         double? pdhCpuTime = null;
         double? pdhPerfPct = null;
         double? pdhFreq = null;
-        double? pdhDisk = null;
+        IReadOnlyList<DiskActivity> pdhDisks = [];
         double? pdhDiskRead = null;
         double? pdhDiskWrite = null;
         double? wddmGpuUtil = null;
@@ -999,15 +1045,10 @@ internal static class SystemHealthMonitor
                     ? Stopwatch.GetElapsedTime(_lastPdhCollectTicks).TotalMilliseconds
                     : double.MaxValue;
 
-                if (elapsedMs < 350 && prev is not null)
-                {
-                    pdhFreq = prev.CpuFrequencyGhz;
-                    pdhDisk = prev.DiskActivePercent;
-                    pdhDiskRead = prev.DiskReadMBps;
-                    pdhDiskWrite = prev.DiskWriteMBps;
-                    wddmGpuUtil = _lastValidWddmGpuUtil;
-                }
-                else if (PdhCollectQueryData(_pdhQuery) == 0)
+                // Too soon to measure anything new.
+                if (elapsedMs < 350 && prev is not null) return prev;
+
+                if (PdhCollectQueryData(_pdhQuery) == 0)
                 {
                     _pdhCollectCount++;
                     _lastPdhCollectTicks = Stopwatch.GetTimestamp();
@@ -1041,18 +1082,7 @@ internal static class SystemHealthMonitor
                             pdhPerfPct = perfVal.DoubleValue;
                             pdhFreq = ComputeCpuFrequencyGhz(ReadBaseClockMhz(), perfVal.DoubleValue);
                         }
-                        if (_diskIdleTimeCounter != IntPtr.Zero &&
-                            PdhGetFormattedCounterValue(_diskIdleTimeCounter, PdhFmtDouble, out _, out var idleDiskVal) == 0 &&
-                            idleDiskVal.CStatus == 0)
-                        {
-                            pdhDisk = ComputeDiskActiveFromIdlePercent(idleDiskVal.DoubleValue);
-                        }
-                        else if (_diskTimeCounter != IntPtr.Zero &&
-                            PdhGetFormattedCounterValue(_diskTimeCounter, PdhFmtDouble, out _, out var diskVal) == 0 &&
-                            diskVal.CStatus == 0)
-                        {
-                            pdhDisk = ClampPercent(diskVal.DoubleValue);
-                        }
+                        pdhDisks = ReadDiskActivities(ReadCounterArrayLocked(_diskIdleTimeCounter));
                         if (_diskReadBytesCounter != IntPtr.Zero &&
                             PdhGetFormattedCounterValue(_diskReadBytesCounter, PdhFmtDouble, out _, out var readVal) == 0 &&
                             readVal.CStatus == 0)
@@ -1066,7 +1096,7 @@ internal static class SystemHealthMonitor
                             pdhDiskWrite = BytesPerSecToMBps(writeVal.DoubleValue);
                         }
 
-                        wddmGpuUtil = ReadGpuEngineArrayLocked();
+                        wddmGpuUtil = ComputeTaskManagerGpuPercent(ReadCounterArrayLocked(_gpuWildcardCounter));
                         if (wddmGpuUtil.HasValue)
                         {
                             _wddmGpuSupported = true;
@@ -1080,7 +1110,7 @@ internal static class SystemHealthMonitor
         // Always advance both kernel deltas once per tick so fallback deltas stay warm.
         double? ntCpu = TrySampleNtProcessorDelta(out var ntVal) ? ntVal : null;
         double? sysCpu = TrySampleSystemTimesDelta(out var sysVal) ? sysVal : null;
-        var cpuUsage = ResolveTaskManagerCpuPercent(pdhCpuUtility, ntCpu, pdhPerfPct, pdhCpuTime, sysCpu);
+        var cpuUsage = ResolveTaskManagerCpuPercent(pdhCpuUtility, ntCpu, pdhPerfPct, pdhCpuTime, sysCpu, CpuByTime);
 
         var (ramTotalGb, ramUsedGb, ramPct) = ReadMemory(modifiedBytes);
         var (gpuTempC, gpuTempNote, gpuUsagePct, gpuFanPct) = ReadGpuTelemetryLiveFast(wddmGpuUtil);
@@ -1091,7 +1121,9 @@ internal static class SystemHealthMonitor
             CapturedAt: DateTimeOffset.UtcNow,
             CpuUsagePercent: cpuUsage,
             CpuFrequencyGhz: pdhFreq,
-            DiskActivePercent: pdhDisk,
+            DiskActivities: pdhDisks,
+            // The busiest disk, like the disk column of Task Manager.
+            DiskActivePercent: pdhDisks.Count > 0 ? pdhDisks.Max(d => d.ActivePercent) : null,
             DiskReadMBps: pdhDiskRead,
             DiskWriteMBps: pdhDiskWrite,
             RamTotalGb: ramTotalGb,
@@ -1103,16 +1135,6 @@ internal static class SystemHealthMonitor
             GpuFanPercent: gpuFanPct);
     }
 
-    internal static bool IsPrimaryTaskManagerGpuEnginePath(string? counterPath)
-    {
-        if (string.IsNullOrWhiteSpace(counterPath)) return false;
-        return counterPath.Contains("engtype_3D", StringComparison.OrdinalIgnoreCase) ||
-               counterPath.Contains("engtype_Copy", StringComparison.OrdinalIgnoreCase) ||
-               counterPath.Contains("engtype_VideoDecode", StringComparison.OrdinalIgnoreCase) ||
-               counterPath.Contains("engtype_VideoEncode", StringComparison.OrdinalIgnoreCase) ||
-               counterPath.Contains("engtype_VideoProcessing", StringComparison.OrdinalIgnoreCase) ||
-               counterPath.Contains("engtype_Compute", StringComparison.OrdinalIgnoreCase);
-    }
 
     internal static double ComputeNtProcessorCpuPercent(long idleDelta, long kernelDelta, long userDelta)
     {
@@ -1353,10 +1375,51 @@ internal static class SystemHealthMonitor
         catch { return "Unknown Processor"; }
     }
 
+    /// <summary>Cores as Task Manager counts them. Null when Windows does not tell.</summary>
+    private static int? ReadPhysicalCores()
+    {
+        const int processorCore = 0;
+        uint size = 0;
+        _ = GetLogicalProcessorInformationEx(processorCore, IntPtr.Zero, ref size);
+        if (size == 0) return null;
+        var buffer = Marshal.AllocHGlobal((int)size);
+        try
+        {
+            if (!GetLogicalProcessorInformationEx(processorCore, buffer, ref size)) return null;
+            var cores = 0;
+            // One record per core; its size is the second field.
+            for (var at = 0; at < size; at += Marshal.ReadInt32(buffer, at + sizeof(int))) cores++;
+            return cores;
+        }
+        finally
+        {
+            Marshal.FreeHGlobal(buffer);
+        }
+    }
+
+    /// <summary>The cards that are in the PC now. The driver list in the registry also keeps those taken out.</summary>
     private static IReadOnlyList<string> ReadGpuNames()
     {
         if (!OperatingSystem.IsWindows()) return [];
         var gpus = new List<string>();
+        try
+        {
+            using var searcher = new System.Management.ManagementObjectSearcher("SELECT Name FROM Win32_VideoController");
+            searcher.Options.Timeout = TimeSpan.FromSeconds(3);
+            using var found = searcher.Get();
+            foreach (var item in found)
+            {
+                using (item)
+                {
+                    if (item["Name"]?.ToString()?.Trim() is { Length: > 0 } name && !gpus.Contains(name, StringComparer.OrdinalIgnoreCase))
+                        gpus.Add(name);
+                }
+            }
+            if (gpus.Count > 0) return gpus;
+        }
+        catch (Exception ex) when (ex is System.Management.ManagementException or COMException or UnauthorizedAccessException)
+        {
+        }
         try
         {
             using var classKey = Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Control\Class\{4d36e968-e325-11ce-bfc1-08002be10318}");
@@ -1390,34 +1453,15 @@ internal static class SystemHealthMonitor
         }
         catch { }
 
-        bool? hvci = null;
-        try
-        {
-            using var hvKey = Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Control\DeviceGuard\Scenarios\HypervisorEnforcedCodeIntegrity");
-            if (hvKey?.GetValue("Enabled") is int hvVal) hvci = hvVal == 1;
-        }
-        catch { }
-
-        string? tpmSpec = null;
-        try
-        {
-            using var tpmKey = Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Services\TPM\WMI");
-            tpmSpec = tpmKey?.GetValue("SpecVersion")?.ToString();
-        }
-        catch { }
-        var (tpmPresent, tpmVersion) = ResolveTpm(tpmSpec);
+        var hvci = WindowsFacts.ReadDeviceGuard()?.MemoryIntegrityRunning;
+        var tpm = WindowsFacts.ReadTpm();
 
         var otherAntivirus = ReadOtherAntivirus();
-        var defenderRtp = otherAntivirus is null ? ResolveDefenderRealTime(ReadDefenderSignals()) : null;
+        var defenderRtp = otherAntivirus is null
+            ? WindowsFacts.ReadDefenderRealTime() ?? ResolveDefenderRealTime(ReadDefenderSignals())
+            : null;
 
-        return new(secureBoot, tpmPresent, tpmVersion, hvci, defenderRtp, otherAntivirus);
-    }
-
-    /// <summary>Only the TPM's own spec version proves it is there; a driver start type does not.</summary>
-    internal static (bool? Present, string? Version) ResolveTpm(string? specVersion)
-    {
-        var spec = specVersion?.Trim();
-        return string.IsNullOrEmpty(spec) ? (null, null) : (true, spec);
+        return new(secureBoot, tpm.Present, tpm.Version, hvci, defenderRtp, otherAntivirus);
     }
 
     /// <summary>Policy first, then the service, then the normal key. Null when nothing proves it is on.</summary>
@@ -1616,6 +1660,11 @@ internal static class SystemHealthMonitor
     [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static extern bool GetSystemTimes(out FILETIME lpIdleTime, out FILETIME lpKernelTime, out FILETIME lpUserTime);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool GetLogicalProcessorInformationEx(int relationship, IntPtr buffer, ref uint length);
 
     [DllImport("kernel32.dll", SetLastError = true)]
     [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]

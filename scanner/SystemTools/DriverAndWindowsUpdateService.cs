@@ -59,7 +59,12 @@ internal sealed class DriverAndWindowsUpdateService
         "SCSIAdapter",
         "USB",
         "Bluetooth",
-        "HIDClass"
+        "HIDClass",
+        "SecurityDevices",
+        "AudioProcessingObject",
+        "Camera",
+        "Image",
+        "HDC"
     };
 
     private static readonly (string Keyword, string Url)[] VendorDownloadUrls =
@@ -81,7 +86,7 @@ internal sealed class DriverAndWindowsUpdateService
         ("hewlett-packard", "https://support.hp.com/drivers"),
         ("dell", "https://www.dell.com/support/home/en-us?app=drivers"),
         ("logitech", "https://support.logi.com/"),
-        ("razer", "https://www.razer.com/downloads"),
+        ("razer", "https://www.razer.com/synapse-4"),
         ("steelseries", "https://steelseries.com/gg")
     ];
 
@@ -263,14 +268,15 @@ internal sealed class DriverAndWindowsUpdateService
                 if (!seen.Add(dedupKey))
                     continue;
 
-                var effectiveMfr = !string.IsNullOrWhiteSpace(manufacturer)
-                    ? manufacturer
-                    : (!string.IsNullOrWhiteSpace(provider) ? provider : "Unknown");
+                // Who made the driver, as Device Manager shows it. "Manufacturer" is the maker of the hardware, or just "Microsoft".
+                var effectiveMfr = !string.IsNullOrWhiteSpace(provider)
+                    ? provider
+                    : (!string.IsNullOrWhiteSpace(manufacturer) ? manufacturer : "Unknown");
 
                 var (dateText, ageDays, isOutdated) = ParseWmiDriverDate(obj["DriverDate"]?.ToString());
                 var statusLabel = dateText == "Unknown"
                     ? UiText.Pick("Tarih bilinmiyor", "Unknown date")
-                    : (isOutdated ? UiText.Pick($"6 aydan eski ({ageDays} gün)", $"Older than 6 months ({ageDays}d)") : UiText.Pick($"Güncel ({ageDays} gün)", $"Recent ({ageDays}d)"));
+                    : (isOutdated ? UiText.Pick($"6 aydan eski ({ageDays} gün)", $"Older than 6 months ({ageDays}d)") : UiText.Pick($"6 aydan yeni ({ageDays} gün)", $"Newer than 6 months ({ageDays}d)"));
 
                 var officialUrl = GetOfficialVendorUrl(effectiveMfr, deviceName);
 

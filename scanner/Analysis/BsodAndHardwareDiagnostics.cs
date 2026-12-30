@@ -493,32 +493,14 @@ public sealed partial class BsodAndHardwareDiagnostics
         }
         catch { }
 
-        bool? tpmPresent = null;
-        bool? tpmEnabled = null;
-        var tpmSpec = "Unknown";
-        try
-        {
-            using var s = new ManagementObjectSearcher(@"root\CIMV2\Security\MicrosoftTpm", "SELECT IsActivated_InitialValue, IsEnabled_InitialValue, SpecVersion FROM Win32_Tpm");
-            foreach (ManagementObject obj in s.Get())
-            {
-                tpmPresent = true;
-                tpmEnabled = obj["IsEnabled_InitialValue"] as bool?;
-                tpmSpec = obj["SpecVersion"]?.ToString()?.Trim() ?? tpmSpec;
-                break;
-            }
-            tpmPresent ??= false;
-        }
-        catch
-        {
-            // Requires admin on some Windows builds.
-        }
+        var tpm = SystemTools.WindowsFacts.ReadTpm();
 
         return new HardwareIdentitySummary(
             cpuName, cores, logical,
             gpuName, gpuVram,
             totalRam, ramSpeedSummary,
             biosVendor, biosVersion, biosDate,
-            tpmPresent, tpmEnabled, tpmSpec);
+            tpm.Present, tpm.Present, tpm.Version ?? "Unknown");
     }
 
     private static long? ReadGpuMemory(string gpuName)

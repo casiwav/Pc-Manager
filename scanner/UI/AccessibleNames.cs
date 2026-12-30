@@ -54,6 +54,7 @@ internal static class AccessibleNames
         ["RepairOutputBox"] = ("Onarım çıktısı", "Repair output"),
         ["RestorePointsGrid"] = ("Geri yükleme noktaları", "Restore points"),
         ["GamePowerPlanCombo"] = ("Güç planı", "Power plan"),
+        ["DiskBenchCombo"] = ("Hızı ölçülecek disk", "Disk to test"),
         ["NetAdapterCombo"] = ("Ağ bağdaştırıcısı", "Network adapter"),
         ["DnsBenchmarkGrid"] = ("DNS hız sonuçları", "DNS speed results"),
         ["MinidumpsGrid"] = ("Mavi ekran kayıtları", "Blue screen records"),

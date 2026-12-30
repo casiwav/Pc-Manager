@@ -405,6 +405,48 @@ internal static class SmartDiskMonitor
         }
     }
 
+    /// <summary>The number of the disk that "D:\" is on, the one Disk Management shows. Null for a drive made of several disks.</summary>
+    internal static int? ReadDiskNumber(string driveRoot)
+    {
+        if (!OperatingSystem.IsWindows() || driveRoot is not [var letter, ':', ..] || !char.IsAsciiLetter(letter)) return null;
+        var handle = CreateFileW($@"\\.\{letter}:", 0, FileShareRead | FileShareWrite, IntPtr.Zero, OpenExisting, 0, IntPtr.Zero);
+        if (handle == IntPtr.Zero || handle == new IntPtr(-1)) return null;
+        try
+        {
+            return DeviceIoControl(handle, IoctlStorageGetDeviceNumber, IntPtr.Zero, 0, out var number,
+                (uint)Marshal.SizeOf<StorageDeviceNumber>(), out _, IntPtr.Zero)
+                ? number.DeviceNumber
+                : null;
+        }
+        finally
+        {
+            _ = CloseHandle(handle);
+        }
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct StorageDeviceNumber
+    {
+        public int DeviceType;
+        public int DeviceNumber;
+        public int PartitionNumber;
+    }
+
+    private const uint IoctlStorageGetDeviceNumber = 0x002D1080;
+
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    [DllImport("kernel32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool DeviceIoControl(
+        IntPtr hDevice,
+        uint dwIoControlCode,
+        IntPtr lpInBuffer,
+        uint nInBufferSize,
+        out StorageDeviceNumber lpOutBuffer,
+        uint nOutBufferSize,
+        out uint lpBytesReturned,
+        IntPtr lpOverlapped);
+
     internal const uint StorageDeviceTemperatureProperty = 52; // STORAGE_PROPERTY_ID; 49 is adapter protocol data
     private const uint IoctlStorageQueryProperty = 0x002D1400;
     private const uint FileShareRead = 0x00000001;

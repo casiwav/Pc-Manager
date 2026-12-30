@@ -8,13 +8,11 @@ namespace Fosheptic.Scanner;
 public partial class ScanWindow
 {
     private readonly GuidedCleanService _cleaner = new();
-    private bool _cachesRead;
 
     private IReadOnlyList<CacheRowVm> CacheRows => CacheGrid.ItemsSource as IReadOnlyList<CacheRowVm> ?? [];
 
     private async Task RefreshCachesAsync()
     {
-        _cachesRead = true;
         var cfg = _settings.Load();
         SyncCacheProtectionUi(cfg);
         CacheTotalText.Say("Klasörler ölçülüyor…", "Measuring folders…");
@@ -130,13 +128,6 @@ public partial class ScanWindow
         }
     }
 
-    // The tool pages cache what they read, so they read it again the next time they open.
-    private void ReloadToolsAfterUndo()
-    {
-        _perfLoaded = false;
-        _cachesRead = false;
-        _privacyLoaded = false;
-        _deepTweaksLoaded = false;
-        _startupLoaded = false;
-    }
+    // Also the lists that are not read at every opening are read again then.
+    private void ReloadToolsAfterUndo() => _readAt.Clear();
 }

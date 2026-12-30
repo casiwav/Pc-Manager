@@ -9,6 +9,11 @@
 - **Every tool checked against its promise**: services are really stopped, tweaks take effect at once and go back to your own earlier values, the icon cache is really rebuilt, and memory, disk health and repair results are reported as measured.
 - **Security**: removed startup hijacks, Defender exclusions and driver services can be put back from the Undo Center. Files that could not be removed are named together with the program that holds them.
 - **Privacy and network**: DNS and site blocking also cover IPv6, only the boxes you change are written, and the app says so when your Windows edition does not allow telemetry to be turned off completely.
+- **The same numbers as Task Manager**: processor, disk and graphics card use are measured its way, for every disk.
+- **Speed test for every disk**: pick one or test them all, USB drives too.
+- **Always up to date**: pages read Windows again when you open them or come back to the app.
+- **The real state**: TPM, memory integrity, Defender and GPU scheduling are read from Windows itself.
+- Fixed: a false root certificate warning, missing drivers and network groups shown as devices.
 
 ### Türkçe
 - **Yarım kalmayan temizlik**: PC'mi Temizle artık bütün disklerde çok daha fazla yere bakıyor: tüm tarayıcı profilleri, oyun başlatıcıları, FiveM sunucu indirmeleri, eski sürücü paketleri, Windows kurulum artıkları ve daha fazlası. Büyük indirmeler listelenir ama işaretlenmez, karar senin.
@@ -17,6 +22,11 @@
 - **Her araç verdiği söze göre denetlendi**: hizmetler gerçekten durduruluyor, ince ayarlar hemen etkili oluyor ve senin önceki değerlerine dönüyor, simge önbelleği gerçekten yenileniyor; bellek, disk sağlığı ve onarım sonuçları ölçüldüğü gibi gösteriliyor.
 - **Güvenlik**: kaldırılan açılış ele geçirmeleri, Defender dışlamaları ve sürücü hizmetleri Geri Al Merkezi'nden geri getirilebiliyor. Silinemeyen dosyalar, onları kullanan programla birlikte söyleniyor.
 - **Gizlilik ve ağ**: DNS ve site engelleme IPv6'yı da kapsıyor, yalnızca değiştirdiğin kutular yazılıyor; Windows sürümün telemetriyi tamamen kapatmaya izin vermiyorsa uygulama bunu söylüyor.
+- **Görev Yöneticisi'yle aynı değerler**: işlemci, disk ve ekran kartı kullanımı onun gibi ölçülüyor, her disk ayrı görünüyor.
+- **Her disk için hız testi**: birini seçin ya da hepsini ölçün, USB diskler de var.
+- **Hep güncel**: sayfalar açıldığında ve uygulamaya döndüğünüzde Windows yeniden okunuyor.
+- **Gerçek durum**: TPM, bellek bütünlüğü, Defender ve GPU zamanlaması Windows'un kendisinden okunuyor.
+- Düzeltildi: yanlış kök sertifika uyarısı, eksik sürücüler ve cihaz gibi görünen ağ grupları.
 
 ## [v1.4.0] - 2026-12-26
 

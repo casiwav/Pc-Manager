@@ -146,6 +146,18 @@ internal static class ShellHelpers
         return UiText.Pick($"{mins} dk {rem:0} sn", $"{mins}m {rem:0}s");
     }
 
+    /// <summary>One wording for hardware-accelerated GPU scheduling, wherever it is shown.</summary>
+    internal static string DescribeHags(SystemTools.HagsState state) => state switch
+    {
+        { Supported: false } => UiText.Pick("Bu ekran kartı desteklemiyor", "Not supported by this graphics card"),
+        { Enabled: true, RestartPending: true } => UiText.Pick("Açıldı, yeniden başlatınca etkili olur", "Turned on, takes effect after a restart"),
+        { Enabled: false, RestartPending: true } => UiText.Pick("Kapatıldı, yeniden başlatınca etkili olur", "Turned off, takes effect after a restart"),
+        { ByWindows: true } => UiText.Pick("Açık (Windows varsayılanı)", "On (Windows default)"),
+        { Enabled: true } => UiText.Pick("Açık", "On"),
+        { Enabled: false } => UiText.Pick("Kapalı", "Off"),
+        _ => UiText.Pick("Bilinmiyor", "Unknown")
+    };
+
     public static string FormatTimestamp(DateTimeOffset timestamp)
     {
         var local = timestamp.ToLocalTime();

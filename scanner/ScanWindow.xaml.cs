@@ -287,7 +287,10 @@ public partial class ScanWindow : Window
         _shuttingDown = true;
         UpdateMiniHudHotkey(false);
         if (Application.Current is { } app)
+        {
             app.SessionEnding -= OnSessionEnding;
+            app.Activated -= OnAppActivated;
+        }
         _miniHud?.Close();
         _commandDock?.Close();
         _gpuFanControl.Dispose();
@@ -324,7 +327,10 @@ public partial class ScanWindow : Window
                 () => Dispatcher.InvokeAsync(RestoreFromTray),
                 () => Dispatcher.InvokeAsync(ExitCompletely));
             if (Application.Current is { } app)
+            {
                 app.SessionEnding += OnSessionEnding;
+                app.Activated += OnAppActivated;
+            }
             // A crash may have left the fan in manual mode.
             _ = _gpuFanControl.RecoverFromUncleanExit();
             _ = _gpuFanControl.ApplySavedProfileIfEnabled();
@@ -907,18 +913,6 @@ public partial class ScanWindow : Window
             RefreshBaselineStatus();
             RefreshAllowlistGrid();
         }
-        if (resolvedTag == "pro-guard")
-            _ = RefreshFirewallRulesAsync();
-        if (tag == "deepinspect")
-            OnDeepInspectTabOpened();
-        if (tag == "performance" && !_perfLoaded) _ = RefreshPerformanceAsync();
-        if (tag == "clean-cache" && !_cachesRead) _ = RefreshCachesAsync();
-        if (resolvedTag == "pro-privacy" && !_privacyLoaded) _ = RefreshPrivacyAndHostsAsync();
-        FillPage(resolvedTag);
-        if (tag == "deeptweaks" && !_deepTweaksLoaded)
-            _ = RefreshDeepTweaksAsync();
-        if (tag == "startup" && !_startupLoaded)
-            _ = LoadStartupEntriesAsync();
 
         if (tag is "health" or "overview" or "fancontrol")
             StartHealthAutoRefresh();
@@ -927,12 +921,11 @@ public partial class ScanWindow : Window
 
         if (tag == "fancontrol") RefreshFanControlUi();
         if (tag == "themestudio") RefreshThemeStudioUi();
-        if (tag == "securitycenter") OnSecurityCenterOpened();
-        if (tag == "anticheat") OnAntiCheatOpened();
         if (tag == "storagerepair") OnStorageRepairOpened();
         if (tag == "netgamediag") OnNetGameDiagOpened();
-        if (tag == "prosuite") OnProSuiteOpened();
         if (tag == "undo") _ = UndoCenter.RefreshAsync();
+        _openTab = resolvedTag;
+        SyncPage(resolvedTag, returning: false);
 
         FrameworkElement? activePanel = tag switch
         {

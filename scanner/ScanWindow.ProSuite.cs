@@ -52,10 +52,6 @@ public partial class ScanWindow
     private sealed record GamePingRowVm(string TargetName, string Host, string AvgMsText, string JitterMsText, string LossText);
     private sealed record SlowBootAppRowVm(string Name, string DegradationMsText, string TotalMsText);
 
-    private void OnProSuiteOpened()
-    {
-        LoadPrivacyShieldState();
-    }
 
     private void CheckThermalAlert(double? cpuTempC, double? gpuTempC)
     {
@@ -272,10 +268,18 @@ public partial class ScanWindow
 
     private async Task RefreshFirewallRulesAsync()
     {
-        FirewallRulesGrid.ItemsSource = await _firewallNetService.ListFoshepticFirewallRulesAsync();
+        var turn = BeginRead("firewall");
+        var rules = await _firewallNetService.ListFoshepticFirewallRulesAsync();
+        if (IsLatest("firewall", turn) && !Shows(FirewallRulesGrid, rules)) FirewallRulesGrid.ItemsSource = rules;
     }
 
     private void OnRefreshCamMicClick(object sender, RoutedEventArgs args)
+    {
+        ShowCameraAndMicUsage();
+        if (!CamMicGrid.HasItems) ShowToast(UiText.Pick("Kamera ya da mikrofon kullanan bir uygulama kaydı yok.", "No app is recorded as having used the camera or microphone."));
+    }
+
+    private void ShowCameraAndMicUsage()
     {
         var entries = _privacyAuditService.GetCameraAndMicUsage()
             .OrderByDescending(e => e.IsActiveNow)
@@ -289,7 +293,6 @@ public partial class ScanWindow
         var idleBorder = (Brush)FindResource("StatusInfoBorder");
         var idleFg = (Brush)FindResource("TextMutedBrush");
 
-        if (entries.Count == 0) ShowToast(UiText.Pick("Kamera ya da mikrofon kullanan bir uygulama kaydı yok.", "No app is recorded as having used the camera or microphone."));
         CamMicGrid.ItemsSource = entries.Select(e => new CamMicRowVm(
             e.DeviceType,
             e.AppIdentifier,
@@ -342,18 +345,10 @@ public partial class ScanWindow
         OnScanExtensionsClick(sender, args);
     }
 
-    private void LoadPrivacyShieldState()
-    {
-        var st = _privacyAuditService.GetPrivacyToggles();
-        ChkPrivTelemetry.IsChecked = st.TelemetryDisabled;
-        ChkPrivAdId.IsChecked = st.AdvertisingIdDisabled;
-        ChkPrivActivity.IsChecked = st.ActivityHistoryDisabled;
-        ChkPrivTailored.IsChecked = st.TailoredExperiencesDisabled;
-        ChkPrivBing.IsChecked = st.BingWebSearchDisabled;
-    }
-
     private void OnApplyPrivacyClick(object sender, RoutedEventArgs args)
     {
+        // A box nobody touched must not undo what was changed elsewhere since the page opened.
+        ShowPrivacyShield(_privacyAuditService.GetPrivacyToggles());
         var st = new PrivacyToggleState(
             ChkPrivTelemetry.IsChecked == true,
             ChkPrivAdId.IsChecked == true,
@@ -361,14 +356,14 @@ public partial class ScanWindow
             ChkPrivTailored.IsChecked == true,
             ChkPrivBing.IsChecked == true);
         var res = _privacyAuditService.ApplyPrivacyToggles(st);
-        LoadPrivacyShieldState();
+        _ = RefreshPrivacyAsync(dropEdits: true);
         ShowToast(res.Message);
     }
 
     private void OnRestorePrivacyShieldClick(object sender, RoutedEventArgs args)
     {
         var res = _privacyAuditService.RestorePrivacyDefaults();
-        LoadPrivacyShieldState();
+        _ = RefreshPrivacyAsync(dropEdits: true);
         ShowToast(res.Message);
     }
 
@@ -427,15 +422,23 @@ public partial class ScanWindow
     private async void OnLoadInstalledAppsClick(object sender, RoutedEventArgs args) => await RunUninstallerJobAsync(async () =>
     {
         UninstallerStatusText.Say("Yüklü uygulamalar okunuyor...", "Reading installed apps...");
-        var apps = await ReloadInstalledAppsAsync();
+        SayAppsListed(await ReloadInstalledAppsAsync());
+    });
+
+    private string _appsListedText = "";
+
+    private void SayAppsListed(IReadOnlyList<InstalledProgramEntry> apps)
+    {
         var removed = apps.Count(a => a.Removed);
         UninstallerStatusText.Say(
             $"{apps.Count - removed} yüklü uygulama listelendi" + (removed > 0 ? $"; kaldırılmış {removed} uygulama listenin sonunda." : "."),
             $"Loaded {apps.Count - removed} installed app(s)" + (removed > 0 ? $"; {removed} removed one(s) are at the end of the list." : "."));
-    });
+        _appsListedText = UninstallerStatusText.Text;
+    }
 
     private async Task<IReadOnlyList<InstalledProgramEntry>> ReloadInstalledAppsAsync()
     {
+        BeginRead("apps");
         var apps = await Task.Run(() => _uninstallerService.ListInstalledAndRemoved());
         ShowInstalledApps(apps);
         return apps;
@@ -847,23 +850,64 @@ public partial class ScanWindow
                 .ToList();
         }, BtnAnalyzeBoot);
 
+    private IReadOnlyList<BenchmarkDrive> _benchDrives = [];
+
+    /// <summary>Drives come and go (USB); the choice stays while the drive is there.</summary>
+    private async Task ShowBenchmarkDrivesAsync()
+    {
+        var turn = BeginRead("bench-drives");
+        var drives = await Task.Run(BootAndDiskBenchmarkService.ListBenchmarkDrives);
+        if (IsLatest("bench-drives", turn)) ShowBenchmarkDrives(drives);
+    }
+
+    internal void ShowBenchmarkDrives(IReadOnlyList<BenchmarkDrive> drives)
+    {
+        var labels = drives.Select(d => d.Label).ToList();
+        if (BenchmarkDrive.OnePerDisk(drives).Count > 1) labels.Insert(0, UiText.Pick("Bütün diskler", "All disks"));
+        if (Shows(DiskBenchCombo, labels)) return;
+        var chosen = DiskBenchCombo.SelectedIndex < 0 ? null : DiskBenchCombo.SelectedItem as string;
+        _benchDrives = drives;
+        DiskBenchCombo.ItemsSource = labels;
+        DiskBenchCombo.SelectedIndex = labels.Count == 0 ? -1 : Math.Max(0, labels.IndexOf(chosen ?? ""));
+    }
+
+    internal IReadOnlyList<BenchmarkDrive> ChosenBenchmarkDrives() =>
+        _benchDrives.FirstOrDefault(d => d.Label == DiskBenchCombo.SelectedItem as string) is { } one
+            ? [one]
+            : BenchmarkDrive.OnePerDisk(_benchDrives);
+
     private async void OnRunDiskBenchClick(object sender, RoutedEventArgs args)
     {
+        if (!BtnRunDiskBench.IsEnabled) return;
         BtnRunDiskBench.IsEnabled = false;
-        var root = Path.GetPathRoot(Environment.SystemDirectory) ?? @"C:\";
-        var progress = new Progress<string>(msg => DiskBenchResultText.Text = msg);
+        DiskBenchCombo.IsEnabled = false;
         try
         {
-            var res = await _bootDiskService.RunDiskSpeedBenchmarkAsync(root, 256, progress);
-            DiskBenchResultText.Text = string.IsNullOrWhiteSpace(res.Error)
-                ? UiText.Write($"{res.DriveRoot} · {UiText.Pick("Yazma", "Write")}: {res.WriteMBps:0.0} MB/s · {UiText.Pick("Okuma", "Read")}: {res.ReadMBps:0.0} MB/s ({res.SizeMb} MB, {res.ElapsedSeconds:0.00} {UiText.Pick("sn", "s")})")
-                : res.Error;
+            if (_benchDrives.Count == 0) await ShowBenchmarkDrivesAsync();
+            var done = new List<string>();
+            // One after the other: two disks at once would slow each other down.
+            foreach (var drive in ChosenBenchmarkDrives())
+            {
+                var running = true;
+                var progress = new Progress<string>(msg => { if (running) DiskBenchResultText.Text = string.Join("\n", [.. done, msg]); });
+                var res = await _bootDiskService.RunDiskSpeedBenchmarkAsync(drive.Root, 256, progress);
+                running = false;
+                done.Add(DescribeBenchmark(drive, res));
+                DiskBenchResultText.Text = string.Join("\n", done);
+            }
+            if (done.Count == 0) DiskBenchResultText.Say("Ölçülecek disk bulunamadı.", "No disk to test was found.");
         }
         finally
         {
             BtnRunDiskBench.IsEnabled = true;
+            DiskBenchCombo.IsEnabled = true;
         }
     }
+
+    private static string DescribeBenchmark(BenchmarkDrive drive, DiskBenchmarkResult res) =>
+        string.IsNullOrWhiteSpace(res.Error)
+            ? UiText.Write($"{drive.Label} · {UiText.Pick("Yazma", "Write")}: {res.WriteMBps:0.0} MB/s · {UiText.Pick("Okuma", "Read")}: {res.ReadMBps:0.0} MB/s ({res.SizeMb} MB, {res.ElapsedSeconds:0.00} {UiText.Pick("sn", "s")})")
+            : $"{drive.Label} · {res.Error}";
 
     private async void OnExportPreFormatClick(object sender, RoutedEventArgs args)
     {

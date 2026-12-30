@@ -686,12 +686,21 @@ public partial class ScanWindow
     private IReadOnlyList<DeepTweakState> _allDeepTweakStates = [];
     private string _deepTweakCategoryFilter = "ALL";
     private bool _deepTweaksLoaded;
+    private string _deepTweaksLanguage = "";
 
     private async Task RefreshDeepTweaksAsync()
     {
         _deepTweaksLoaded = true;
-        _allDeepTweakStates = await Task.Run(() => _deepTweaks.ReadAllStates());
-        ApplyDeepTweakFilter();
+        var turn = BeginRead("deeptweaks");
+        var states = await Task.Run(() => _deepTweaks.ReadAllStates());
+        if (!IsLatest("deeptweaks", turn)) return;
+        var language = UiText.Lang;
+        if (language != _deepTweaksLanguage || !states.SequenceEqual(_allDeepTweakStates))
+        {
+            _deepTweaksLanguage = language;
+            _allDeepTweakStates = states;
+            ApplyDeepTweakFilter();
+        }
         var hasBackup = _deepTweaks.HasBackup();
         BtnTweakRestoreAll.IsEnabled = hasBackup;
         DeepTweaksStatusText.Text = hasBackup
