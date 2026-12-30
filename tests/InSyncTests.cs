@@ -223,6 +223,25 @@ public sealed class PageSyncTests
     });
 
     [Fact]
+    public void Disk_test_results_follow_the_language_button() => WpfHost.Run(() =>
+    {
+        var before = UiText.Lang;
+        try
+        {
+            UiText.Lang = "en";
+            var lines = new[] { "C", "D" }.Select(d => ScanWindow.DescribeBenchmark(new(d + @":\", "Disk", 0), new(d + @":\", 100, 200, 256, 1, null)));
+            var shown = UiText.Join("\n", lines);
+            Assert.Contains("Write: 100", shown);
+
+            UiText.Lang = "tr";
+            var again = UiText.Again(shown);
+            Assert.Equal(2, again.Split("Yazma: 100").Length - 1);
+            Assert.DoesNotContain("Write", again);
+        }
+        finally { UiText.Lang = before; }
+    });
+
+    [Fact]
     public void Every_disk_can_be_chosen_for_the_speed_test() => WithWindow(window =>
     {
         var combo = (ComboBox)window.FindName("DiskBenchCombo")!;
