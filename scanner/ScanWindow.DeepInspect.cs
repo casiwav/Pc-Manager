@@ -287,10 +287,6 @@ public partial class ScanWindow
     // FEATURES #1, #2, #5, #6: DEEP INSPECT TAB
     // =========================================================================
 
-    private void OnDeepInspectTabOpened()
-    {
-        if (!_deepNetLoaded) _ = RefreshLiveNetAsync();
-    }
 
     private void OnDeepSubTabChecked(object sender, RoutedEventArgs args)
     {
@@ -300,9 +296,7 @@ public partial class ScanWindow
         SubPanelMemory.Visibility = tag == "memory" ? Visibility.Visible : Visibility.Collapsed;
         SubPanelProcTree.Visibility = tag == "proctree" ? Visibility.Visible : Visibility.Collapsed;
 
-        if (tag == "net" && !_deepNetLoaded) _ = RefreshLiveNetAsync();
-        if (tag == "drivers" && !_deepDriversLoaded) _ = RefreshDriversAsync();
-        if (tag == "proctree" && !_deepProcLoaded) _ = RefreshProcTreeAsync();
+        SyncDeepInspect();
     }
 
     // --- #1 Live Network ---
@@ -559,16 +553,13 @@ public partial class ScanWindow
         OnScanOrphansClick(this, args);
     }
 
-    private async Task RefreshPrivacyAndHostsAsync()
+    /// <summary>The cards and the boxes below them show the same settings, so they are always read together.</summary>
+    private async Task RefreshPrivacyAsync(bool dropEdits = false)
     {
-        _privacyLoaded = true;
-        await RefreshPrivacyAsync();
-        await RefreshHostsAsync();
-    }
-
-    private async Task RefreshPrivacyAsync()
-    {
-        var status = await Task.Run(() => _privacyManager.GetPrivacyStatus());
+        var turn = BeginRead("privacy");
+        var (status, shield) = await Task.Run(() => (_privacyManager.GetPrivacyStatus(), _privacyAuditService.GetPrivacyToggles()));
+        if (!IsLatest("privacy", turn)) return;
+        ShowPrivacyShield(shield, dropEdits);
         PrivacyTelemetryState.Text = status.TelemetryDisabled == true
             ? WindowsEdition.AllowsTelemetryOff
                 ? UiText.Pick("Kapalı (Gizli)", "Disabled (Private)")
@@ -586,8 +577,11 @@ public partial class ScanWindow
 
     internal void ShowHosts(IReadOnlyList<HostsEntry> entries)
     {
+        _hostsLoaded = true;
+        _hostsRead = entries;
         _hostsSamples = entries.Where(PrivacyAndHostsManager.IsWindowsSample).ToList();
         _hostsItems = new(entries.Except(_hostsSamples).Select(EditableHostsRowVm.From));
+        _hostsShown = _hostsItems.Select(i => i.ToEntry()).ToList();
         HostsGrid.ItemsSource = _hostsItems;
         HostsStatusText.Say(
             _hostsItems.Count == 0 ? "HOSTS dosyasında kural yok." : "",

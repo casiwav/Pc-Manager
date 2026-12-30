@@ -20,7 +20,7 @@ public partial class ScanWindow
     private readonly BsodAndHardwareDiagnostics _bsodHw = new();
 
     private bool _securityLoaded;
-    private bool _antiCheatLoaded;
+
     private bool _storageLoaded;
     private bool _netGameLoaded;
 
@@ -75,13 +75,6 @@ public partial class ScanWindow
     // TAB 15: SECURITY & VIRUS CENTER
     // =========================================================================
 
-    private void OnSecurityCenterOpened()
-    {
-        if (_securityLoaded) return;
-        _securityLoaded = true;
-        RefreshDefenderExclusionsList();
-        RefreshQuarantineVaultList();
-    }
 
     private Task RunDefenderJobAsync(Func<Task> work) =>
         RunExclusiveAsync("defender", work, BtnDefenderUpdate, BtnDefenderQuick, BtnDefenderFull, BtnDefenderCustom);
@@ -123,7 +116,12 @@ public partial class ScanWindow
 
     private void RefreshDefenderExclusionsList()
     {
-        var exclusions = _defender.ReadDefenderExclusions();
+        BeginRead("exclusions");
+        ShowDefenderExclusions(_defender.ReadDefenderExclusions());
+    }
+
+    private void ShowDefenderExclusions(IReadOnlyList<DefenderExclusionEntry> exclusions)
+    {
         DefenderExclusionsGrid.ItemsSource = exclusions;
         var unread = string.Join(", ", _defender.UnreadExclusionCategories);
         DefenderStatusText.Say(
@@ -388,7 +386,7 @@ public partial class ScanWindow
             var items = _defender.ListQuarantined()
                 .Select(q => new QuarantineRowVm(q.Id, q.FileName, q.OriginalPath, q.Reason, q.QuarantinedAtUtc.LocalDateTime.ToString("g"), q.Sha256))
                 .ToList();
-            QuarantineVaultGrid.ItemsSource = items;
+            if (!Shows(QuarantineVaultGrid, items)) QuarantineVaultGrid.ItemsSource = items;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
@@ -453,12 +451,6 @@ public partial class ScanWindow
     // TAB 16: ANTI-CHEAT & REMNANTS
     // =========================================================================
 
-    private void OnAntiCheatOpened()
-    {
-        if (_antiCheatLoaded) return;
-        _antiCheatLoaded = true;
-        RefreshRollbackLogList();
-    }
 
     private async void OnAcRunAuditClick(object sender, RoutedEventArgs args)
     {
@@ -618,7 +610,7 @@ public partial class ScanWindow
         var entries = CheatRemnantCleaner.LoadRollbackLog()
             .Select(r => new RemnantRollbackRowVm(r.RollbackId, CellText.Of(r.Mode), r.OriginalPath, r.RemovedAt.LocalDateTime.ToString("g"), r.Restored ? UiText.Pick("Evet", "Yes") : UiText.Pick("Hayır", "No")))
             .ToList();
-        AcRollbackGrid.ItemsSource = entries;
+        if (!Shows(AcRollbackGrid, entries)) AcRollbackGrid.ItemsSource = entries;
     }
 
     private void OnAcRestoreRollbackClick(object sender, RoutedEventArgs args)
@@ -645,7 +637,6 @@ public partial class ScanWindow
         ShowFileKinds(LargeFileCategory.All);
         StorageRootPathBox.Text = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
         ApplyToolSafetyLabels();
-        _ = RefreshRestorePointsListAsync();
     }
 
     private void ShowFileKinds(LargeFileCategory selected)
@@ -943,7 +934,9 @@ public partial class ScanWindow
 
     private async Task RefreshRestorePointsListAsync()
     {
-        RestorePointsGrid.ItemsSource = await Task.Run(() => DeepSystemCleanerAndRepair.ListRestorePoints());
+        var turn = BeginRead("restore-points");
+        var points = await Task.Run(() => DeepSystemCleanerAndRepair.ListRestorePoints());
+        if (IsLatest("restore-points", turn) && !Shows(RestorePointsGrid, points)) RestorePointsGrid.ItemsSource = points;
     }
 
     private async void OnCreateRestorePointClick(object sender, RoutedEventArgs args) =>
@@ -1172,12 +1165,16 @@ public partial class ScanWindow
         ShowPowerPlans(cfg.TargetPowerPlan);
         ChkGameThrottleBg.IsChecked = cfg.ThrottleBackgroundApps;
         GameWatchExesBox.Text = string.Join(", ", cfg.WatchExecutables);
+    }
 
-        var adapters = _netDns.GetActiveAdapters();
-        NetAdapterCombo.ItemsSource = adapters.Select(a => a.InterfaceName).ToList();
-        if (NetAdapterCombo.Items.Count > 0) NetAdapterCombo.SelectedIndex = 0;
-
-        RefreshPowerAndBatteryInfo();
+    /// <summary>Adapters come and go (VPN, USB, Wi-Fi); the one the user chose stays chosen while it is there.</summary>
+    private void ShowNetworkAdapters()
+    {
+        var names = _netDns.GetActiveAdapters().Select(a => a.InterfaceName).ToList();
+        if (Shows(NetAdapterCombo, names)) return;
+        var chosen = NetAdapterCombo.SelectedItem as string;
+        NetAdapterCombo.ItemsSource = names;
+        NetAdapterCombo.SelectedIndex = names.Count == 0 ? -1 : Math.Max(0, names.IndexOf(chosen ?? ""));
     }
 
     private void ShowPowerPlans(PowerPlanPreset selected)
@@ -1242,12 +1239,16 @@ public partial class ScanWindow
         ShowToast(res.Message);
     }
 
-    private void OnRefreshPowerBatteryClick(object sender, RoutedEventArgs args) => RefreshPowerAndBatteryInfo();
+    private void OnRefreshPowerBatteryClick(object sender, RoutedEventArgs args) => _ = RefreshPowerAndBatteryInfoAsync();
 
-    private void RefreshPowerAndBatteryInfo()
+    private string? _powerInfoText;
+
+    /// <param name="onlyIfShown">Leaves the line alone while it says something else, like what the game watcher did.</param>
+    private async Task RefreshPowerAndBatteryInfoAsync(bool onlyIfShown = false)
     {
-        var bat = _gameMode.GetBatteryHealth();
-        var hib = _gameMode.GetHibernationInfo();
+        var turn = BeginRead("power-info");
+        var (bat, hib) = await Task.Run(() => (_gameMode.GetBatteryHealth(), _gameMode.GetHibernationInfo()));
+        if (!IsLatest("power-info", turn) || onlyIfShown && _powerInfoText is not null && PowerBatteryStatusText.Text != _powerInfoText) return;
         var batText = bat.HasBattery
             ? $"{bat.DeviceName} ({bat.HealthPercent?.ToString("0.0", UiText.Numbers) ?? "—"}%, {bat.EstimatedChargeRemainingPercent?.ToString() ?? "—"}%)"
             : UiText.Pick("Pil yok (Masaüstü)", "No battery (Desktop)");
@@ -1255,14 +1256,16 @@ public partial class ScanWindow
         PowerBatteryStatusText.Say(
             $"Pil: {batText} | Hazırda Beklet: {(hib.IsEnabled ? "Açık" : "Kapalı")}{size}",
             $"Battery: {batText} | Hibernation: {(hib.IsEnabled ? "Enabled" : "Disabled")}{size}");
+        _powerInfoText = PowerBatteryStatusText.Text;
     }
 
-    private void OnToggleHibernationClick(object sender, RoutedEventArgs args)
+    private async void OnToggleHibernationClick(object sender, RoutedEventArgs args)
     {
-        var hib = _gameMode.GetHibernationInfo();
-        var res = _gameMode.SetHibernationEnabled(!hib.IsEnabled);
+        using var busy = BusyButton.Hold(sender);
+        if (busy is null) return;
+        var res = await Task.Run(() => _gameMode.SetHibernationEnabled(!_gameMode.GetHibernationInfo().IsEnabled));
         ShowToast(res.Message);
-        RefreshPowerAndBatteryInfo();
+        await RefreshPowerAndBatteryInfoAsync();
     }
 
     private async void OnRunDnsBenchmarkClick(object sender, RoutedEventArgs args) =>

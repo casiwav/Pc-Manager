@@ -620,15 +620,8 @@ public sealed partial class GameModeAndPowerService : IDisposable
             return [];
 
         var list = new List<PowerSchemeInfo>();
-        foreach (var line in output.Split('\n'))
-        {
-            var m = PowerSchemeLineRegex().Match(line);
-            if (!m.Success || !Guid.TryParse(m.Groups[1].Value, out var guid))
-                continue;
-            var name = m.Groups[2].Value.Trim();
-            var isActive = m.Groups[3].Value.Contains('*', StringComparison.Ordinal);
-            list.Add(new PowerSchemeInfo(guid, name, isActive));
-        }
+        foreach (var plan in PerformanceOptimizer.ParsePowerCfgList(output))
+            list.Add(new PowerSchemeInfo(plan.Guid, plan.Name, plan.IsActive));
         return list;
     }
 
@@ -637,10 +630,7 @@ public sealed partial class GameModeAndPowerService : IDisposable
         if (preset == PowerPlanPreset.UltimatePerformance)
         {
             var schemes = GetPowerSchemes();
-            var existing = schemes.FirstOrDefault(s =>
-                s.Guid == PerformanceOptimizer.UltimatePerformancePlanGuid ||
-                s.Name.Contains("Ultimate", StringComparison.OrdinalIgnoreCase) ||
-                s.Name.Contains("Nihai", StringComparison.OrdinalIgnoreCase));
+            var existing = schemes.FirstOrDefault(s => PerformanceOptimizer.IsUltimatePlan(s.Guid, s.Name));
             if (existing is not null)
                 return SwitchPowerPlanByGuid(existing.Guid);
 
@@ -743,9 +733,8 @@ public sealed partial class GameModeAndPowerService : IDisposable
             }
         }
 
-        var (ok, output, _) = RunSystemTool("powercfg.exe", "/a", 3000);
-        var isEnabled = exists || (ok && output.Contains("Hibernate", StringComparison.OrdinalIgnoreCase) &&
-                                   !output.Contains("Hibernation has not been enabled", StringComparison.OrdinalIgnoreCase));
+        // Not powercfg /a: its text is in the language of Windows, and it lists hibernation as "not available" too.
+        var isEnabled = WindowsFacts.ReadHibernationEnabled();
 
         var hiberType = isEnabled
             ? (size > 0 ? $"Enabled ({size / (1024 * 1024)} MB)" : "Enabled")
@@ -991,8 +980,6 @@ public sealed partial class GameModeAndPowerService : IDisposable
     [return: MarshalAs(UnmanagedType.Bool)]
     private static extern bool CloseHandle(IntPtr handle);
 
-    [GeneratedRegex(@"([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})\s+\(([^)]+)\)(\s*\*?)", RegexOptions.CultureInvariant)]
-    private static partial Regex PowerSchemeLineRegex();
 
     [GeneratedRegex(@"([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})", RegexOptions.CultureInvariant)]
     private static partial Regex GuidOnlyRegex();

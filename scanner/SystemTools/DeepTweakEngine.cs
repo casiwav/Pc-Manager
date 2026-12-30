@@ -34,7 +34,8 @@ internal sealed record DeepTweakDefinition(
 internal sealed record DeepTweakState(
     DeepTweakDefinition Definition,
     bool IsApplied,
-    string CurrentDetail);
+    string CurrentDetail,
+    bool ByWindows = false); // already so without anybody having changed it, so there is nothing to take back
 
 internal sealed record DeepTweakActionResult(
     bool Success,
@@ -75,6 +76,12 @@ internal interface IDeepTweakEnvironment
     bool TryDeleteRegistryValue(bool localMachine, string subKey, string valueName, out string? error);
     IReadOnlyList<string> GetActiveTcpIpInterfaceSubKeys();
     int? ReadPowerAcIndex(Guid subgroupGuid, Guid settingGuid);
+
+    /// <summary>What Windows itself uses for the setting on the kind of plan that is active. Null when it does not tell.</summary>
+    int? ReadPowerAcDefault(Guid subgroupGuid, Guid settingGuid) => null;
+
+    /// <summary>What the graphics driver runs now. Null when it does not tell.</summary>
+    GpuSchedulingReading? ReadGpuScheduling() => null;
     (bool Success, string Detail) WritePowerAcIndex(Guid subgroupGuid, Guid settingGuid, int value);
     (bool Success, string Detail) WritePowerAcIndex(Guid schemeGuid, Guid subgroupGuid, Guid settingGuid, int value);
     Guid? GetActivePowerScheme();
@@ -291,6 +298,40 @@ internal sealed partial class WindowsDeepTweakEnvironment : IDeepTweakEnvironmen
         }
     }
 
+    public GpuSchedulingReading? ReadGpuScheduling() => WindowsFacts.ReadGpuScheduling();
+
+    // Every plan, copies too, is of one of three kinds; Windows keeps its defaults per kind.
+    private static readonly Guid NoSubgroup = new("fea3413e-7e05-4911-9a71-700331f1c294");
+    private static readonly Guid PlanKind = new("245d8541-3943-4422-b025-13a784f679b7");
+    private static readonly Guid PowerSaverPlanGuid = new("a1841308-3541-4fab-bc81-f71556f20b4a");
+
+    public int? ReadPowerAcDefault(Guid subgroupGuid, Guid settingGuid)
+    {
+        if (!OperatingSystem.IsWindows())
+            return null;
+
+        Guid? model = ReadPowerAcIndex(NoSubgroup, PlanKind) switch
+        {
+            0 => PowerSaverPlanGuid,
+            1 => PerformanceOptimizer.HighPerformancePlanGuid,
+            2 => PerformanceOptimizer.BalancedPlanGuid,
+            _ => null
+        };
+        if (model is not { } kind)
+            return null;
+
+        try
+        {
+            var sub = subgroupGuid;
+            var setting = settingGuid;
+            return PowerReadACDefaultIndex(IntPtr.Zero, ref kind, ref sub, ref setting, out var value) == 0 ? unchecked((int)value) : null;
+        }
+        catch (EntryPointNotFoundException)
+        {
+            return null;
+        }
+    }
+
     public Guid? GetActivePowerScheme()
     {
         if (!OperatingSystem.IsWindows())
@@ -401,6 +442,15 @@ internal sealed partial class WindowsDeepTweakEnvironment : IDeepTweakEnvironmen
         ref Guid subGroupOfPowerSettingsGuid,
         ref Guid powerSettingGuid,
         out uint acValueIndex);
+
+    [DllImport("powrprof.dll")]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    private static extern uint PowerReadACDefaultIndex(
+        IntPtr rootPowerKey,
+        ref Guid schemePersonalityGuid,
+        ref Guid subGroupOfPowerSettingsGuid,
+        ref Guid powerSettingGuid,
+        out uint acDefaultIndex);
 
     [DllImport("powrprof.dll")]
     [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
@@ -638,6 +688,11 @@ internal sealed class DeepTweakEngine
             return new(false, 0, 1, UiText.Pick($"'{def.TitleTr}' atlandı: en az 16 GB RAM gerekir (bu bilgisayarda {gb:0.0} GB).", $"Skipped '{def.TitleEn}': requires >= 16 GB physical RAM (detected {gb:0.0} GB)."));
         }
 
+        if (def.Id == "gpu-hags-on" && _env.ReadGpuScheduling() is { Supported: false })
+        {
+            return new(false, 0, 1, UiText.Pick($"'{def.TitleTr}' atlandı: ekran kartı ya da sürücüsü desteklemiyor.", $"Skipped '{def.TitleEn}': the graphics card or its driver does not support it."));
+        }
+
         var already = ReadTweakState(def).IsApplied;
         if (already && ReadBackupFile()?.Items.ContainsKey(def.Id) != true)
         {
@@ -696,8 +751,15 @@ internal sealed class DeepTweakEngine
             return new(false, 0, 1, UiText.Pick($"'{def.TitleTr}' tam olarak geri alınamadı: {msg}", $"Could not fully revert '{def.TitleEn}': {msg}"));
         }
 
+        if (ReadTweakState(def).ByWindows)
+        {
+            return new(true, 0, 0, UiText.Pick(
+                $"'{def.TitleTr}' bu bilgisayarda Windows'un kendi ayarı. Uygulama bir şey değiştirmediği için geri alınacak bir şey yok.",
+                $"'{def.TitleEn}' is how Windows itself is set on this PC. The app changed nothing, so there is nothing to undo."));
+        }
+
         var (defOk, defMsg) = RevertToWindowsDefaultCore(def);
-        if (defOk && ReadTweakState(def).IsApplied)
+        if (defOk && ReadTweakState(def) is { IsApplied: true, ByWindows: false })
             (defOk, defMsg) = (false, UiText.Pick("Windows değişikliği tutmadı.", "Windows did not keep the change."));
         return defOk
             ? new(true, 1, 0, UiText.Pick($"'{def.TitleTr}' için yedek yoktu; Windows varsayılanına döndürüldü.{restart}", $"There was no backup for '{def.TitleEn}'; it was set to the Windows default.{restart}"))
@@ -1372,7 +1434,9 @@ internal sealed class DeepTweakEngine
                 return _env.TryWriteRegistry(true, @"SYSTEM\CurrentControlSet\Control\PriorityControl", "Win32PrioritySeparation", 2, RegistryValueKind.DWord, out var e1)
                     ? (true, "Win32PrioritySeparation = 2") : (false, e1 ?? "Failed");
             case "cpu-core-parking":
-                return SetPowerCfgAcIndex(SubProcessorGuid, CoreParkingGuid, 10);
+                return ReadPowerDefault(SubProcessorGuid, CoreParkingGuid) is { } parking
+                    ? SetPowerCfgAcIndex(SubProcessorGuid, CoreParkingGuid, parking)
+                    : (false, UiText.Pick("Windows'un varsayılan değeri okunamadı.", "The Windows default could not be read."));
             case "cpu-power-throttling":
                 return _env.TryDeleteRegistryValue(true, @"SYSTEM\CurrentControlSet\Control\Power\PowerThrottling", "PowerThrottlingOff", out var e2)
                     ? (true, "PowerThrottlingOff removed") : (false, e2 ?? "Failed");
@@ -1402,8 +1466,13 @@ internal sealed class DeepTweakEngine
                 return ok ? (true, "Hibernation enabled") : (false, err);
             }
             case "svc-sysmain-manual":
-                return _env.TryWriteRegistry(true, @"SYSTEM\CurrentControlSet\Services\SysMain", "Start", 2, RegistryValueKind.DWord, out var e7)
-                    ? (true, "SysMain = Automatic (2)") : (false, e7 ?? "Failed");
+            {
+                // Through the service manager, and started: otherwise it would stay off until the next restart.
+                var set = _env.Services.SetStart("SysMain", 2);
+                if (!set.Ok) return (false, $"SysMain: {set.Error}");
+                var started = _env.Services.Start("SysMain");
+                return started.Ok ? (true, "SysMain = Automatic (2)") : (false, $"SysMain: {started.Error}");
+            }
             case "input-usb-suspend-off":
                 return SetPowerCfgAcIndex(UsbSubgroupGuid, UsbSuspendGuid, 1);
             case "input-raw-mouse":
@@ -1477,7 +1546,8 @@ internal sealed class DeepTweakEngine
             case "cpu-core-parking":
             {
                 var ac = QueryPowerCfgAcIndex(SubProcessorGuid, CoreParkingGuid);
-                return new(def, ac == 100, ac is null ? "AC Default" : $"AC {ac}% unparked");
+                var byWindows = ac == 100 && !HasBackupFor(def.Id) && ReadPowerDefault(SubProcessorGuid, CoreParkingGuid) == 100;
+                return new(def, ac == 100, ac is null ? "AC Default" : UiText.Pick($"Prizde çekirdeklerin en az %{ac} kadarı açık", $"At least {ac}% of the cores stay on (AC)"), byWindows);
             }
             case "cpu-mmcss-games":
             {
@@ -1498,8 +1568,8 @@ internal sealed class DeepTweakEngine
             }
             case "gpu-hags-on":
             {
-                var v = ReadDwordOrNull(true, @"SYSTEM\CurrentControlSet\Control\GraphicsDrivers", "HwSchMode");
-                return new(def, v == 2, v == 2 ? "Enabled (2)" : v == 1 ? "Disabled (1)" : "Default");
+                var hags = HagsState.Resolve(ReadDwordOrNull(true, @"SYSTEM\CurrentControlSet\Control\GraphicsDrivers", "HwSchMode"), _env.ReadGpuScheduling());
+                return new(def, hags.Enabled == true, ShellHelpers.DescribeHags(hags), hags.ByWindows);
             }
             case "gpu-mpo-off":
             {
@@ -1598,24 +1668,15 @@ internal sealed class DeepTweakEngine
         return exists && TryToInt(val, out var i) ? i : null;
     }
 
-    private bool ReadHibernationEnabled()
-    {
-        var v = ReadDwordOrNull(true, @"SYSTEM\CurrentControlSet\Control\Power", "HibernateEnabled");
-        if (v is not null)
-            return v.Value != 0;
+    private bool ReadHibernationEnabled() =>
+        WindowsFacts.ReadHibernationEnabled(name => ReadDwordOrNull(true, @"SYSTEM\CurrentControlSet\Control\Power", name));
 
-        var def = ReadDwordOrNull(true, @"SYSTEM\CurrentControlSet\Control\Power", "HibernateEnabledDefault");
-        if (def is not null)
-            return def.Value != 0;
+    private bool HasBackupFor(string id) => ReadBackupFile()?.Items.ContainsKey(id) == true;
 
-        var sysDrive = Path.GetPathRoot(Environment.SystemDirectory);
-        if (!string.IsNullOrWhiteSpace(sysDrive))
-        {
-            try { return File.Exists(Path.Combine(sysDrive, "hiberfil.sys")); }
-            catch { }
-        }
-        return false;
-    }
+    private int? ReadPowerDefault(string subgroupGuid, string settingGuid) =>
+        Guid.TryParse(subgroupGuid, out var sub) && Guid.TryParse(settingGuid, out var setting)
+            ? _env.ReadPowerAcDefault(sub, setting)
+            : null;
 
     private (bool Success, string Detail) SetPowerCfgAcIndex(string subgroupGuid, string settingGuid, int value)
     {

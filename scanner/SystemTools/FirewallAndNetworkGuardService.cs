@@ -463,7 +463,8 @@ internal sealed partial class FirewallAndNetworkGuardService
             var mac = match.Groups["mac"].Value.Replace('-', ':').ToUpperInvariant();
             var type = match.Groups["type"].Value.ToLowerInvariant();
 
-            if (mac is "FF:FF:FF:FF:FF:FF" || ip.StartsWith("224.", StringComparison.Ordinal) || ip.StartsWith("239.", StringComparison.Ordinal))
+            // Broadcast and multicast (224 to 239) are groups, not devices.
+            if (mac is "FF:FF:FF:FF:FF:FF" || IPAddress.TryParse(ip, out var address) && address.GetAddressBytes()[0] is >= 224 and <= 239)
                 continue;
 
             if (seen.Add($"{ip}|{mac}"))

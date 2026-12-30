@@ -25,21 +25,6 @@ public partial class ScanWindow
         _ => null
     };
 
-    private readonly HashSet<string> _filled = [];
-
-    /// <summary>A page that is only a list has its list when it opens. Nobody should have to press "load".</summary>
-    private void FillPage(string tag)
-    {
-        var load = tag switch
-        {
-            "clean-apps" => BtnLoadInstalledApps,
-            "pro-privacy" => BtnRefreshCamMic,
-            "updateshub" => BtnScanDriversUpd,
-            _ => null
-        };
-        if (load is { IsEnabled: true } && IsLoaded && _filled.Add(tag))
-            load.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent, load));
-    }
 
     private void SyncNavigation(string tag)
     {

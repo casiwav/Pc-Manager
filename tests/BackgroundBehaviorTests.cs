@@ -42,8 +42,10 @@ public sealed class BackgroundBehaviorTests : IDisposable
         Assert.Null(SystemHealthMonitor.PickOtherAntivirus(["Windows Defender", "Microsoft Defender Antivirus", " ", null]));
         Assert.Equal("Contoso AV", SystemHealthMonitor.PickOtherAntivirus(["Windows Defender", "Contoso AV"]));
 
-        Assert.Equal((true, "2.0"), SystemHealthMonitor.ResolveTpm(" 2.0 "));
-        Assert.Equal((null, null), SystemHealthMonitor.ResolveTpm(null));
+        Assert.Equal(new TpmReading(true, "2.0"), WindowsFacts.ResolveTpm(0, 2));
+        Assert.Equal(new TpmReading(true, "1.2"), WindowsFacts.ResolveTpm(0, 1));
+        Assert.Equal(new TpmReading(false, null), WindowsFacts.ResolveTpm(0x8028400F, 0));
+        Assert.Equal(new TpmReading(null, null), WindowsFacts.ResolveTpm(0x80284001, 0));
     }
 
     [Fact]

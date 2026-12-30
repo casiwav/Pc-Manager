@@ -72,10 +72,10 @@ public partial class ScanWindow
         if (_deepNetLoaded) _ = RefreshLiveNetAsync();
         if (_deepDriversLoaded) _ = RefreshDriversAsync();
         if (_deepProcLoaded) _ = RefreshProcTreeAsync();
-        if (_deepTweaksLoaded) ApplyDeepTweakFilter();
+        if (_deepTweaksLoaded) _ = RefreshDeepTweaksAsync();
         if (_securityLoaded) RefreshDefenderExclusionsList();
         FirewallRulesGrid.Items.Refresh();
-        if (_netGameLoaded) RefreshPowerAndBatteryInfo();
+        if (_netGameLoaded) _ = RefreshPowerAndBatteryInfoAsync();
         if (StorageCategoryCombo.SelectedItem is FileKindChoice kind) ShowFileKinds(kind.Kind);
         RefreshBaselineStatus();
         RefreshAllowlistGrid();
@@ -645,7 +645,9 @@ public partial class ScanWindow
     private async Task RefreshPerformanceAsync()
     {
         _perfLoaded = true;
+        var turn = BeginRead("performance");
         var status = await Task.Run(() => _perf.GetStatus());
+        if (!IsLatest("performance", turn)) return;
 
         var activePlan = status.PowerPlans.FirstOrDefault(p => p.IsActive);
         PerfActivePlanText.Text = activePlan is null
@@ -659,12 +661,8 @@ public partial class ScanWindow
             null => UiText.Pick("Açık (Windows varsayılanı)", "Enabled (Windows default)")
         };
 
-        PerfHagsStateText.Text = status.HagsEnabled switch
-        {
-            true => UiText.Pick("Açık (Etkin)", "Enabled"),
-            false => UiText.Pick("Kapalı", "Disabled"),
-            null => UiText.Pick("Desteklenmiyor / Varsayılan", "Unavailable / Default")
-        };
+        PerfHagsStateText.Text = ShellHelpers.DescribeHags(status.Hags);
+        BtnToggleHags.IsEnabled = status.Hags.Supported != false;
 
         BtnPerfRestore.IsEnabled = status.HasBackup;
         PerfBackupStatusText.Text = status.HasBackup && status.Backup is not null
@@ -703,7 +701,7 @@ public partial class ScanWindow
     {
         using var busy = BusyButton.Hold(sender);
         if (busy is null) return;
-        var current = await Task.Run(() => PerformanceOptimizer.GetHagsEnabled()) ?? false;
+        var current = await Task.Run(() => _perf.GetHags().Enabled) ?? false;
         var outcome = await Task.Run(() => _perf.SetHags(!current));
         await RefreshPerformanceAsync();
         ShowToast(outcome.Message);
@@ -745,8 +743,12 @@ public partial class ScanWindow
 
     private async Task LoadStartupEntriesAsync()
     {
+        var first = !_startupLoaded;
         _startupLoaded = true;
-        _allStartupEntries = await Task.Run(() => StartupManager.ListEntries());
+        var turn = BeginRead("startup");
+        var entries = await Task.Run(() => StartupManager.ListEntries());
+        if (!IsLatest("startup", turn) || !first && entries.SequenceEqual(_allStartupEntries)) return;
+        _allStartupEntries = entries;
         RefreshStartupList();
     }
 
@@ -911,7 +913,9 @@ public partial class ScanWindow
         HealthCpuFreqText.Text = snap.CpuFrequencyGhz.HasValue
             ? UiText.Write($"{snap.CpuFrequencyGhz.Value:0.00} GHz")
             : string.Empty;
-        HealthCpuModel.Text = UiText.Write($"{snap.CpuName} ({snap.LogicalCores} {UiText.Pick("çekirdek", "cores")})");
+        HealthCpuModel.Text = snap.PhysicalCores is { } cores
+            ? $"{snap.CpuName} ({UiText.Pick($"{cores} çekirdek, {snap.LogicalCores} iş parçacığı", $"{cores} cores, {snap.LogicalCores} threads")})"
+            : $"{snap.CpuName} ({UiText.Pick($"{snap.LogicalCores} iş parçacığı", $"{snap.LogicalCores} threads")})";
 
         HealthRamPct.Text = SystemHealthMonitor.FormatPercentInt(snap.RamUsedPercent);
         HealthRamDetail.Text = UiText.Write($"{snap.RamUsedGb:0.0} / {snap.RamTotalGb:0.0} GB");
@@ -958,10 +962,10 @@ public partial class ScanWindow
                     UiText.Write($"Disk Etkinliği: {diskPct:0.0}% · {snap.ProcessCount} işlem"),
                     UiText.Write($"Disk Active: {diskPct:0.0}% · {snap.ProcessCount} processes")));
 
-        DrawSparkline(_cpuHistory, SparkCpu, AreaCpu);
-        DrawSparkline(_ramHistory, SparkRam, AreaRam);
-        DrawSparkline(_gpuHistory, SparkGpu, AreaGpu);
-        DrawSparkline(_diskHistory, SparkDisk, AreaDisk);
+        SparkCpu.Show(_cpuHistory);
+        SparkRam.Show(_ramHistory);
+        SparkGpu.Show(_gpuHistory);
+        SparkDisk.Show(_diskHistory);
 
         ApplyBoolPosture(SecSecureBootText, snap.Security.SecureBootEnabled);
         SecTpmText.Text = snap.Security.TpmPresent == true
@@ -998,50 +1002,10 @@ public partial class ScanWindow
         }
     }
 
-    private const int SparklineSamples = 30;
-
     private static void Remember(Queue<double> history, double value)
     {
-        if (history.Count >= SparklineSamples) history.Dequeue();
+        if (history.Count >= Sparkline.Samples) history.Dequeue();
         history.Enqueue(Math.Clamp(value, 0.0, 100.0));
-    }
-
-    private static void DrawSparkline(Queue<double> history, System.Windows.Shapes.Polyline line, System.Windows.Shapes.Polygon area)
-    {
-        const int maxSamples = SparklineSamples;
-        if (history.Count == 0) return;
-        var width = (line.Parent as FrameworkElement)?.ActualWidth is > 20 and var aw ? aw : 220.0;
-        var height = (line.Parent as FrameworkElement)?.ActualHeight is > 10 and var ah ? ah : 32.0;
-
-        var pts = new PointCollection(Math.Max(2, history.Count));
-        var areaPts = new PointCollection(Math.Max(4, history.Count + 2));
-        var arr = history.ToArray();
-        if (arr.Length == 1)
-        {
-            var y = height - (arr[0] / 100.0) * height;
-            pts.Add(new Point(0, y));
-            pts.Add(new Point(width, y));
-            areaPts.Add(new Point(0, height));
-            areaPts.Add(new Point(0, y));
-            areaPts.Add(new Point(width, y));
-            areaPts.Add(new Point(width, height));
-        }
-        else
-        {
-            var step = width / (maxSamples - 1);
-            var offsetX = (maxSamples - arr.Length) * step;
-            areaPts.Add(new Point(offsetX, height));
-            for (var i = 0; i < arr.Length; i++)
-            {
-                var x = offsetX + i * step;
-                var y = height - (arr[i] / 100.0) * height;
-                pts.Add(new Point(x, y));
-                areaPts.Add(new Point(x, y));
-            }
-            areaPts.Add(new Point(width, height));
-        }
-        line.Points = pts;
-        area.Points = areaPts;
     }
 
     private void ApplyBoolPosture(TextBlock target, bool? value)

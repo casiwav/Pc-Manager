@@ -539,14 +539,14 @@ internal sealed class OrphanedAppScanner
                     using var appKey = root.OpenSubKey(subName);
                     if (appKey is null) continue;
 
-                    var displayName = appKey.GetValue("DisplayName")?.ToString();
+                    var displayName = WindowsFacts.RegistryText(appKey.GetValue("DisplayName"));
                     if (displayName is not null)
                         names.AddProduct(AppUninstallerAndLeftoverService.StripVersionSuffix(displayName));
-                    var publisher = appKey.GetValue("Publisher")?.ToString();
+                    var publisher = WindowsFacts.RegistryText(appKey.GetValue("Publisher"));
                     names.AddMaker(publisher);
                     names.AddMaker(AppUninstallerAndLeftoverService.PublisherKey(publisher));
 
-                    var location = appKey.GetValue("InstallLocation")?.ToString()?.Trim().Trim('"').TrimEnd('\\');
+                    var location = WindowsFacts.RegistryText(appKey.GetValue("InstallLocation"))?.Trim('"').TrimEnd('\\');
                     if (!string.IsNullOrEmpty(location))
                     {
                         names.AddProduct(Path.GetFileName(location));
@@ -554,7 +554,7 @@ internal sealed class OrphanedAppScanner
                     }
                     foreach (var value in new[] { "UninstallString", "DisplayIcon" })
                     {
-                        var command = appKey.GetValue(value)?.ToString();
+                        var command = WindowsFacts.RegistryText(appKey.GetValue(value));
                         if (command is not null)
                             AddProgramPath(AppUninstallerAndLeftoverService.SplitCommandLine(command).FileName, names);
                     }

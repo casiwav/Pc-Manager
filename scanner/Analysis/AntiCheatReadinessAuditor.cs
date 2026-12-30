@@ -148,23 +148,16 @@ internal sealed partial class WindowsAntiCheatEnvironment : IAntiCheatEnvironmen
         if (!OperatingSystem.IsWindows())
             return (false, "Not running on Windows.");
 
-        // 1. Primary: Tbsi_GetDeviceInfo (works without admin elevation on Win10/11)
-        try
+        // 1. Primary: the TPM service (works without admin elevation on Win10/11)
+        var tpm = SystemTools.WindowsFacts.ReadTpm();
+        if (tpm.Present == true)
         {
-            var info = new TpmDeviceInfo { StructVersion = 1 };
-            var hr = Tbsi_GetDeviceInfo((uint)Marshal.SizeOf<TpmDeviceInfo>(), ref info);
-            if (hr == 0)
-            {
-                var is20 = info.TpmVersion == 2;
-                return (is20, is20
-                    ? $"TPM 2.0 detected via TBS (InterfaceType={info.TpmInterfaceType})."
-                    : $"TPM version {info.TpmVersion} detected via TBS (TPM 2.0 required).");
-            }
+            return tpm.Version == "2.0"
+                ? (true, "TPM 2.0 is on.")
+                : (false, $"TPM {tpm.Version ?? "of an unknown version"} is on (TPM 2.0 required).");
         }
-        catch
-        {
-            // Fall through to WMI / Registry
-        }
+        if (tpm.Present == false)
+            return (false, "Windows finds no TPM: it is turned off in the BIOS, or the PC has none.");
 
         // 2. Fallback: WMI Win32_Tpm
         try
@@ -214,29 +207,10 @@ internal sealed partial class WindowsAntiCheatEnvironment : IAntiCheatEnvironmen
         if (!OperatingSystem.IsWindows())
             return (false, false, false, vbsDetail, dmaDetail);
 
-        // Check WMI Win32_DeviceGuard
-        try
+        if (SystemTools.WindowsFacts.ReadDeviceGuard() is { } guard)
         {
-            using var searcher = new System.Management.ManagementObjectSearcher(
-                @"\\.\root\Microsoft\Windows\DeviceGuard",
-                "SELECT VirtualizationBasedSecurityStatus, SecurityServicesRunning FROM Win32_DeviceGuard");
-            foreach (var obj in searcher.Get())
-            {
-                var vbsStatus = Convert.ToInt32(obj["VirtualizationBasedSecurityStatus"] ?? 0);
-                vbsRunning = vbsStatus == 2;
-
-                if (obj["SecurityServicesRunning"] is uint[] running)
-                {
-                    hvciRunning = running.Contains(2u);
-                }
-
-                vbsDetail = $"VBS Status={vbsStatus} (2=Running), HVCI={(hvciRunning ? "Running" : "Off")}.";
-                break;
-            }
-        }
-        catch
-        {
-            // Fall back to registry
+            (vbsRunning, hvciRunning) = (guard.VbsRunning, guard.MemoryIntegrityRunning);
+            vbsDetail = $"VBS={(vbsRunning ? "Running" : "Off")}, HVCI={(hvciRunning ? "Running" : "Off")}.";
         }
 
         if (!vbsRunning)
@@ -271,6 +245,7 @@ internal sealed partial class WindowsAntiCheatEnvironment : IAntiCheatEnvironmen
     {
         var suspicious = new List<RootCertificateAuditEntry>();
         var total = 0;
+        var ownedByUser = ReadUserRootThumbprints();
 
         foreach (var location in new[] { StoreLocation.LocalMachine, StoreLocation.CurrentUser })
         {
@@ -280,9 +255,11 @@ internal sealed partial class WindowsAntiCheatEnvironment : IAntiCheatEnvironmen
                 store.Open(OpenFlags.ReadOnly | OpenFlags.OpenExistingOnly);
                 foreach (var cert in store.Certificates)
                 {
+                    // Windows shows the machine's certificates in the user's store as well; those are not the user's.
+                    var isUserRoot = location == StoreLocation.CurrentUser;
+                    if (isUserRoot && !ownedByUser.Contains(cert.Thumbprint)) continue;
                     total++;
                     var isStandard = AntiCheatReadinessAuditor.IsStandardRootCertificate(cert.Subject, cert.Issuer);
-                    var isUserRoot = location == StoreLocation.CurrentUser;
                     if (!isStandard || (isUserRoot && !AntiCheatReadinessAuditor.IsMicrosoftSubject(cert.Subject)))
                     {
                         var reason = isUserRoot
@@ -309,18 +286,27 @@ internal sealed partial class WindowsAntiCheatEnvironment : IAntiCheatEnvironmen
         return (suspicious, total);
     }
 
-    [StructLayout(LayoutKind.Sequential)]
-    private struct TpmDeviceInfo
+    /// <summary>The certificates that are really stored for this user, by hand or by a policy.</summary>
+    private static HashSet<string> ReadUserRootThumbprints()
     {
-        public uint StructVersion;
-        public uint TpmVersion;
-        public uint TpmInterfaceType;
-        public uint TpmImpRevision;
+        var thumbprints = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var path in new[]
+                 {
+                     @"Software\Microsoft\SystemCertificates\Root\Certificates",
+                     @"Software\Policies\Microsoft\SystemCertificates\Root\Certificates"
+                 })
+        {
+            try
+            {
+                using var key = Registry.CurrentUser.OpenSubKey(path);
+                thumbprints.UnionWith(key?.GetSubKeyNames() ?? []);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.SecurityException)
+            {
+            }
+        }
+        return thumbprints;
     }
-
-    [DllImport("tbs.dll", SetLastError = false)]
-    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
-    private static extern uint Tbsi_GetDeviceInfo(uint size, ref TpmDeviceInfo info);
 }
 
 public static class AntiCheatReadinessAuditor

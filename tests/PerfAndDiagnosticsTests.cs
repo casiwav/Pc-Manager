@@ -407,10 +407,41 @@ public sealed class PerfAndDiagnosticsTests
         Assert.Equal(100.0, SystemHealthMonitor.ComputeNtProcessorCpuPercent(0, 600, 400));
         Assert.Equal(0.0, SystemHealthMonitor.ComputeNtProcessorCpuPercent(0, 0, 0));
 
-        Assert.True(SystemHealthMonitor.IsPrimaryTaskManagerGpuEnginePath(@"\GPU Engine(pid_1234_engtype_3D)\Utilization Percentage"));
-        Assert.True(SystemHealthMonitor.IsPrimaryTaskManagerGpuEnginePath(@"\GPU Engine(pid_1234_engtype_VideoDecode)\Utilization Percentage"));
-        Assert.True(SystemHealthMonitor.IsPrimaryTaskManagerGpuEnginePath(@"\GPU Engine(pid_1234_engtype_Compute)\Utilization Percentage"));
-        Assert.False(SystemHealthMonitor.IsPrimaryTaskManagerGpuEnginePath(@"\GPU Engine(pid_1234_engtype_Security)\Utilization Percentage"));
+        // Two copy engines at 30% are a card at 30%. Two programs on one engine add up.
+        Assert.Equal(35.0, SystemHealthMonitor.ComputeTaskManagerGpuPercent(
+        [
+            ("pid_1_luid_0x0_0x100_phys_0_eng_3_engtype_Copy", 30.0),
+            ("pid_1_luid_0x0_0x100_phys_0_eng_4_engtype_Copy", 30.0),
+            ("pid_1_luid_0x0_0x100_phys_0_eng_0_engtype_3D", 20.0),
+            ("pid_2_luid_0x0_0x100_phys_0_eng_0_engtype_3D", 15.0)
+        ]));
+        // The type does not matter: a busy engine with an unusual name is what Task Manager shows too.
+        Assert.Equal(44.0, SystemHealthMonitor.ComputeTaskManagerGpuPercent(
+        [
+            ("pid_1_luid_0x0_0x100_phys_0_eng_7_engtype_OFA_0", 44.0),
+            ("pid_1_luid_0x0_0x100_phys_0_eng_0_engtype_3D", 20.0)
+        ]));
+    }
+
+    [Fact]
+    public void Disk_activity_is_read_per_disk_and_never_from_the_average()
+    {
+        var disks = SystemHealthMonitor.ReadDiskActivities([("_Total", 50.0), ("1 D: E:", 0.0), ("0 C:", 100.0), ("2", 97.0)]);
+        Assert.Equal([new DiskActivity("C:", 0), new DiskActivity("D: E:", 100), new DiskActivity("Disk 2", 3)], disks);
+        Assert.StartsWith("C: 0% · D: E: 100% · Disk 2 3%", SystemHealthMonitor.FormatDiskAndThermalSummary(100, 1, 1, null, null, disks));
+    }
+
+    [Theory]
+    [InlineData(19045, 6000, false)]
+    [InlineData(22631, 5000, false)]
+    [InlineData(26100, 5073, false)]
+    [InlineData(26100, 5074, true)]
+    [InlineData(26200, 1, true)]
+    public void Cpu_use_follows_the_task_manager_of_this_windows(int build, int revision, bool byTime)
+    {
+        Assert.Equal(byTime, SystemHealthMonitor.TaskManagerCountsCpuTime(build, revision));
+        // 10% of the time at 1.5 times the base speed.
+        Assert.Equal(byTime ? 10.0 : 15.0, SystemHealthMonitor.ResolveTaskManagerCpuPercent(15.0, 10.1, 150.0, 10.0, 12.0, byTime));
     }
 
     [Fact]
@@ -430,10 +461,7 @@ public sealed class PerfAndDiagnosticsTests
         Assert.Equal(18.0, SystemHealthMonitor.ResolveTaskManagerCpuPercent(null, 18.0, null, null, 12.0));
         Assert.Equal(12.0, SystemHealthMonitor.ResolveTaskManagerCpuPercent(null, null, null, null, 12.0));
 
-        // 3. Multi-adapter luid_ GPU grouping & VideoProcessing inclusion / Security exclusion
-        Assert.True(SystemHealthMonitor.IsPrimaryTaskManagerGpuEnginePath(@"\GPU Engine(pid_1_luid_0x0000_0x1234_phys_0_eng_0_engtype_VideoProcessing)\Utilization Percentage"));
-        Assert.False(SystemHealthMonitor.IsPrimaryTaskManagerGpuEnginePath(@"\GPU Engine(pid_1_luid_0x0000_0x1234_phys_0_eng_0_engtype_Security)\Utilization Percentage"));
-
+        // 3. Engines of two cards are never added up
         var multiAdapterSamples = new List<(string, double)>
         {
             (@"\GPU Engine(pid_1_luid_0x0_0x100_phys_0_eng_0_engtype_3D)\Utilization Percentage", 20.0),

@@ -37,6 +37,18 @@ public sealed record DiskBenchmarkResult(
     double ElapsedSeconds,
     string? Error);
 
+/// <param name="Root">"D:\"</param>
+/// <param name="Model">Name of the disk the drive is on; null when Windows does not tell.</param>
+/// <param name="DiskNumber">Two drives with the same number are parts of one disk.</param>
+internal sealed record BenchmarkDrive(string Root, string? Model, int? DiskNumber)
+{
+    internal string Label => Model is null ? Root.TrimEnd('\\') : $"{Root.TrimEnd('\\')}  {Model}";
+
+    /// <summary>One drive of each disk: a disk split into C: and D: is as fast in both.</summary>
+    internal static IReadOnlyList<BenchmarkDrive> OnePerDisk(IEnumerable<BenchmarkDrive> drives) =>
+        drives.DistinctBy(d => d.DiskNumber?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? d.Root).ToList();
+}
+
 public sealed record BackupInstalledProgramEntry(
     string DisplayName,
     string? DisplayVersion,
@@ -235,7 +247,12 @@ public sealed class BootAndDiskBenchmarkService
         CancellationToken ct = default)
     {
         var clampedMb = Math.Clamp(sizeMb, 1, 1024);
-        var targetDir = ResolveWritableBenchmarkDirectory(driveRoot);
+        if (ResolveWritableBenchmarkDirectory(driveRoot) is not { } targetDir)
+        {
+            return new DiskBenchmarkResult(driveRoot, 0, 0, clampedMb, 0, UiText.Pick(
+                "Bu sürücüye yazılamıyor (yazma korumalı, dolu ya da takılı değil).",
+                "This drive cannot be written to (write-protected, full or not connected)."));
+        }
         var tempFile = Path.Combine(targetDir, $"fosheptic-bench-{Guid.NewGuid():N}.tmp");
 
         var totalBytes = (long)clampedMb * 1024L * 1024L;
@@ -431,15 +448,37 @@ public sealed class BootAndDiskBenchmarkService
         }
     }
 
-    private static string ResolveWritableBenchmarkDirectory(string driveRoot)
+    /// <summary>The temporary folder stands in for its own drive only; otherwise one disk would get another's speed.</summary>
+    internal static string? ResolveWritableBenchmarkDirectory(string driveRoot)
     {
-        if (!string.IsNullOrWhiteSpace(driveRoot))
+        if (string.IsNullOrWhiteSpace(driveRoot)) return null;
+        var candidate = driveRoot.Trim();
+        if (Directory.Exists(candidate) && CanWriteTempFile(candidate)) return candidate;
+        var temp = Path.GetTempPath();
+        return string.Equals(Path.GetPathRoot(temp), Path.GetPathRoot(candidate), StringComparison.OrdinalIgnoreCase) && CanWriteTempFile(temp)
+            ? temp
+            : null;
+    }
+
+    /// <summary>Every drive the speed test can run on, USB sticks too. The Windows drive comes first.</summary>
+    internal static IReadOnlyList<BenchmarkDrive> ListBenchmarkDrives()
+    {
+        var models = new Dictionary<int, string>();
+        foreach (var disk in SmartDiskMonitor.QueryDisks())
         {
-            var candidate = driveRoot.Trim();
-            if (Directory.Exists(candidate) && CanWriteTempFile(candidate))
-                return candidate;
+            if (int.TryParse(disk.DeviceId, out var number) && !string.IsNullOrWhiteSpace(disk.Model))
+                models[number] = disk.Model.Trim();
         }
-        return Path.GetTempPath();
+
+        var windows = Path.GetPathRoot(Environment.SystemDirectory);
+        var drives = new List<BenchmarkDrive>();
+        foreach (var drive in DriveInfo.GetDrives())
+        {
+            if (drive.DriveType is not (DriveType.Fixed or DriveType.Removable) || !drive.IsReady) continue;
+            var number = SmartDiskMonitor.ReadDiskNumber(drive.Name);
+            drives.Add(new(drive.Name, number is { } n ? models.GetValueOrDefault(n) : null, number));
+        }
+        return drives.OrderByDescending(d => string.Equals(d.Root, windows, StringComparison.OrdinalIgnoreCase)).ToList();
     }
 
     private static bool CanWriteTempFile(string dir)
@@ -516,14 +555,14 @@ public sealed class BootAndDiskBenchmarkService
                 try
                 {
                     using var sub = baseKey.OpenSubKey(subName);
-                    var name = sub?.GetValue("DisplayName")?.ToString()?.Trim();
+                    var name = WindowsFacts.RegistryText(sub?.GetValue("DisplayName"));
                     if (string.IsNullOrWhiteSpace(name)) continue;
                     if (!seen.Add(name)) continue;
 
                     target.Add(new BackupInstalledProgramEntry(
                         DisplayName: name,
-                        DisplayVersion: sub?.GetValue("DisplayVersion")?.ToString()?.Trim(),
-                        Publisher: sub?.GetValue("Publisher")?.ToString()?.Trim(),
+                        DisplayVersion: WindowsFacts.RegistryText(sub?.GetValue("DisplayVersion")),
+                        Publisher: WindowsFacts.RegistryText(sub?.GetValue("Publisher")),
                         InstallDate: sub?.GetValue("InstallDate")?.ToString()?.Trim()));
                 }
                 catch
