@@ -197,6 +197,26 @@ public sealed class PageSyncTests
     });
 
     [Fact]
+    public void A_new_measurement_reaches_the_window_from_the_measuring_thread() => WithWindow(window =>
+        Assert.Null(Record.Exception(() => Task.Run(window.OnLiveSampleUpdated, TestContext.Current.CancellationToken).GetAwaiter().GetResult())));
+
+    [Fact]
+    public void A_listener_that_fails_does_not_keep_a_measurement_from_the_others()
+    {
+        var told = 0;
+        var failures = new List<Exception>();
+        Action listeners = () => told++;
+        listeners += () => throw new InvalidOperationException("window");
+        listeners += () => told++;
+
+        SystemHealthMonitor.TellListeners(listeners, failures.Add);
+        SystemHealthMonitor.TellListeners(null, failures.Add);
+
+        Assert.Equal(2, told);
+        Assert.Equal("window", Assert.Single(failures).Message);
+    }
+
+    [Fact]
     public void Graphs_are_drawn_whatever_room_they_have() => WpfHost.Run(() =>
     {
         foreach (var width in new[] { 60, 213, 640 })

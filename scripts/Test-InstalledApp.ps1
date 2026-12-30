@@ -113,6 +113,18 @@ function Use-Tools($Window) {
     if ($used) { Start-Sleep -Seconds 7 }
 }
 
+# The page is left alone here: the values have to move by themselves, second by second.
+function Assert-LiveValues($Window) {
+    $seen = New-Object System.Collections.Generic.HashSet[string]
+    for ($i = 0; $i -lt 60 -and $seen.Count -lt 5; $i++) {
+        $line = Find-Button $Window "HealthUptimeText"
+        if ($line -and $line.Current.Name) { [void] $seen.Add($line.Current.Name) }
+        Start-Sleep -Milliseconds 250
+    }
+    if ($seen.Count -lt 5) { throw "The live values stand still: $($seen.Count) different measurements in 15 seconds." }
+    Write-Host "The live values move by themselves ($($seen.Count) measurements)."
+}
+
 function Open-Pages($Window, [string] $Language) {
     $number = 1
     foreach ($hub in "NavOverview", "NavSecurityHub", "NavCleanHub", "NavSpeedHub", "NavSystemHub", "NavUpdatesHub", "NavExpertHub", "NavThemeStudio") {
@@ -143,6 +155,7 @@ function Open-Pages($Window, [string] $Language) {
                 }
             }
             Assert-Alive $id
+            if ($id -eq "SubSysHealth") { Assert-LiveValues $Window }
             Save-Picture ("{0}-{1:00}-{2}" -f $Language, $number++, $id)
         }
     }

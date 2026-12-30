@@ -805,12 +805,17 @@ public partial class ScanWindow
 
     private bool _subscribedLiveSample;
 
-    private void OnLiveSampleUpdated()
+    /// <summary>
+    /// Called on the measuring thread. A window may not even be asked for its state there, so every question about it
+    /// waits until its own thread has its turn.
+    /// </summary>
+    internal void OnLiveSampleUpdated() => Dispatcher.InvokeAsync(() =>
     {
-        if (WindowState == WindowState.Minimized || !IsVisible) return;
-        if (PanelOverview.Visibility != Visibility.Visible && PanelHealth.Visibility != Visibility.Visible && PanelFanControl.Visibility != Visibility.Visible) return;
-        Dispatcher.InvokeAsync(() => _ = RefreshHealthAsync());
-    }
+        if (_subscribedLiveSample && LivePageIsOpen()) _ = RefreshHealthAsync();
+    });
+
+    private bool LivePageIsOpen() =>
+        ShouldSampleLive(IsVisible, WindowState, _isStudioMode, PanelOverview.Visibility, PanelHealth.Visibility, PanelFanControl.Visibility);
 
     private void StartHealthAutoRefresh()
     {
@@ -831,9 +836,7 @@ public partial class ScanWindow
     /// <summary>Restarts live CPU/RAM/GPU sampling after the window comes back (tray, minimise, rescan, dock).</summary>
     private void ResumeSamplingForVisiblePanel()
     {
-        if (ShouldSampleLive(IsVisible, WindowState, _isStudioMode,
-                PanelOverview.Visibility, PanelHealth.Visibility, PanelFanControl.Visibility))
-            StartHealthAutoRefresh();
+        if (LivePageIsOpen()) StartHealthAutoRefresh();
     }
 
     internal static bool ShouldSampleLive(bool isVisible, WindowState state, bool studioMode,

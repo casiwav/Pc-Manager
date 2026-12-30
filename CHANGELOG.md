@@ -1,5 +1,15 @@
 # Changelog
 
+## [Unreleased]
+
+### English
+- **Live values really are live**: processor, memory, graphics card and disk are renewed every second on the Home, Health and Fan pages, and the graphs fill up. Until now they only changed when a page was opened.
+- The heat warning now also watches while one of these pages is open.
+
+### Türkçe
+- **Canlı değerler gerçekten canlı**: işlemci, bellek, ekran kartı ve disk Ana Sayfa, Sağlık ve Fan sayfalarında her saniye yenileniyor, grafikler doluyor. Şimdiye kadar yalnızca bir sayfa açıldığında değişiyorlardı.
+- Isı uyarısı artık bu sayfalar açıkken de takip ediyor.
+
 ## [v1.5.0] - 2026-12-30
 
 ### English
